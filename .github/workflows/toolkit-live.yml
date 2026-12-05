@@ -67,6 +67,41 @@ jobs:
       trino:
         image: trinodb/trino:476
         ports: ["8080:8080"]
+      mongo:
+        image: mongo:8
+        env:
+          MONGO_INITDB_ROOT_USERNAME: root
+          MONGO_INITDB_ROOT_PASSWORD: "kit#Mo pw1"
+        ports: ["27017:27017"]
+      cassandra:
+        image: cassandra:5
+        ports: ["9042:9042"]
+      elasticsearch:
+        image: elasticsearch:8.15.0
+        env:
+          discovery.type: single-node
+          ELASTIC_PASSWORD: "kitEs pw1"
+          xpack.security.http.ssl.enabled: "false"
+          ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+        ports: ["9200:9200"]
+      neo4j:
+        image: neo4j:5
+        env:
+          NEO4J_AUTH: "neo4j/kitNeo pw1"
+        ports: ["7687:7687"]
+      dynamodb:
+        image: amazon/dynamodb-local
+        ports: ["8000:8000"]
+      influxdb:
+        image: influxdb:2.7
+        env:
+          DOCKER_INFLUXDB_INIT_MODE: setup
+          DOCKER_INFLUXDB_INIT_USERNAME: admin
+          DOCKER_INFLUXDB_INIT_PASSWORD: "kitInflux-pw1"
+          DOCKER_INFLUXDB_INIT_ORG: demo
+          DOCKER_INFLUXDB_INIT_BUCKET: metrics
+          DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: "kit-token-123"
+        ports: ["8086:8086"]
     defaults:
       run:
         shell: bash
@@ -162,3 +197,69 @@ jobs:
             sleep 3
           done
           bash "$RUNNER_TEMP/live.sh" trino 0 --all
+      - name: MongoDB
+        env:
+          MONGO_HOST: 127.0.0.1
+          MONGO_USER: root
+          MONGO_PASSWORD: "kit#Mo pw1"
+        run: |
+          for i in $(seq 1 30); do
+            bash "$RUNNER_TEMP/live.sh" mongodb 0 > /dev/null 2>&1 && break
+            sleep 2
+          done
+          bash "$RUNNER_TEMP/live.sh" mongodb 0 --all
+          MONGO_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" mongodb 3
+      - name: Elasticsearch
+        env:
+          ES_URL: http://127.0.0.1:9200
+          ES_USER: elastic
+          ES_PASSWORD: "kitEs pw1"
+        run: |
+          for i in $(seq 1 60); do
+            bash "$RUNNER_TEMP/live.sh" elasticsearch 0 > /dev/null 2>&1 && break
+            sleep 3
+          done
+          bash "$RUNNER_TEMP/live.sh" elasticsearch 0 --all
+          ES_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" elasticsearch 3
+      - name: Neo4j
+        env:
+          NEO4J_URI: neo4j://127.0.0.1:7687
+          NEO4J_USER: neo4j
+          NEO4J_PASSWORD: "kitNeo pw1"
+        run: |
+          for i in $(seq 1 40); do
+            bash "$RUNNER_TEMP/live.sh" neo4j 0 > /dev/null 2>&1 && break
+            sleep 3
+          done
+          bash "$RUNNER_TEMP/live.sh" neo4j 0 --all
+          NEO4J_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" neo4j 3
+      - name: DynamoDB Local
+        env:
+          DYNAMODB_REGION: us-east-1
+          DYNAMODB_ENDPOINT: http://127.0.0.1:8000
+          DYNAMODB_ACCESS_KEY_ID: local
+          DYNAMODB_SECRET_ACCESS_KEY: "local secret"
+        run: |
+          bash "$RUNNER_TEMP/live.sh" dynamodb 0 --all
+          DYNAMODB_TABLE=missing bash "$RUNNER_TEMP/live.sh" dynamodb 2
+      - name: InfluxDB
+        env:
+          INFLUX_URL: http://127.0.0.1:8086
+          INFLUX_TOKEN: "kit-token-123"
+          INFLUX_DATABASE: metrics
+        run: |
+          for i in $(seq 1 30); do
+            bash "$RUNNER_TEMP/live.sh" influxdb 0 > /dev/null 2>&1 && break
+            sleep 2
+          done
+          bash "$RUNNER_TEMP/live.sh" influxdb 0 --all
+          INFLUX_TOKEN=wrong bash "$RUNNER_TEMP/live.sh" influxdb 3
+      - name: Cassandra
+        env:
+          CASSANDRA_HOST: 127.0.0.1
+        run: |
+          for i in $(seq 1 60); do
+            bash "$RUNNER_TEMP/live.sh" cassandra 0 > /dev/null 2>&1 && break
+            sleep 3
+          done
+          bash "$RUNNER_TEMP/live.sh" cassandra 0 --all

@@ -1,0 +1,15 @@
+[project]
+name = "kit-elasticsearch"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["requests>=2.31"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Elasticsearch and OpenSearch connection check"
+summary = "Log in over REST (basic, API key, bearer), read cluster health, print user, roles, privileges and indices. Also Elastic Cloud, OpenSearch."
+engine = "elasticsearch"
+script = "elasticsearch.py"
+tags = ["database", "connection", "elasticsearch", "opensearch", "search"]

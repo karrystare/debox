@@ -116,3 +116,47 @@ def isolate(monkeypatch: Any, module: types.ModuleType, tmp_path: Path) -> None:
     """No .env file and no network for ``module``."""
     monkeypatch.setattr(module, "DEFAULT_ENV", tmp_path / "none")
     no_network(monkeypatch, module)
+
+
+class FakeResponse:
+    def __init__(self, status: int = 200, data: Any = None, headers: dict | None = None) -> None:
+        self.status_code = status
+        self._data = data
+        self.headers = headers or {}
+
+    def json(self) -> Any:
+        if self._data is None:
+            raise ValueError("no JSON")
+        return self._data
+
+
+class FakeRequests(types.SimpleNamespace):
+    """A fake ``requests`` module. ``routes`` maps a path (the URL after the host, without
+    the query string) to a FakeResponse; ``calls`` records (method, url, kwargs)."""
+
+    def __init__(self, routes: dict[str, FakeResponse], error: BaseException | None = None) -> None:
+        super().__init__(__version__="2.0", routes=routes, error=error, calls=[])
+
+    def Session(self) -> Any:  # noqa: N802 - mirrors requests.Session
+        fake = self
+
+        class _Session:
+            def __init__(self) -> None:
+                self.headers: dict = {}
+                self.auth = None
+
+            def request(self, method: str, url: str, **kwargs: Any) -> FakeResponse:
+                fake.calls.append((method, url, {"headers": dict(self.headers), **kwargs}))
+                if fake.error:
+                    raise fake.error
+                path = "/" + url.split("://", 1)[1].split("/", 1)[1] if url.count("/") > 2 else "/"
+                path = path.split("?", 1)[0]
+                return fake.routes.get(path, FakeResponse(404, {}))
+
+            def get(self, url: str, **kwargs: Any) -> FakeResponse:
+                return self.request("GET", url, **kwargs)
+
+            def close(self) -> None:
+                pass
+
+        return _Session()

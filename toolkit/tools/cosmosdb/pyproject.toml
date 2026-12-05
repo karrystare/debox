@@ -1,0 +1,15 @@
+[project]
+name = "kit-cosmosdb"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["azure-cosmos>=4.7", "azure-identity>=1.16"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Azure Cosmos DB connection check"
+summary = "Sign in with an account key or Entra ID, list databases, query a container, print account facts. NoSQL API."
+engine = "cosmosdb"
+script = "cosmosdb.py"
+tags = ["database", "connection", "cosmosdb", "azure", "nosql"]

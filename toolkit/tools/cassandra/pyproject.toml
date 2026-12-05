@@ -1,0 +1,15 @@
+[project]
+name = "kit-cassandra"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["cassandra-driver>=3.29"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Cassandra connection check"
+summary = "Log in over CQL, read system.local, print cluster facts, roles, permissions and keyspaces. Also ScyllaDB, DSE, Astra, Amazon Keyspaces."
+engine = "cassandra"
+script = "cassandra.py"
+tags = ["database", "connection", "cassandra", "nosql"]

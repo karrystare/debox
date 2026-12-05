@@ -1,0 +1,15 @@
+[project]
+name = "kit-mongodb"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["pymongo>=4.6"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "MongoDB connection check"
+summary = "Log in, ping, print server facts, user, roles, privileges and databases. Also Atlas, replica sets, mongos, Cosmos DB for MongoDB."
+engine = "mongodb"
+script = "mongodb.py"
+tags = ["database", "connection", "mongodb", "nosql"]

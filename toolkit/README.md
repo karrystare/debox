@@ -107,6 +107,14 @@ uncommitted changes.
 | `hiveserver2` | login (NOSASL, NONE, PLAIN, LDAP, Kerberos, JWT), `select 1`, databases | Hive, Impala, Spark Thrift Server, Kyuubi |
 | `bigquery` | service account or ADC login, `select 1`, datasets, IAM permissions on the project | |
 | `vertica` | login, `select 1`, session info, granted roles and privileges | |
+| `mongodb` | login, `ping`, server facts, topology, user roles and privileges, databases | Atlas (`mongodb+srv://`), replica sets, mongos, Cosmos DB for MongoDB, DocumentDB |
+| `cassandra` | CQL login, `system.local`, cluster facts, roles, permissions, keyspaces | ScyllaDB, DSE, Astra (secure connect bundle), Amazon Keyspaces |
+| `elasticsearch` | REST login (basic, API key, bearer), cluster health, user, roles, cluster privileges, indices | OpenSearch, Elastic Cloud (Cloud ID), Amazon OpenSearch (basic auth) |
+| `neo4j` | Bolt login (password, token), `RETURN 1`, components, user, roles, privileges, databases | clusters, Aura |
+| `couchbase` | SDK login, service ping, bucket read, `SELECT 1`, roles, buckets | Capella |
+| `dynamodb` | AWS keys, profile or default chain, `ListTables`, identity, table, limits | DynamoDB Local |
+| `cosmosdb` | account key or Entra ID, databases, `SELECT VALUE 1` on a container, account facts | NoSQL API (use `mongodb` or `cassandra` for those APIs) |
+| `influxdb` | ping, login, organizations, buckets or databases, `SELECT 1` on 3.x | InfluxDB 1.x, 2.x, Cloud, 3.x Core / Enterprise |
 
 Every tool behaves the same way:
 

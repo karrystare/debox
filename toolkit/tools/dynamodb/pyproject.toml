@@ -1,0 +1,15 @@
+[project]
+name = "kit-dynamodb"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["boto3>=1.34"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Amazon DynamoDB connection check"
+summary = "Sign in with AWS keys, a profile or the default chain, list tables, print identity, table and limits. Also DynamoDB Local."
+engine = "dynamodb"
+script = "dynamodb.py"
+tags = ["database", "connection", "dynamodb", "aws", "nosql"]

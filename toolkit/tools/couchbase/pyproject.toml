@@ -1,0 +1,15 @@
+[project]
+name = "kit-couchbase"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["couchbase>=4.3"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Couchbase connection check"
+summary = "Log in with the SDK, ping services, SELECT 1, print roles and buckets. Also Capella."
+engine = "couchbase"
+script = "couchbase.py"
+tags = ["database", "connection", "couchbase", "nosql"]
