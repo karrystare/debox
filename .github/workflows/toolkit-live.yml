@@ -552,3 +552,5 @@ jobs:
           GRPC_TARGET=localhost:50052 GRPC_CA="$RUNNER_TEMP/grpc.pem" GRPC_TOKEN=wrong \
             bash "$RUNNER_TEMP/live.sh" grpc 3
           GRPC_TARGET=localhost:50052 GRPC_TOKEN=kit-token bash "$RUNNER_TEMP/live.sh" grpc 2
+          # Stop the servers: a running `uv run` holds the uv cache that setup-uv prunes.
+          pkill -f live_grpc_server.py || true
