@@ -25,8 +25,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  live:
-    name: Toolkit live checks
+  sql:
+    name: Toolkit live checks (SQL)
     runs-on: ubuntu-latest
     # Throwaway passwords for disposable service containers only.
     services:
@@ -67,6 +67,107 @@ jobs:
       trino:
         image: trinodb/trino:476
         ports: ["8080:8080"]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # See ci.yml: actions/checkout cannot fetch a SHA-256 repository.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+            fetch -q --depth=1 --no-tags origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Define the check helper
+        run: |
+          cat > "$RUNNER_TEMP/live.sh" <<'EOF'
+          # live.sh TOOL EXPECTED_EXIT [ARGS...]: run a fresh copy of the tool, check its exit code.
+          tool=$1; expected=$2; shift 2
+          work="$RUNNER_TEMP/live-$tool"
+          rm -rf "$work" && cp -r "toolkit/tools/$tool" "$work"
+          set +e
+          (cd "$work" && uv run -q "$tool.py" "$@")
+          code=$?
+          set -e
+          if [ "$code" -ne "$expected" ]; then
+            echo "::error::$tool $*: exit $code, expected $expected"
+            exit 1
+          fi
+          rm -rf "$work"
+          EOF
+      - name: PostgreSQL
+        env:
+          PG_HOST: "unreachable.invalid,127.0.0.1"
+          PG_DATABASE: demo
+          PG_USER: postgres
+          PG_PASSWORD: "kit#Pg pw1"
+        run: |
+          bash "$RUNNER_TEMP/live.sh" postgres 0 --all
+          PG_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" postgres 3
+      - name: MySQL and MariaDB
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_USER: root
+          MYSQL_PASSWORD: "kit#My pw1"
+        run: |
+          bash "$RUNNER_TEMP/live.sh" mysql 0 --all
+          MYSQL_PORT=3307 bash "$RUNNER_TEMP/live.sh" mysql 0 --all
+          MYSQL_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" mysql 3
+      - name: SQL Server
+        env:
+          MSSQL_HOST: 127.0.0.1
+          MSSQL_USER: sa
+          MSSQL_PASSWORD: "Kit#Mssql pw1"
+        run: |
+          for i in $(seq 1 30); do
+            bash "$RUNNER_TEMP/live.sh" mssql 0 > /dev/null 2>&1 && break
+            sleep 3
+          done
+          bash "$RUNNER_TEMP/live.sh" mssql 0 --all
+          MSSQL_ENCRYPT=require bash "$RUNNER_TEMP/live.sh" mssql 0
+          MSSQL_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" mssql 3
+      - name: SQLite and DuckDB
+        run: |
+          python3 -c "import sqlite3; sqlite3.connect('$RUNNER_TEMP/demo.db').execute('create table t(a)')"
+          SQLITE_PATH="$RUNNER_TEMP/demo.db" bash "$RUNNER_TEMP/live.sh" sqlite 0 --all
+          (cd "$RUNNER_TEMP" && uv run -q --with duckdb python -c \
+            "import duckdb; duckdb.connect('demo.duckdb').execute('create table t(a int)')")
+          DUCKDB_PATH="$RUNNER_TEMP/demo.duckdb" bash "$RUNNER_TEMP/live.sh" duckdb 0 --all
+      - name: ClickHouse
+        env:
+          CLICKHOUSE_HOST: 127.0.0.1
+          CLICKHOUSE_USER: kit
+          CLICKHOUSE_PASSWORD: "kit#Ch pw1"
+        run: |
+          for i in $(seq 1 30); do
+            bash "$RUNNER_TEMP/live.sh" clickhouse 0 > /dev/null 2>&1 && break
+            sleep 2
+          done
+          bash "$RUNNER_TEMP/live.sh" clickhouse 0 --all
+          CLICKHOUSE_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" clickhouse 3
+      - name: Trino
+        env:
+          TRINO_HOST: 127.0.0.1
+          TRINO_PORT: "8080"
+          TRINO_USER: kit
+        run: |
+          for i in $(seq 1 60); do
+            bash "$RUNNER_TEMP/live.sh" trino 0 > /dev/null 2>&1 && break
+            sleep 3
+          done
+          bash "$RUNNER_TEMP/live.sh" trino 0 --all
+  nosql:
+    name: Toolkit live checks (NoSQL)
+    runs-on: ubuntu-latest
+    # Throwaway passwords for disposable service containers only.
+    services:
       mongo:
         image: mongo:8
         env:
@@ -135,68 +236,8 @@ jobs:
             echo "::error::$tool $*: exit $code, expected $expected"
             exit 1
           fi
+          rm -rf "$work"
           EOF
-      - name: PostgreSQL
-        env:
-          PG_HOST: "unreachable.invalid,127.0.0.1"
-          PG_DATABASE: demo
-          PG_USER: postgres
-          PG_PASSWORD: "kit#Pg pw1"
-        run: |
-          bash "$RUNNER_TEMP/live.sh" postgres 0 --all
-          PG_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" postgres 3
-      - name: MySQL and MariaDB
-        env:
-          MYSQL_HOST: 127.0.0.1
-          MYSQL_USER: root
-          MYSQL_PASSWORD: "kit#My pw1"
-        run: |
-          bash "$RUNNER_TEMP/live.sh" mysql 0 --all
-          MYSQL_PORT=3307 bash "$RUNNER_TEMP/live.sh" mysql 0 --all
-          MYSQL_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" mysql 3
-      - name: SQL Server
-        env:
-          MSSQL_HOST: 127.0.0.1
-          MSSQL_USER: sa
-          MSSQL_PASSWORD: "Kit#Mssql pw1"
-        run: |
-          for i in $(seq 1 30); do
-            bash "$RUNNER_TEMP/live.sh" mssql 0 > /dev/null 2>&1 && break
-            sleep 3
-          done
-          bash "$RUNNER_TEMP/live.sh" mssql 0 --all
-          MSSQL_ENCRYPT=require bash "$RUNNER_TEMP/live.sh" mssql 0
-          MSSQL_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" mssql 3
-      - name: SQLite and DuckDB
-        run: |
-          python3 -c "import sqlite3; sqlite3.connect('$RUNNER_TEMP/demo.db').execute('create table t(a)')"
-          SQLITE_PATH="$RUNNER_TEMP/demo.db" bash "$RUNNER_TEMP/live.sh" sqlite 0 --all
-          (cd "$RUNNER_TEMP" && uv run -q --with duckdb python -c \
-            "import duckdb; duckdb.connect('demo.duckdb').execute('create table t(a int)')")
-          DUCKDB_PATH="$RUNNER_TEMP/demo.duckdb" bash "$RUNNER_TEMP/live.sh" duckdb 0 --all
-      - name: ClickHouse
-        env:
-          CLICKHOUSE_HOST: 127.0.0.1
-          CLICKHOUSE_USER: kit
-          CLICKHOUSE_PASSWORD: "kit#Ch pw1"
-        run: |
-          for i in $(seq 1 30); do
-            bash "$RUNNER_TEMP/live.sh" clickhouse 0 > /dev/null 2>&1 && break
-            sleep 2
-          done
-          bash "$RUNNER_TEMP/live.sh" clickhouse 0 --all
-          CLICKHOUSE_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" clickhouse 3
-      - name: Trino
-        env:
-          TRINO_HOST: 127.0.0.1
-          TRINO_PORT: "8080"
-          TRINO_USER: kit
-        run: |
-          for i in $(seq 1 60); do
-            bash "$RUNNER_TEMP/live.sh" trino 0 > /dev/null 2>&1 && break
-            sleep 3
-          done
-          bash "$RUNNER_TEMP/live.sh" trino 0 --all
       - name: MongoDB
         env:
           MONGO_HOST: 127.0.0.1
