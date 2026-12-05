@@ -715,6 +715,35 @@ UTIL_NOTES: dict[str, list[str]] = {
         "schema (MariaDB has none).",
         "**SQL text** is cut to 300 characters and passwords in it are masked.",
     ],
+    "explain": [
+        "**Never runs the statement:** only SELECT, WITH, INSERT, UPDATE, DELETE and MERGE are "
+        "accepted, one at a time, and only the plan is asked for. Oracle writes the plan to "
+        "`PLAN_TABLE` and the tool rolls that back.",
+        "**Full scans** are listed as warnings; on a small table they are fine, on a big one "
+        "they are the first thing to check. The exit code is 0 either way.",
+    ],
+    "ddldump": [
+        "**Layout:** `<out>/<schema>/<kind>/<object>.sql`, plus `_all.sql` with everything in "
+        "creation order (sequences, tables, indexes, views, routines, triggers, grants). Dump two "
+        "environments and compare them with `diff -r`.",
+        "**Where the DDL comes from:** Oracle `DBMS_METADATA` (storage clauses left out), MySQL "
+        "`SHOW CREATE`; PostgreSQL and SQL Server tables are rebuilt from the catalog (columns, "
+        "defaults, identity, keys), so storage options and partitions are not included.",
+        "**Objects it cannot read** (wrapped code, missing rights) are listed and the run exits "
+        "1; every other file is still written.",
+    ],
+    "sqlrun": [
+        "**Rolled back unless `--commit`:** a plain run is a rehearsal. Oracle and MySQL commit "
+        "DDL on their own, so a warning names those statements before anything runs; PostgreSQL, "
+        "SQL Server and SQLite roll DDL back too.",
+        "**Splitting** follows each engine's own client: `/` after PL/SQL blocks (SQL*Plus lines "
+        "such as `SET DEFINE OFF` and `PROMPT` are skipped), `GO` between T-SQL batches, "
+        "`DELIMITER` for MySQL, `$$` bodies for PostgreSQL. Check it first with `--dry-run`.",
+        "**Errors:** the run stops at the first failing statement, names its number and line and "
+        "rolls back. `--continue` runs the rest and still commits with `--commit`.",
+        "**Results:** `--out` writes one CSV per result set (`003.csv`, or `003_1.csv` and "
+        "`003_2.csv` when a statement returns several), at most `--max-rows` rows each.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

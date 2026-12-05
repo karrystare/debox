@@ -249,6 +249,58 @@ jobs:
             "select pg_terminate_backend(pid) from pg_stat_activity where query like 'begin; lock%'"
           wait $holder $waiter || true
           INVALIDOBJECTS_URL=$PG_URL bash "$live" invalidobjects 2
+      - name: database ops utilities (explain, ddldump, sqlrun)
+        env:
+          PGPASSWORD: "kit#Pg pw1"
+          MYSQL_PWD: "kit#My pw1"
+          PG_URL: postgresql://postgres@127.0.0.1:5432/demo
+          MY_URL: mysql://root@127.0.0.1:3306/kit
+          MS_URL: mssql://sa@127.0.0.1:1433/kit
+          PG_PW: "kit#Pg pw1"
+          MY_PW: "kit#My pw1"
+          MS_PW: "Kit#Mssql pw1"
+        run: |
+          live="$RUNNER_TEMP/live.sh"
+          for engine in PG MY MS; do
+            url_var="${engine}_URL"; pw_var="${engine}_PW"
+            export EXPLAIN_URL=${!url_var} EXPLAIN_PASSWORD=${!pw_var}
+            export DDLDUMP_URL=${!url_var} DDLDUMP_PASSWORD=${!pw_var}
+            export SQLRUN_URL=${!url_var} SQLRUN_PASSWORD=${!pw_var}
+            table=orders; [ "$engine" = MS ] && table=dbo.t
+            bash "$live" explain 0 --sql "select * from $table where 1 = 1"
+            bash "$live" explain 2 --sql "drop table $table"
+            bash "$live" ddldump 0 --out "$RUNNER_TEMP/ddl-$engine"
+            bash "$live" sqlrun 1 --sql "select * from no_such_table"
+            bash "$live" sqlrun 0 --sql "delete from $table" --out "$RUNNER_TEMP/rows-$engine"
+          done
+          grep -q 'CREATE TABLE "public"."orders"' "$RUNNER_TEMP/ddl-PG/public/table/orders.sql"
+          grep -qi 'CREATE TABLE `orders`' "$RUNNER_TEMP/ddl-MY/kit/table/orders.sql"
+          grep -q 'CREATE TABLE \[dbo\].\[t\]' "$RUNNER_TEMP/ddl-MS/dbo/table/t.sql"
+          # sqlrun rolled the deletes back: the rows are still there.
+          test "$(psql -h 127.0.0.1 -U postgres -d demo -tAc 'select count(*) from orders')" -gt 0
+          test "$(mysql -h 127.0.0.1 -u root -N -e 'select count(*) from kit.orders')" -gt 0
+          # Engine-specific scripts, committed: $$ bodies, DELIMITER and GO batches.
+          cat > "$RUNNER_TEMP/pg.sql" <<'SQL'
+          create function kit_add(a int, b int) returns int as $$ begin return a + b; end; $$ language plpgsql;
+          select kit_add(2, 3) as total;
+          SQL
+          SQLRUN_URL=$PG_URL SQLRUN_PASSWORD=$PG_PW bash "$live" sqlrun 0 "$RUNNER_TEMP/pg.sql" \
+            --commit --out "$RUNNER_TEMP/pg-out"
+          grep -qx 5 "$RUNNER_TEMP/pg-out/002.csv"
+          cat > "$RUNNER_TEMP/my.sql" <<'SQL'
+          DELIMITER //
+          create procedure kit_two() begin select 1 as a; select 2 as b; end//
+          DELIMITER ;
+          call kit_two();
+          SQL
+          SQLRUN_URL=$MY_URL SQLRUN_PASSWORD=$MY_PW bash "$live" sqlrun 0 "$RUNNER_TEMP/my.sql" \
+            --commit --out "$RUNNER_TEMP/my-out"
+          grep -qx 2 "$RUNNER_TEMP/my-out/002_2.csv"
+          printf 'create procedure dbo.kit_two as\nbegin\n  select 1 as a;\n  select 2 as b;\nend\nGO\nexec dbo.kit_two\nGO\n' \
+            > "$RUNNER_TEMP/ms.sql"
+          SQLRUN_URL=$MS_URL SQLRUN_PASSWORD=$MS_PW bash "$live" sqlrun 0 "$RUNNER_TEMP/ms.sql" \
+            --commit --out "$RUNNER_TEMP/ms-out"
+          grep -qx 2 "$RUNNER_TEMP/ms-out/002_2.csv"
       - name: SQLite and DuckDB
         run: |
           python3 -c "import sqlite3; sqlite3.connect('$RUNNER_TEMP/demo.db').execute('create table t(a)')"

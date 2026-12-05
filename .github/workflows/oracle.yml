@@ -23,6 +23,9 @@ on:
       - "toolkit/utils/dbspace/**"
       - "toolkit/utils/charsetcheck/**"
       - "toolkit/utils/invalidobjects/**"
+      - "toolkit/utils/explain/**"
+      - "toolkit/utils/ddldump/**"
+      - "toolkit/utils/sqlrun/**"
       - ".github/workflows/oracle.yml"
       - "tests/integration/test_adapter_contract.py"
   pull_request:
@@ -40,6 +43,9 @@ on:
       - "toolkit/utils/dbspace/**"
       - "toolkit/utils/charsetcheck/**"
       - "toolkit/utils/invalidobjects/**"
+      - "toolkit/utils/explain/**"
+      - "toolkit/utils/ddldump/**"
+      - "toolkit/utils/sqlrun/**"
       - ".github/workflows/oracle.yml"
       - "tests/integration/test_adapter_contract.py"
 
@@ -163,3 +169,33 @@ jobs:
           check 0 utils/dbspace/dbspace.py --warn 100
           export SESSIONTOP_URL=$ORA_URL SESSIONTOP_PASSWORD=$ORA_PASSWORD
           check 0 utils/sessiontop/sessiontop.py --long 0
+          # Database ops: a script with SQL*Plus lines and PL/SQL blocks, its DDL dump and a plan.
+          cat > "$RUNNER_TEMP/patch.sql" <<'SQL'
+          SET DEFINE OFF
+          create user kit_dd identified by "Kit_dd_pw1" quota unlimited on users;
+          create table kit_dd.items (id number primary key, name varchar2(30));
+          create or replace procedure kit_dd.add_item(p_id number) as
+          begin
+            insert into kit_dd.items values (p_id, 'x; y');
+          end;
+          /
+          begin
+            kit_dd.add_item(1);
+          end;
+          /
+          select count(*) as n from kit_dd.items;
+          SQL
+          export SQLRUN_URL=$ORA_URL SQLRUN_PASSWORD=$ORA_PASSWORD
+          check 0 utils/sqlrun/sqlrun.py "$RUNNER_TEMP/patch.sql" --commit --out "$RUNNER_TEMP/ora-out"
+          grep -qx 1 "$RUNNER_TEMP/ora-out/005.csv"
+          check 0 utils/sqlrun/sqlrun.py --sql "insert into kit_dd.items values (2, 'b')"
+          check 0 utils/sqlrun/sqlrun.py --sql "select count(*) from kit_dd.items" --out "$RUNNER_TEMP/ora-count"
+          grep -qx 1 "$RUNNER_TEMP/ora-count/001.csv"
+          check 1 utils/sqlrun/sqlrun.py --sql "select * from kit_dd.no_such_table"
+          export DDLDUMP_URL=$ORA_URL DDLDUMP_PASSWORD=$ORA_PASSWORD
+          check 0 utils/ddldump/ddldump.py --schema kit_dd --out "$RUNNER_TEMP/ora-ddl"
+          grep -q 'CREATE TABLE "KIT_DD"."ITEMS"' "$RUNNER_TEMP/ora-ddl/KIT_DD/table/ITEMS.sql"
+          grep -qi 'PROCEDURE "KIT_DD"."ADD_ITEM"' "$RUNNER_TEMP/ora-ddl/KIT_DD/routine/ADD_ITEM.sql"
+          export EXPLAIN_URL=$ORA_URL EXPLAIN_PASSWORD=$ORA_PASSWORD
+          check 0 utils/explain/explain.py --sql "select * from kit_dd.items where name = 'x'"
+          check 2 utils/explain/explain.py --sql "drop table kit_dd.items"
