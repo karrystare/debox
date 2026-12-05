@@ -67,10 +67,8 @@ The coverage tiers describe candidate platforms and their corresponding engineer
 | --- | --- |
 | Apache Spark | JDBC reads, transformations, partitioning and execution diagnostics. |
 | PySpark | Minimal Python-based distributed processing examples. |
-| Polars | Fast local data processing and lazy execution. |
 | DuckDB | Local analytical SQL and cross-file processing. |
 | PyArrow | Record batches, schemas and interoperability. |
-| Pandas | Common interoperability and smaller dataset workflows. |
 | Apache Flink | Streaming transformations, state and checkpoint examples. |
 | dbt | Transformation models, tests, manifests and lineage. |
 | DataFusion | Rust-native analytical execution examples. |

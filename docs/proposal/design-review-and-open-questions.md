@@ -24,7 +24,7 @@ Use established tools for execution where they already work. Concentrate custom 
 | Data lineage | OpenLineage |
 | Data ingestion | Airbyte, dlt |
 | CDC | Debezium |
-| Local analytics | DuckDB, Polars |
+| Local analytics | DuckDB |
 | Orchestration | Airflow, Dagster, Prefect |
 | Synthetic data | Faker |
 | Performance testing | Locust, k6, native database utilities |

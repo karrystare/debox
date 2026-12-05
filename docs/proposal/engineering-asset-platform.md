@@ -189,7 +189,7 @@ These are candidates from the workspace discussion. The delivery roadmap determi
 | Development IDE | VS Code or code-server |
 | Analytical environment | JupyterLab |
 | Analytical compute | DuckDB |
-| Data processing | PyArrow + Polars |
+| Data processing | PyArrow |
 | Dataset storage | Parquet |
 | Graph analysis | NetworkX |
 | Graph visualization | Cytoscape.js or React Flow |

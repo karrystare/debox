@@ -4,7 +4,7 @@ Scope: the interactive notebook of Layer 3 ("Engineering workbench", `docs/propo
 
 Decisions taken with the owner (2026-12-05):
 - Cover all four gap areas: DataFrames and display, reproducible notebooks, the explorer inside the notebook, and the safety of `.ipynb` files.
-- **Arrow first.** Results are `pyarrow` tables; pandas and polars are optional conversions.
+- **Arrow and DuckDB only.** Results are `pyarrow` tables, queried with DuckDB. No pandas or polars (decided 2026-12-05: nothing in debox uses them).
 - **Long work blocks the cell** and shows a progress bar. Kernel *Interrupt* cancels the remote statement cleanly. No background jobs.
 
 ---
@@ -23,7 +23,7 @@ Decisions taken with the owner (2026-12-05):
 
 | # | Gap | Evidence in the proposal and code | Consequence in a notebook |
 |---|---|---|---|
-| A1 | **No DataFrame contract.** Results are "rows" plus a separate `schema`; the proposal itself notes that "plain Python rows lose execution metadata". | `Workspace.sql()` returns `list[dict]`, capped at `SQL_ROWS_MAX` (`workbench/handlers.py`). | Decimals, UTC timestamps and empty results lose their types the moment they reach pandas. Analysts re-query to get a usable frame. |
+| A1 | **No DataFrame contract.** Results are "rows" plus a separate `schema`; the proposal itself notes that "plain Python rows lose execution metadata". | `Workspace.sql()` returns `list[dict]`, capped at `SQL_ROWS_MAX` (`workbench/handlers.py`). | Decimals, UTC timestamps and empty results lose their types once they become plain rows. Analysts re-query to get a usable frame. |
 | A2 | **No display layer.** Results, artifacts, queries and errors have no `_repr_html_`. | `OperationError` is a plain string. | Every cell output is a raw dict; schema and lineage are invisible. |
 | A3 | **Tabular data cannot cross the Dispatcher.** The report must be JSON-serializable, and the proposal flags the same seam for live cursors. | `DispatchResult(result, report)` has no in-process channel. | Arrow results through handlers would have to be written to disk first, or bypass the Dispatcher, which `CLAUDE.md` forbids. |
 | B1 | **Notebook cells are re-run constantly, but nothing is idempotent.** "Reusing the same label creates another output by default." | `ws.extract` / `ws.materialize` always publish a new version. | Five re-runs give five dumps; disk and history fill with duplicates. |
@@ -76,7 +76,7 @@ q3 = ws.extract(connection="dev", query="finance_quarterly", binds={"quarter": "
                 name="q3")                     # pin-or-reuse; progress bar; Interrupt cancels
 t = ws.table("SELECT region, sum(amount) AS total FROM q3 GROUP BY 1", max_rows=100_000)
 t                                              # rich display: schema, rows, version, classification
-t.arrow  /  t.to_pandas()  /  t.to_polars()    # exact decimals and UTC timestamps
+t.arrow                                          # exact decimals and UTC timestamps
 
 ws.profile("q3"); ws.check("q3", rules="rules.toml"); ws.reconcile("q3", "q3_ref", keys=["id"])
 Datasets().search(tag="finance", status="expired")    # browse with state; .lineage("q3@4")
@@ -106,10 +106,9 @@ Each task is red → green → commit, following `CLAUDE.md`: every call goes th
 ### Task NB.2: `debox.Result`, Arrow first
 **Files:** `workbench/result.py`, `workbench/handlers.py` (`ws.table`), `workbench/facade.py`
 - [ ] `Result` exposes `arrow` (a `pa.Table`), `schema`, `num_rows`, and identity: run ID, version ID if any, query revision, classification.
-- [ ] Conversions: `to_pandas()` uses `ArrowDtype` for decimals and timestamps, so nothing becomes `object` or `float`. `to_polars()` is optional.
 - [ ] `ws.table(sql, max_rows=)` raises `ROW_LIMIT` on overflow; `ws.preview(sql, n)` is labelled as a sample.
 - [ ] `ws.sql()` keeps its current `list[dict]` contract.
-- [ ] Tests: zero-row schema; `decimal128(18,2)`; `timestamp[us, UTC]`; a pandas round trip without `object` columns; overflow error.
+- [ ] Tests: zero-row schema; `decimal128(18,2)`; `timestamp[us, UTC]`; the Arrow table queried through DuckDB keeps its types; overflow error.
 
 ### Task NB.3: Rich display
 **Files:** `workbench/display.py`
@@ -135,7 +134,7 @@ Each task is red → green → commit, following `CLAUDE.md`: every call goes th
 ### Task NB.6: Reproducible runs
 **Files:** `workbench/notebook.py`, `templates/notebook/workspace.ipynb`, `runs/store.py`
 - [ ] A cell tagged `parameters` holds the inputs. `nb reproduce --param k=v` injects values after that cell (papermill convention, no dependency).
-- [ ] Each run appends `notebooks/<name>.runs.jsonl` with run ID, notebook sha256, parameters (values only for names declared non-secret), input and output version IDs, status and duration. `nb.runs` lists them.
+- [ ] Each run appends `notebooks/<name>.runs.jsonl` with run ID, notebook sha256, parameter names only (values are never stored; decided 2026-12-05), input and output version IDs, status and duration. `nb.runs` lists them.
 - [ ] The proposal's connector, Library and dump objects, once built, register their pins through the same workspace hook, so they are reproducible too. This is a contract for the proposal's delivery steps 4 and 5.
 - [ ] Tests: two reproduces with different parameters give two run records with the right lineage; a reproduce run offline against pinned inputs opens no connections.
 
@@ -155,7 +154,7 @@ Each task is red → green → commit, following `CLAUDE.md`: every call goes th
 ### Task NB.9: Notebook output safety
 **Files:** `workbench/jupyter.py` (pre-save hook), `workbench/notebook.py` (`nb.strip`), `state/doctor.py`, settings `[notebook] strip_outputs`
 - [ ] `ws notebook` starts JupyterLab with `ContentsManager.pre_save_hook = debox.workbench.jupyter.strip_hook`.
-- [ ] Outputs are stripped when the workspace's classification is at or above `strip_outputs` (default `confidential`). Execution counts are always cleared.
+- [ ] Outputs are stripped when the workspace's classification is at or above `strip_outputs` (default `internal`, decided 2026-12-05). Execution counts are always cleared.
 - [ ] `nb reproduce` applies the same policy to what it saves. `debox nb strip FILE…` works on any notebook, including ones outside the home.
 - [ ] `doctor` warns about notebooks that hold outputs in confidential workspaces.
 - [ ] The display layer (NB.3) never prints bind values, and `OperationError` keeps the existing safe messages.
@@ -174,7 +173,7 @@ Each task is red → green → commit, following `CLAUDE.md`: every call goes th
 
 ## 5. Proposed amendments to `python-connector-query-workflow.md`
 
-1. Define `Result` as Arrow-backed (`.arrow`, `.to_pandas()`, `.to_polars()`, identity fields). Replace `fetch_all` returning rows with `fetch_all() -> Result`, and add `iter_batches() -> Iterator[pa.RecordBatch]` for the live path.
+1. Define `Result` as Arrow-backed (`.arrow` and identity fields). Replace `fetch_all` returning rows with `fetch_all() -> Result`, and add `iter_batches() -> Iterator[pa.RecordBatch]` for the live path.
 2. Name the payload channel (NB.1) as the seam for live cursors, and specify that a live result's cancel is triggered by `KeyboardInterrupt` in the kernel.
 3. Add `Workspace.attach(artifact | result_identity)` and pin registration for `conn.dump` / `conn.execute(…, pin=True)`, so notebooks stay reproducible (B2).
 4. Make `create_path` idempotent within a workspace (pin or reuse) instead of "another output by default" when called from a pinned context (B1).
@@ -190,8 +189,20 @@ Each task is red → green → commit, following `CLAUDE.md`: every call goes th
 - The proposal's own delivery steps 4 and 5 (`conn.dump`, live `execute`) should start after NB.1 and NB.5, so they inherit the payload channel and the pin-or-reuse behaviour instead of retrofitting them.
 - This work is independent of Phase 3B (backup), except that backup should store notebooks as already stripped (NB.9).
 
-## 7. Open questions
+## 7. Decisions (2026-12-05)
 
-- **Bind values in run records:** store them for every name that is not declared secret (easier reproduce), or never (the proposal's history stance)? The default above is declared-safe names only.
-- **`strip_outputs` threshold:** `confidential` by default, or also `internal`?
-- **polars:** confirm it stays an optional conversion with no extra in `pyproject.toml`.
+- **Bind values in run records: never stored.**
+  - Run history and recents keep the script (query name and revision, or the SQL text) and the bind names only.
+  - `nb reproduce` needs the values passed again (`--param k=v`), as `runs retry --bind` does.
+  - This replaces NB.6's "values for names declared non-secret".
+- **`strip_outputs` threshold: `internal`.**
+  - Unlabelled workspaces default to `internal`, so in practice every notebook is saved without outputs unless its workspace is marked `public`.
+  - This matches project notebooks, which always strip.
+- **Engines: Arrow and DuckDB only.**
+  - No pandas or polars conversions, and neither becomes a dependency.
+  - The `sparkconnect` toolkit tool keeps `pandas`, because its driver `pyspark-client` needs it; it is a separate project.
+
+## 8. Open questions
+
+- **Bind hash for pin reuse (NB.5).** Today a bind value is stored as a plain sha256. A hash of a guessable value (a date, a short ID) can be reversed by trying candidates.
+  - Options: a keyed hash (HMAC with a key kept in the OS keyring), or no hash at all, so any run with binds re-extracts.

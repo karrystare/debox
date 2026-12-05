@@ -38,7 +38,6 @@ Promote notebook logic to a recipe with explicit input IDs, parameters, SQL or c
 | --- | --- |
 | `transform_sql` | Execute SQL against registered local datasets. |
 | `transform_python` | Apply Python transformations to bounded batches. |
-| `transform_polars` | Execute Polars transformations. |
 | `transform_arrow` | Perform Arrow-native processing. |
 | `transform_join` | Join datasets from heterogeneous sources. |
 | `transform_union` | Combine datasets with schema alignment. |
