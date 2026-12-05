@@ -366,3 +366,34 @@ def test_load_env_later_lines_override_earlier_ones(tmp_path):
     env = {"ORACLE_MODE": "thin"}
     oracle.load_env(p, env)
     assert env == {"ORACLE_MODE": "thin"}  # the real environment still wins
+
+
+@pytest.mark.parametrize(
+    ("dsn", "endpoints"),
+    [
+        ("h1,h2:1522/svc", [("h1", 1522), ("h2", 1522)]),
+        ("h1:1521,h2:1522/svc", [("h1", 1521), ("h2", 1522)]),
+        ("tcps://h1/svc", [("h1", 1521)]),
+        ("PROD", []),
+        (
+            "(DESCRIPTION=(ADDRESS_LIST=(ADDRESS=(PROTOCOL=TCP)(HOST=a)(PORT=1521))"
+            "(ADDRESS=(PROTOCOL=TCP)(HOST=b)(PORT=1522)))(CONNECT_DATA=(SERVICE_NAME=s)))",
+            [("a", 1521), ("b", 1522)],
+        ),
+    ],
+)
+def test_dsn_endpoints_multi_host(dsn, endpoints):
+    s = oracle.read_settings({"ORACLE_USER": "u", "ORACLE_PASSWORD": "p", "ORACLE_DSN": dsn})
+    assert list(s.endpoints) == endpoints
+
+
+def test_multi_host_precheck_passes_when_one_host_answers(fake_driver, env, monkeypatch, capsys):
+    def connect(address, timeout):
+        if address[0] == "dead":
+            raise ConnectionRefusedError
+        return _Closable()
+
+    monkeypatch.setattr(oracle.socket, "create_connection", connect)
+    env["ORACLE_DSN"] = "dead,live:1521/svc"
+    assert oracle.main([], driver=fake_driver, environ=env) == 0
+    assert "dead:1521 is not reachable" in capsys.readouterr().err

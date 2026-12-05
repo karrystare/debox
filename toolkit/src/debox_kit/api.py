@@ -9,7 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from debox_kit.bundle import MODES, TARGETS, build, run_command
+from debox_kit.bundle import MODES, TARGETS, build, git_state, run_command
 from debox_kit.catalog import (
     Tool,
     ToolsSource,
@@ -61,8 +61,11 @@ def show_tool(
     source = _source(tools_dir, cwd)
     tool = get_tool(source, name)
     files = [".env", tool.script, "pyproject.toml"]
+    commit, dirty = git_state(tool.path)
     data: dict[str, Any] = {
         "source": _source_dict(source),
+        # Where a fetched zip would come from: the commit, and whether the tool has local edits.
+        "provenance": {"commit": commit, "dirty": dirty},
         **_summary(tool),
         "client": tool.client,
         "dependencies": list(tool.dependencies),

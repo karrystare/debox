@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -27,13 +28,15 @@ if TYPE_CHECKING:
 
 UV_VERSION = "0.11.32"
 PYTHON_VERSION = "3.12"
+# The exact CPython build bundled in package mode, so two fetches ship the same interpreter.
+PYTHON_PATCH = "3.12.13"
 TRIPLES: dict[str, str] = {
     "linux": "x86_64-unknown-linux-gnu",
     "windows": "x86_64-pc-windows-msvc",
 }
 PYTHON_KEYS: dict[str, str] = {
-    "linux": "cpython-3.12-linux-x86_64-gnu",
-    "windows": "cpython-3.12-windows-x86_64-none",
+    "linux": f"cpython-{PYTHON_PATCH}-linux-x86_64-gnu",
+    "windows": f"cpython-{PYTHON_PATCH}-windows-x86_64-none",
 }
 UV_PYTHON_PLATFORMS: dict[str, str] = {
     "linux": "x86_64-manylinux2014",
@@ -157,6 +160,20 @@ def _relink_top_level(folder: Path) -> None:
                 path.symlink_to(target.name)
 
 
+def _requirements(path: Path) -> list[str]:
+    """Pinned requirement lines from a ``uv pip compile`` output, without comments."""
+    lines = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line and not line.startswith("-"):
+            lines.append(line)
+    return lines
+
+
+def _pure(wheel_name: str) -> bool:
+    return wheel_name.endswith(("-py3-none-any.whl", "-py2.py3-none-any.whl"))
+
+
 def _filled(path: Path) -> bool:
     return path.is_dir() and any(path.iterdir())
 
@@ -240,7 +257,7 @@ class DownloadingRuntimes:
             return extracted.read()
 
     def python_dir(self, target: Target) -> Path:
-        folder = self.cache_dir / "python" / target
+        folder = self.cache_dir / "python" / PYTHON_PATCH / target
         if _has_python(folder):
             return folder
         # Install next to the cache entry and move it into place only when uv succeeded, so
@@ -292,31 +309,60 @@ class DownloadingRuntimes:
                 ]
             )
             staging = Path(scratch) / "wheels"
-            self._run(
-                [
-                    uv,
-                    "tool",
-                    "run",
-                    "pip",
-                    "download",
-                    "-r",
-                    str(reqs),
-                    "--only-binary=:all:",
-                    "--platform",
-                    WHEEL_PLATFORMS[target],
-                    "--python-version",
-                    PYTHON_VERSION,
-                    "--implementation",
-                    "cp",
-                    "--quiet",
-                    "-d",
-                    str(staging),
-                ]
-            )
+            try:
+                self._run(self._download_cmd(uv, ["-r", str(reqs)], target, staging))
+            except ExecutionFailed:
+                # Some requirement has no binary wheel for the target. Retry one by one and
+                # build the missing ones from source, accepting only pure-Python results.
+                for req in _requirements(reqs):
+                    self._one_wheel(uv, req, target, staging, Path(scratch))
             folder.parent.mkdir(parents=True, exist_ok=True)
             shutil.rmtree(folder, ignore_errors=True)
             shutil.copytree(staging, folder)
         return folder
+
+    @staticmethod
+    def _download_cmd(uv: str, what: list[str], target: Target, dest: Path) -> list[str]:
+        return [
+            uv,
+            "tool",
+            "run",
+            "pip",
+            "download",
+            *what,
+            "--only-binary=:all:",
+            "--platform",
+            WHEEL_PLATFORMS[target],
+            "--python-version",
+            PYTHON_VERSION,
+            "--implementation",
+            "cp",
+            "--quiet",
+            "-d",
+            str(dest),
+        ]
+
+    def _one_wheel(self, uv: str, req: str, target: Target, dest: Path, scratch: Path) -> None:
+        try:
+            self._run(self._download_cmd(uv, ["--no-deps", req], target, dest))
+            return
+        except ExecutionFailed:
+            pass
+        built = scratch / "built"
+        shutil.rmtree(built, ignore_errors=True)
+        name = re.split(r"[<>=!~;\[ ]", req, maxsplit=1)[0]
+        self._run(
+            [uv, "tool", "run", "pip", "wheel", "--no-deps", "--quiet", "-w", str(built), req]
+        )
+        wheels = list(built.glob("*.whl")) if built.is_dir() else []
+        if not wheels or not all(_pure(w.name) for w in wheels):
+            raise ExecutionFailed(
+                "NO_WHEEL",
+                f"{name} has no wheel for {target} and is not pure Python, so it cannot be bundled",
+            )
+        dest.mkdir(parents=True, exist_ok=True)
+        for wheel in wheels:
+            shutil.copy2(wheel, dest / wheel.name)
 
     def instant_client(self, target: Target) -> Path:
         root = self.cache_dir / "instantclient"

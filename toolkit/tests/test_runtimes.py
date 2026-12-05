@@ -103,7 +103,7 @@ def test_python_dir_uses_uv_python_install(tmp_path, monkeypatch):
     run = RecordRun()
     rt = DownloadingRuntimes(tmp_path, fetch=no_fetch, run=run)
     d = rt.python_dir("windows")
-    assert run.calls[0][1:4] == ["python", "install", "cpython-3.12-windows-x86_64-none"]
+    assert run.calls[0][1:4] == ["python", "install", "cpython-3.12.13-windows-x86_64-none"]
     assert "--install-dir" in run.calls[0] and any(d.iterdir())
     rt.python_dir("windows")
     assert len(run.calls) == 1  # cached
@@ -201,3 +201,54 @@ def test_failed_python_install_does_not_poison_the_cache(tmp_path, monkeypatch):
     rt = DownloadingRuntimes(tmp_path, fetch=no_fetch, run=run)
     d = rt.python_dir("linux")
     assert len(run.calls) == 1 and any(p.name.startswith("cpython-") for p in d.iterdir())
+
+
+class SdistRun:
+    """Bulk download fails because ``purepkg`` has no wheel; it builds to ``built_name``."""
+
+    def __init__(self, built_name: str):
+        self.built_name = built_name
+        self.calls: list[list[str]] = []
+
+    def __call__(self, cmd: list[str]) -> None:
+        cmd = [str(c) for c in cmd]
+        self.calls.append(cmd)
+        if "compile" in cmd:
+            out = Path(cmd[cmd.index("-o") + 1])
+            out.write_text("# via x\noracledb==3.4.0\npurepkg==1.0  # via oracledb\n")
+        elif "download" in cmd:
+            if "-r" in cmd or "purepkg==1.0" in cmd:
+                raise ExecutionFailed("COMMAND_FAILED", "pip download failed")
+            d = Path(cmd[cmd.index("-d") + 1])
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "oracledb-3.4.0-cp312-cp312-manylinux2014_x86_64.whl").write_bytes(b"w")
+        elif "wheel" in cmd:
+            d = Path(cmd[cmd.index("-w") + 1])
+            d.mkdir(parents=True, exist_ok=True)
+            (d / self.built_name).write_bytes(b"w")
+
+
+def test_python_key_pins_a_patch_version():
+    from debox_kit.runtimes import PYTHON_KEYS
+
+    assert all(key.startswith("cpython-3.12.") for key in PYTHON_KEYS.values())
+
+
+def test_wheels_build_pure_sdist(tmp_path, oracle_tool, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+    run = SdistRun("purepkg-1.0-py3-none-any.whl")
+    d = DownloadingRuntimes(tmp_path, fetch=no_fetch, run=run).wheels(oracle_tool, "windows")
+    assert sorted(p.name for p in d.iterdir()) == [
+        "oracledb-3.4.0-cp312-cp312-manylinux2014_x86_64.whl",
+        "purepkg-1.0-py3-none-any.whl",
+    ]
+    assert any("wheel" in c and "purepkg==1.0" in c for c in run.calls)
+
+
+def test_wheels_reject_native_sdist(tmp_path, oracle_tool, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+    run = SdistRun("purepkg-1.0-cp312-cp312-linux_x86_64.whl")
+    rt = DownloadingRuntimes(tmp_path, fetch=no_fetch, run=run)
+    with pytest.raises(ExecutionFailed) as err:
+        rt.wheels(oracle_tool, "linux")
+    assert err.value.code == "NO_WHEEL" and "purepkg" in err.value.message

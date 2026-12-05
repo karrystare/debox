@@ -115,3 +115,11 @@ def test_list_reports_broken_tools_without_failing(make_tool, tmp_path, capsys):
     assert data["problems"][0]["code"] == "BAD_TOOL"
     assert main(["--tools-dir", str(tmp_path / "tools"), "list"]) == 0
     assert "warning: BAD_TOOL" in capsys.readouterr().err
+
+
+def test_show_reports_provenance(capsys):
+    assert main(["--json", "show", "oracle"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert set(data["provenance"]) == {"commit", "dirty"}
+    assert main(["show", "oracle"]) == 0
+    assert "from: " in capsys.readouterr().out

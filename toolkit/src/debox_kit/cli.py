@@ -62,6 +62,10 @@ def _print_show(data: dict[str, Any]) -> None:
     print(f"  {data['summary']}")
     print(f"  engine: {data['engine']}   dependencies: {', '.join(data['dependencies']) or '-'}")
     print(f"  files: {', '.join(data['files'])}")
+    source, prov = data["source"], data["provenance"]
+    commit = (prov["commit"] or "")[:12] or "not in Git"
+    state = ", uncommitted changes" if prov["dirty"] else ""
+    print(f"  from: {source['path']} ({source['origin']}), commit {commit}{state}")
     print("\nSettings (.env)")
     for entry in data["env"]:
         comment = f"  # {entry['comment']}" if entry["comment"] else ""
