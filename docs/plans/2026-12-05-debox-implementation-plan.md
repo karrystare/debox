@@ -1002,12 +1002,16 @@ Uses only the standard library (`urllib.request`, `ssl`), so no new dependency.
   - `query.run` refuses http templates; `api.fetch` refuses SQL queries.
 
 
-- [ ] **Milestone 3 acceptance adds:**
+- [x] **Milestone 3 acceptance adds:**
   - SFTP fixture fetch of a zip → `file.unpack` → ingest the Excel and JSON members → `ws.attach` → a SQL join gives the expected rows;
   - `db.dump` of `DEBOX_OWNER` → `ws.attach --as-schema` → counts match the source;
   - all files of the run are found by `storage.search` under the run's scope;
   - `grep -r` for every bound secret in `DEBOX_HOME` finds nothing.
 
+
+  *As built:* `tests/integration/test_milestone3_sources.py` needs both `DEBOX_TEST_SFTP` and `DEBOX_TEST_ORACLE_DSN` and is skipped otherwise; it was run locally against both fixtures.
+  - The join uses the Excel `segments` and JSON `balances` members of an SFTP-fetched zip.
+  - The secret scan covers the SFTP, Oracle owner and reader passwords over every file under the home.
 ---
 
 ## Phase 3B — State protection: dedicated local backup flow and repo hygiene
