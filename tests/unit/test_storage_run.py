@@ -330,6 +330,7 @@ def test_project_secrets_need_approval(run, home):
     approved = run("storage.approve_secrets", scope="p")
     assert approved.result.status is Status.SUCCESS, approved.result.errors
     assert approved.report["secrets"] == {"API": "fx-api", "X": "prod-db"}
+    assert approved.report["previous"] == {"API": "fx-api"}
 
 
 def test_unparsable_pyproject_is_an_error_not_silence(run, project, home):

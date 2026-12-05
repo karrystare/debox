@@ -130,3 +130,10 @@ def test_failed_lake_create_leaves_no_lake_toml(run, home):
     ok(run("storage.create", scope="a/sales", kind="lake"))
     assert code(run("storage.create", scope="b/x", kind="lake", alias="sales")) == "ALIAS_TAKEN"
     assert not (home / "files" / "b" / "x" / "lake.toml").exists()
+
+
+def test_lake_over_a_folder_with_only_os_litter(run, home):
+    folder = home / "files" / "l"
+    folder.mkdir(parents=True)
+    (folder / ".DS_Store").write_bytes(b"x")
+    ok(run("storage.create", scope="l", kind="lake"))

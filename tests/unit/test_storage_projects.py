@@ -346,3 +346,45 @@ def test_cli_create_kind_needs_a_scope(home, monkeypatch):
         with pytest.raises(SystemExit):
             main(["storage", "create", kind])
     assert not (home / "files" / "project").exists()
+
+
+@pytest.mark.parametrize("how", ["detached", "tag", "worktree"])
+def test_delete_guard_sees_work_outside_branches(run, home, tmp_path, how):
+    ok(run("storage.create", scope="p", kind="project"))
+    root = home / "files" / "p"
+    work = root
+    if how == "worktree":
+        work = tmp_path / "wt"
+        git(root, "worktree", "add", "-q", "--detach", str(work))
+    elif how == "detached":
+        git(root, "checkout", "-q", "--detach")
+    (work / "work.py").write_text("print(1)\n")
+    git(work, "add", "work.py")
+    git(work, "commit", "-qm", "work")
+    if how == "tag":
+        git(root, "tag", "keep")
+        git(root, "reset", "-q", "--hard", "HEAD~1")
+    assert code(run("storage.delete", scope="p")) == "PROJECT_UNSAVED_WORK"
+
+
+def test_names_with_a_trailing_newline_refused(run):
+    for bad in ({"python": "3.12\n"}, {"env": {"A\n": "x"}}, {"tasks": {"t\n": "echo"}}):
+        assert code(run("storage.create", scope="p", kind="project", **bad)) == "INVALID_PARAMS"
+
+
+def test_secret_prefixes_cannot_make_reserved_names(run):
+    for prefix in ("DEBOX", "UV", "uv", "LC"):
+        out = run("storage.create", scope="p", kind="project", secrets={prefix: "x"})
+        assert code(out) == "INVALID_PARAMS", prefix
+    out = run(
+        "storage.create", scope="p", kind="project", env={"aws_KEY": "1"}, secrets={"AWS": "x"}
+    )
+    assert code(out) == "INVALID_PARAMS"
+
+
+def test_failed_project_create_leaves_no_state(run, home, monkeypatch):
+    from debox.storage import project
+
+    monkeypatch.setattr(project.shutil, "which", lambda name: None)  # no git
+    assert code(run("storage.create", scope="p", kind="project")) == "GIT_MISSING"
+    assert not (home / "state" / "projects" / "p").exists()

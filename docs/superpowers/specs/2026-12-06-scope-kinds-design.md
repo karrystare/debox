@@ -50,6 +50,15 @@ A fresh review of tasks A and B found the following; each is fixed with a test.
 - **Every TOML value is escaped** (including DEL), and lone surrogates are refused. An unreadable `pyproject.toml` stops `storage run` with `BAD_PROJECT`, rather than letting the run go ahead without its settings.
 - **Reserved names:** `DEBOX_*`, `UV_*` and the pass-through variables (`PATH`, `HOME` …) can't be set, and no secret prefix may overwrite another's variables.
 
+Second review (fixed with tests):
+- **The guard compares every ref**, not just branches: HEAD, all refs (tags, stash, notes) and every linked worktree's HEAD must equal the scaffold commit.
+- **Names are checked with full matches**, so a trailing newline no longer slips through.
+- **Secret prefixes are checked by the names they produce** (`DEBOX`, `UV` and `LC` are refused), and overlap checks ignore case, as Windows environment names do.
+- **Approvals are saved only after git succeeds.**
+- **A folder holding only `.DS_Store`-style files may still become a lake.**
+
+**Known limit:** the approval keeps project code from choosing secrets. It can't stop an agent that is allowed to run debox from approving them itself. The error says the decision is the owner's, and `approve-secrets` reports the previous approvals next to the new ones.
+
 ## Non-goals
 
 - Converting an existing folder in place.

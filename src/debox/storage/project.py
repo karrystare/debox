@@ -226,8 +226,15 @@ def unsaved_work(root: Path, scaffold: str | None = None) -> dict[str, Any]:
     ):
         return {"git_unknown": True}
     # every branch still at the commit debox made (``scaffold``): nothing debox can't redo
-    tips = (git(root, "for-each-ref", "--format=%(objectname)", "refs/heads") or "").split()
-    only_scaffold = bool(scaffold) and has_commit and set(tips) == {scaffold}
+    # (HEAD, every ref: branches, tags, stash, notes, and every linked worktree's HEAD)
+    refs = (git(root, "for-each-ref", "--format=%(objectname)") or "").split()
+    head = (git(root, "rev-parse", "HEAD") or "").split()
+    worktrees = [
+        line.split()[1]
+        for line in (git(root, "worktree", "list", "--porcelain") or "").splitlines()
+        if line.startswith("HEAD ")
+    ]
+    only_scaffold = bool(scaffold) and has_commit and set(refs + head + worktrees) == {scaffold}
     found = {
         "dirty": info["dirty"],
         "unpushed": int(unpushed.strip() or 0)

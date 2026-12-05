@@ -119,7 +119,11 @@ class CreateHandler(StorageHandler):
             )
         project = config.from_params(config.ProjectConfig, params) if kind == "project" else None
         folder = scopes.Scope(self.home, params["scope"]).root
-        if kind == "lake" and folder.is_dir() and any(folder.iterdir()):
+        if (
+            kind == "lake"
+            and folder.is_dir()
+            and any(p.name not in config.OS_LITTER for p in folder.iterdir())
+        ):
             raise _invalid(
                 "LAKE_FOLDER_NOT_EMPTY",
                 f"{params['scope']} already holds files; a lake holds only tables. Create the "
@@ -964,10 +968,11 @@ def _make_project(
     name = scope.name.rsplit("/", 1)[-1]
     existing_purpose = projects.fill_purpose(scope.root)
     written, kept = projects.scaffold(scope.root, config.project_files(name, project))
-    projects.save_state(scope, SECRETS_FILE, dict(project.secrets))  # approved by creating
     for folder in config.PROJECT_FOLDERS:  # empty: inputs/ and outputs/ are git-ignored
         (scope.root / folder).mkdir(exist_ok=True)
-    if projects.git_init(scope.root):  # never commit in a repo the user already had
+    made = projects.git_init(scope.root)
+    projects.save_state(scope, SECRETS_FILE, dict(project.secrets))  # approved by creating
+    if made:  # never commit in a repo the user already had
         commit = projects.initial_commit(scope.root, written)
         if commit:
             projects.save_state(scope, SCAFFOLD_FILE, {"commit": commit})
@@ -988,8 +993,8 @@ def _check_approved(scope: scopes.Scope, wanted: Mapping[str, str]) -> None:
             ErrorCategory.PERMISSION,
             "SECRET_NOT_APPROVED",
             f"[tool.debox.secrets] in {scope.name} names vault profiles debox hasn't approved "
-            f"for it: {', '.join(new)}. Check them, then run: debox storage approve-secrets "
-            f"{scope.name}",
+            f"for it: {', '.join(new)}. This is the owner's decision, not the caller's: the "
+            f"owner checks them and runs debox storage approve-secrets {scope.name}",
         )
 
 
@@ -1002,8 +1007,15 @@ class ApproveSecretsHandler(StorageHandler):
     def run(self, params):
         scope = _project(self._scope(params["scope"]))
         secrets = config.project_settings(scope.root)["secrets"]
+        previous = projects.load_state(scope, SECRETS_FILE) or {}
         projects.save_state(scope, SECRETS_FILE, secrets)
-        return Outcome(report={"scope": scope.name, "secrets": dict(sorted(secrets.items()))})
+        return Outcome(
+            report={
+                "scope": scope.name,
+                "secrets": dict(sorted(secrets.items())),
+                "previous": dict(sorted(previous.items())),  # what this approval changed
+            }
+        )
 
 
 def _project_overview(scope: scopes.Scope) -> dict[str, Any]:

@@ -23,6 +23,7 @@ ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")
 TASK_NAME = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
 PYTHON = re.compile(r"^3\.\d{1,2}$")
 PROJECT_FOLDERS = ("inputs", "outputs", "notebooks")
+OS_LITTER = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})  # written by file browsers
 GITIGNORE = "inputs/\noutputs/\n.venv/\n__pycache__/\n.ipynb_checkpoints/\n"
 
 
@@ -44,7 +45,7 @@ class ProjectConfig:
     classification: str | None = None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.python, str) or not PYTHON.match(self.python):
+        if not isinstance(self.python, str) or not PYTHON.fullmatch(self.python):
             raise _invalid("python must look like 3.12")
         deps = self.dependencies
         if isinstance(deps, str) or not all(isinstance(d, str) and d.strip() for d in deps):
@@ -58,7 +59,7 @@ class ProjectConfig:
             if not isinstance(table, Mapping):
                 raise _invalid(f"{label} must be a table of names to strings")
             for key, value in table.items():
-                if not isinstance(key, str) or not pattern.match(key):
+                if not isinstance(key, str) or not pattern.fullmatch(key):
                     raise _invalid(f"{label} name {key!r} is not valid")
                 if not isinstance(value, str):
                     raise _invalid(f"{label} {key} must be a string")
@@ -82,8 +83,15 @@ def check_env_names(env: Mapping[str, str], secrets: Mapping[str, str], code: st
     for name in [*env, *secrets]:
         if name.upper().startswith(("DEBOX_", "UV_")) or name.upper() in ENV_ALLOW:
             raise _invalid(f"{name} is reserved; choose another name", code)
-    for prefix in secrets:
-        clash = [n for n in [*env, *secrets] if n != prefix and n.startswith(prefix + "_")]
+    for prefix in secrets:  # a prefix makes <PREFIX>_<KEY> names: check what they can become
+        start = prefix.upper() + "_"
+        if (
+            "DEBOX_".startswith(start)
+            or "UV_".startswith(start)
+            or start.startswith(("DEBOX_", "UV_"))
+        ) or any(name.startswith(start) for name in ENV_ALLOW):
+            raise _invalid(f"secret prefix {prefix} could set reserved variables", code)
+        clash = [n for n in [*env, *secrets] if n != prefix and n.upper().startswith(start)]
         if clash:
             raise _invalid(f"secret prefix {prefix} would overwrite {', '.join(clash)}", code)
 
@@ -166,7 +174,7 @@ def project_settings(root: Path) -> dict[str, dict[str, str]]:
         table = tool.get(key, {})
         if not isinstance(table, dict):
             raise _invalid(f"[tool.debox.{key}] in pyproject.toml must be a table", "BAD_PROJECT")
-        bad = [k for k, v in table.items() if not ENV_NAME.match(k) or not isinstance(v, str)]
+        bad = [k for k, v in table.items() if not ENV_NAME.fullmatch(k) or not isinstance(v, str)]
         if bad:
             raise _invalid(
                 f"[tool.debox.{key}] in pyproject.toml: {', '.join(sorted(bad))} must be "
