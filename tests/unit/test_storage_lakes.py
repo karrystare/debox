@@ -115,3 +115,18 @@ def test_user_scope_with_system_name_not_taken(run, home):
     assert caught.value.code == "SYSTEM_SCOPE_TAKEN"
     record = Scope(home, "workspace").record()
     assert record["purpose"] == "mine" and "system" not in record
+
+
+def test_lake_over_a_folder_with_files_refused(run, home):
+    ok(run("storage.create", scope="inbox"))
+    ok(run("storage.mkdir", scope="inbox", path="x"))
+    (home / "files" / "inbox" / "x" / "user.csv").write_text("1\n")
+    assert code(run("storage.create", scope="inbox/x", kind="lake")) == "LAKE_FOLDER_NOT_EMPTY"
+    ok(run("storage.mkdir", scope="inbox", path="y"))  # an empty folder may become a lake
+    ok(run("storage.create", scope="inbox/y", kind="lake"))
+
+
+def test_failed_lake_create_leaves_no_lake_toml(run, home):
+    ok(run("storage.create", scope="a/sales", kind="lake"))
+    assert code(run("storage.create", scope="b/x", kind="lake", alias="sales")) == "ALIAS_TAKEN"
+    assert not (home / "files" / "b" / "x" / "lake.toml").exists()

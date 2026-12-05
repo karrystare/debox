@@ -168,7 +168,7 @@ def test_delete_empty_project_without_force(run):
 def test_delete_restore_keeps_project_state(run, home):
     ok(run("storage.create", scope="p", kind="project"))
     state = home / "state" / "projects" / "p"
-    state.mkdir(parents=True)
+    state.mkdir(parents=True, exist_ok=True)  # debox keeps its own records there too
     (state / "runs.jsonl").write_text('{"run_id": "r1"}\n')
     trash_id = ok(run("storage.delete", scope="p"))["trash_id"]
     assert not state.exists()
@@ -223,7 +223,7 @@ def test_delete_refused_while_running(run, home):
 def test_restore_refuses_when_state_exists_again(run, home):
     ok(run("storage.create", scope="p", kind="project"))
     state = home / "state" / "projects" / "p"
-    state.mkdir(parents=True)
+    state.mkdir(parents=True, exist_ok=True)  # debox keeps its own records there too
     (state / "runs.jsonl").write_text("{}\n")
     trash_id = ok(run("storage.delete", scope="p"))["trash_id"]
     state.mkdir(parents=True)
@@ -285,3 +285,64 @@ def test_storage_facade_creates_with_configs(home):
             st.create("jobs/fx")
     with pytest.raises(Exception, match="python"):
         ProjectConfig(python="three")
+
+
+def test_delete_guard_not_fooled_by_amended_scaffold_commit(run, home):
+    ok(run("storage.create", scope="p", kind="project"))
+    root = home / "files" / "p"
+    (root / "work.py").write_text("print(1)\n")
+    git(root, "add", "work.py")
+    git(root, "commit", "-q", "--amend", "--no-edit")  # same message, real work in it
+    assert code(run("storage.delete", scope="p")) == "PROJECT_UNSAVED_WORK"
+
+
+def test_first_commit_only_when_debox_made_the_repo(run, home):
+    root = home / "files" / "p"
+    root.mkdir(parents=True)
+    git(root, "init", "-q")
+    (root / "secret.txt").write_text("staged by the user\n")
+    git(root, "add", "secret.txt")
+    ok(run("storage.create", scope="p", kind="project"))
+    log = subprocess.run(["git", "-C", str(root), "log", "--oneline"], capture_output=True)
+    assert log.returncode != 0 or log.stdout == b""  # no commit made for the user's repo
+    assert code(run("storage.delete", scope="p")) == "PROJECT_UNSAVED_WORK"
+
+
+def test_project_values_always_give_valid_toml(run, home):
+    import tomllib
+
+    ok(run("storage.create", scope="p", kind="project", env={"A": "x\x7fy\x01z"}))
+    meta = tomllib.loads((home / "files" / "p" / "pyproject.toml").read_text("utf-8"))
+    assert meta["tool"]["debox"]["env"]["A"] == "x\x7fy\x01z"
+    assert code(run("storage.create", scope="q", kind="project", purpose="a\ud800")) == (
+        "INVALID_PARAMS"
+    )
+
+
+def test_reserved_env_and_overlapping_prefixes_refused(run):
+    for bad in (
+        {"env": {"PATH": "/x"}},
+        {"env": {"DEBOX_HOME": "/x"}},
+        {"secrets": {"DEBOX_SECRET_A": "p"}},
+        {"secrets": {"DB": "a", "DB_X": "b"}},
+        {"env": {"API_HOST": "x"}, "secrets": {"API": "a"}},
+    ):
+        assert code(run("storage.create", scope="p", kind="project", **bad)) == "INVALID_PARAMS"
+
+
+def test_project_name_is_a_valid_package_name(run, home):
+    import tomllib
+
+    ok(run("storage.create", scope="p4-", kind="project"))
+    meta = tomllib.loads((home / "files" / "p4-" / "pyproject.toml").read_text("utf-8"))
+    assert meta["project"]["name"] == "p4"
+
+
+def test_cli_create_kind_needs_a_scope(home, monkeypatch):
+    from debox.cli import main
+
+    monkeypatch.setenv("DEBOX_HOME", str(home))
+    for kind in ("project", "lake"):
+        with pytest.raises(SystemExit):
+            main(["storage", "create", kind])
+    assert not (home / "files" / "project").exists()

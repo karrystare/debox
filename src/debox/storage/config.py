@@ -63,6 +63,35 @@ class ProjectConfig:
                 if not isinstance(value, str):
                     raise _invalid(f"{label} {key} must be a string")
             object.__setattr__(self, label if label != "task" else "tasks", dict(table))
+        check_env_names(self.env, self.secrets, "INVALID_PARAMS")
+        for text in (self.purpose or "", *self.dependencies, *self.tasks.values(),
+                     *self.env.values(), *self.secrets.values()):  # fmt: skip
+            if not isinstance(text, str) or _SURROGATE.search(text):
+                raise _invalid("text must be valid Unicode (no lone surrogates)")
+
+
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def check_env_names(env: Mapping[str, str], secrets: Mapping[str, str], code: str) -> None:
+    """Names a project may set: not debox's own (``DEBOX_*``, ``UV_*``) or the allow-listed
+    system ones storage run passes through (``PATH``, ``HOME`` ...), and no secret prefix
+    that could overwrite another prefix's or an env variable's names."""
+    from .project import ENV_ALLOW
+
+    for name in [*env, *secrets]:
+        if name.upper().startswith(("DEBOX_", "UV_")) or name.upper() in ENV_ALLOW:
+            raise _invalid(f"{name} is reserved; choose another name", code)
+    for prefix in secrets:
+        clash = [n for n in [*env, *secrets] if n != prefix and n.startswith(prefix + "_")]
+        if clash:
+            raise _invalid(f"secret prefix {prefix} would overwrite {', '.join(clash)}", code)
+
+
+def toml_str(value: str) -> str:
+    """A TOML basic string. JSON escaping is TOML-compatible except for DEL, which TOML
+    requires escaped too."""
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
 def from_params(cls: type, params: Mapping[str, Any]) -> Any:
@@ -78,7 +107,7 @@ def lake_toml(record: Mapping[str, Any]) -> str:
     lines = ["# Written by debox: this folder is a lake. Change it with debox storage mark."]
     for key in ("alias", "classification", "purpose"):
         if record.get(key):
-            lines.append(f"{key} = {json.dumps(record[key], ensure_ascii=False)}")
+            lines.append(f"{key} = {toml_str(record[key])}")
     return "\n".join(lines) + "\n"
 
 
@@ -91,19 +120,18 @@ def read_lake_toml(root: Path) -> dict[str, Any] | None:
 
 def project_files(name: str, config: ProjectConfig) -> dict[str, str]:
     """The files of a new project, relative path -> text."""
-    package = re.sub(r"\W", "_", name).strip("_").lower() or "project"
+    dist = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-").lower() or "project"
+    package = dist.replace("-", "_")
     if package[0].isdigit():
         package = "p_" + package
     purpose = " ".join((config.purpose or "").split())
     lines = [
         "[project]",
-        f"name = {json.dumps(name.replace('.', '-').replace('_', '-'))}",
+        f"name = {toml_str(dist)}",
         'version = "0.1.0"',
-        f"description = {json.dumps(purpose, ensure_ascii=False)}",
+        f"description = {toml_str(purpose)}",
         f'requires-python = ">={config.python}"',
-        "dependencies = ["
-        + ", ".join(json.dumps(d, ensure_ascii=False) for d in config.dependencies)
-        + "]",
+        "dependencies = [" + ", ".join(toml_str(d) for d in config.dependencies) + "]",
     ]
     for table, values in (
         ("tool.debox.tasks", config.tasks),
@@ -111,9 +139,11 @@ def project_files(name: str, config: ProjectConfig) -> dict[str, str]:
         ("tool.debox.secrets", config.secrets),
     ):
         lines += ["", f"[{table}]"]
-        lines += [f"{k} = {json.dumps(v, ensure_ascii=False)}" for k, v in values.items()]
+        lines += [f"{k} = {toml_str(v)}" for k, v in values.items()]
+    pyproject = "\n".join(lines) + "\n"
+    tomllib.loads(pyproject)  # every value was escaped; this must never fail
     files = {
-        "pyproject.toml": "\n".join(lines) + "\n",
+        "pyproject.toml": pyproject,
         ".python-version": config.python + "\n",
         ".gitignore": GITIGNORE,
         "README.md": f"# {name}\n\n{purpose or 'What this project is for.'}\n",
@@ -126,8 +156,10 @@ def project_settings(root: Path) -> dict[str, dict[str, str]]:
     """``[tool.debox.env]`` and ``[tool.debox.secrets]`` from the project's pyproject.toml."""
     try:
         meta = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError):
+    except OSError:
         return {"env": {}, "secrets": {}}
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:  # never run without settings
+        raise _invalid(f"pyproject.toml can't be read: {exc}", "BAD_PROJECT") from exc
     tool = meta.get("tool", {}).get("debox", {})
     out: dict[str, dict[str, str]] = {}
     for key in ("env", "secrets"):
@@ -142,6 +174,7 @@ def project_settings(root: Path) -> dict[str, dict[str, str]]:
                 "BAD_PROJECT",
             )
         out[key] = dict(table)
+    check_env_names(out["env"], out["secrets"], "BAD_PROJECT")
     return out
 
 

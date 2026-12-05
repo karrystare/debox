@@ -118,6 +118,13 @@ class CreateHandler(StorageHandler):
                 "INVALID_PARAMS", f"{_names(wrong & set(params))} can't be used for a {kind}"
             )
         project = config.from_params(config.ProjectConfig, params) if kind == "project" else None
+        folder = scopes.Scope(self.home, params["scope"]).root
+        if kind == "lake" and folder.is_dir() and any(folder.iterdir()):
+            raise _invalid(
+                "LAKE_FOLDER_NOT_EMPTY",
+                f"{params['scope']} already holds files; a lake holds only tables. Create the "
+                "lake elsewhere and write the data in with Datasets.",
+            )
         scope = self._storage.scope(
             self.context.settings,
             params["scope"],
@@ -145,6 +152,8 @@ class CreateHandler(StorageHandler):
                     )
         except BaseException:
             scope.record_path.unlink(missing_ok=True)  # a half-made lake or project is no kind
+            if kind == "lake":
+                (scope.root / config.LAKE_TOML).unlink(missing_ok=True)
             raise
         return Outcome(
             warnings=tuple(warnings),
@@ -284,7 +293,8 @@ class DeleteHandler(StorageHandler):
         for project in (s for s in going if s.kind == "project"):
             if projects.busy(project):
                 raise _invalid("PROJECT_BUSY", f"{project.name} is running something.")
-            lost = {} if params.get("force") else projects.unsaved_work(project.root)
+            scaffold = (projects.load_state(project, SCAFFOLD_FILE) or {}).get("commit")
+            lost = {} if params.get("force") else projects.unsaved_work(project.root, scaffold)
             if lost:
                 raise HandlerError(
                     ErrorCategory.INVALID_INPUT,
@@ -403,6 +413,7 @@ class RunHandler(StorageHandler):
             raise _invalid("NOT_FOUND", f"No folder {params['subdir']!r} in {scope.name}.")
         uv = _uv()
         settings = config.project_settings(scope.root)
+        _check_approved(scope, settings["secrets"])
         secret_env = {
             **settings["env"],
             **self._secret_env(params.get("secrets", [])),
@@ -830,13 +841,15 @@ HANDLERS = (
 SYNC_TIMEOUT = 1800
 PRINT_VERSION = "import sys; print(sys.version.split()[0])"
 RUNS_FILE = "runs.jsonl"
+SCAFFOLD_FILE = "scaffold.json"  # the commit debox made when it created the project
+SECRETS_FILE = "secrets.json"  # [tool.debox.secrets] as approved through debox
 RECEIPTS_FILE = "receipts.jsonl"
 RUN_TIMEOUT = 3600
 RUN_TIMEOUT_MAX = 86400
 
 
 def register(dispatcher: Dispatcher, storage: StorageProvider, profiles: Any = None) -> None:
-    for cls in HANDLERS:
+    for cls in (*HANDLERS, ApproveSecretsHandler):
         dispatcher.register(
             cls.name, lambda cls=cls: cls(storage, profiles), safety_tier=cls.safety_tier
         )
@@ -951,15 +964,46 @@ def _make_project(
     name = scope.name.rsplit("/", 1)[-1]
     existing_purpose = projects.fill_purpose(scope.root)
     written, kept = projects.scaffold(scope.root, config.project_files(name, project))
+    projects.save_state(scope, SECRETS_FILE, dict(project.secrets))  # approved by creating
     for folder in config.PROJECT_FOLDERS:  # empty: inputs/ and outputs/ are git-ignored
         (scope.root / folder).mkdir(exist_ok=True)
-    projects.git_init(scope.root)
-    projects.initial_commit(scope.root, written)
+    if projects.git_init(scope.root):  # never commit in a repo the user already had
+        commit = projects.initial_commit(scope.root, written)
+        if commit:
+            projects.save_state(scope, SCAFFOLD_FILE, {"commit": commit})
     record = scope.record()
     purpose = existing_purpose or projects.fill_purpose(scope.root)
     if not record.get("purpose") and purpose:
         scope._write_record({**record, "purpose": purpose})
     return written, kept
+
+
+def _check_approved(scope: scopes.Scope, wanted: Mapping[str, str]) -> None:
+    """pyproject.toml is project code (a run or a git pull can change it), so it may only
+    use vault profiles approved through debox: at create, or by storage approve-secrets."""
+    approved = projects.load_state(scope, SECRETS_FILE) or {}
+    new = sorted(f"{p} = {n!r}" for p, n in wanted.items() if approved.get(p) != n)
+    if new:
+        raise HandlerError(
+            ErrorCategory.PERMISSION,
+            "SECRET_NOT_APPROVED",
+            f"[tool.debox.secrets] in {scope.name} names vault profiles debox hasn't approved "
+            f"for it: {', '.join(new)}. Check them, then run: debox storage approve-secrets "
+            f"{scope.name}",
+        )
+
+
+class ApproveSecretsHandler(StorageHandler):
+    """Approve the project's current ``[tool.debox.secrets]`` for storage run."""
+
+    name = "storage.approve_secrets"
+    requires = frozenset({"scope"})
+
+    def run(self, params):
+        scope = _project(self._scope(params["scope"]))
+        secrets = config.project_settings(scope.root)["secrets"]
+        projects.save_state(scope, SECRETS_FILE, secrets)
+        return Outcome(report={"scope": scope.name, "secrets": dict(sorted(secrets.items()))})
 
 
 def _project_overview(scope: scopes.Scope) -> dict[str, Any]:

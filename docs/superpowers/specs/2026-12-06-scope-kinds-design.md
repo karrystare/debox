@@ -41,6 +41,15 @@ The owner wants:
    - tables whose log can't be read (`BAD_TABLE`) or whose name isn't valid (`BAD_TABLE_NAME`);
    - `lake.toml` missing or out of step with the record (`LAKE_TOML_DRIFT`).
 
+## Review fixes (2026-12-06)
+
+A fresh review of tasks A and B found the following; each is fixed with a test.
+- **Secrets need approval.** `pyproject.toml` is project code, so a run or a `git pull` can change it. `[tool.debox.secrets]` may only name vault profiles approved through debox: those given at create, or approved later with `storage approve-secrets SCOPE` (`SECRET_NOT_APPROVED` otherwise). Approvals live in `state/projects/<scope>/secrets.json`.
+- **The scaffold commit is recognised by its id**, stored in debox state, and only while every branch still points at it. An amended commit therefore counts as unsaved work. debox commits only in a repo it created itself, so files the user had already staged are never committed.
+- **A lake can't be created over a folder that holds files** (`LAKE_FOLDER_NOT_EMPTY`), and a failed lake create removes its `lake.toml`.
+- **Every TOML value is escaped** (including DEL), and lone surrogates are refused. An unreadable `pyproject.toml` stops `storage run` with `BAD_PROJECT`, rather than letting the run go ahead without its settings.
+- **Reserved names:** `DEBOX_*`, `UV_*` and the pass-through variables (`PATH`, `HOME` …) can't be set, and no secret prefix may overwrite another's variables.
+
 ## Non-goals
 
 - Converting an existing folder in place.

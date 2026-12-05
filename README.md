@@ -79,12 +79,17 @@ debox storage create project jobs/fx --purpose "Monthly FX load" --dep httpx \
 Creating one writes the whole layout: `pyproject.toml`, `.python-version`, `README.md`,
 `.gitignore`, `src/<package>/__init__.py` and empty `inputs/`, `outputs/` and `notebooks/`
 (the first two are git-ignored). Then it runs `git init` and commits those files, so a fresh
-project has nothing unsaved. Files that already exist are kept as they are (`FILES_KEPT`), and
+project has nothing unsaved (in a folder that is already a git repo, debox commits nothing). Files that already exist are kept as they are (`FILES_KEPT`), and
 an empty purpose is filled from `pyproject.toml` or the README. From then on `pyproject.toml`
 is the project's settings, yours to edit: `[tool.debox.tasks]` (for `storage run --task`),
 `[tool.debox.env]` (variables, never secrets) and `[tool.debox.secrets]` (a variable prefix
 → a vault profile: `API = "fx-api"` gives `API_HOST`, `API_PASSWORD` and the rest).
-`storage run` passes all three to the process. `storage show` adds git state, runtime and disk use split into environment,
+`storage run` passes all three to the process. Because `pyproject.toml` is project code (a run
+or a `git pull` can change it), it may only use vault profiles approved through debox: the
+ones given at create, or after `debox storage approve-secrets SCOPE` once you've checked
+them (`SECRET_NOT_APPROVED` otherwise). Approvals live in debox's state, never in the project.
+Names debox owns (`DEBOX_*`, `UV_*`, and `PATH`, `HOME` and the other variables storage run
+passes through) can't be set, and no secret prefix may overwrite another's variables. `storage show` adds git state, runtime and disk use split into environment,
 git-ignored data and code. Projects hold plain folders only (no child scopes), `.venv`,
 `node_modules` and `__pycache__` are never searched, and deleting a project with
 uncommitted changes, commits on no remote, stashes or git-ignored files needs

@@ -293,6 +293,8 @@ def test_task_split_keeps_windows_paths(monkeypatch):
 @needs_uv
 def test_run_uses_project_env_and_named_secrets(run, project, home):
     project(tasks='\n[tool.debox.env]\nFX_BASE = "EUR"\n\n[tool.debox.secrets]\nAPI = "fx-api"\n')
+    ok_approve = run("storage.approve_secrets", scope="p")  # written by hand: approve first
+    assert ok_approve.result.status is Status.SUCCESS, ok_approve.result.errors
     code = (
         "import os; e = os.environ; "
         "assert e['FX_BASE'] == 'EUR'; assert e['API_HOST'] == 'db.local'; "
@@ -307,6 +309,32 @@ def test_run_uses_project_env_and_named_secrets(run, project, home):
 
 def test_run_refuses_bad_project_settings(run, project):
     project(tasks="\n[tool.debox.env]\nFX_BASE = 3\n")
+    out = run("storage.run", scope="p", command=["x"])
+    if shutil.which("uv"):
+        assert out.result.errors[0].code == "BAD_PROJECT"
+
+
+def test_project_secrets_need_approval(run, home):
+    """pyproject.toml is project code: it may not name new vault profiles on its own."""
+    ok_create = run("storage.create", scope="p", kind="project", secrets={"API": "fx-api"})
+    assert ok_create.result.status is Status.SUCCESS, ok_create.result.errors
+    pyproject = home / "files" / "p" / "pyproject.toml"
+    pyproject.write_text(
+        pyproject.read_text("utf-8").replace('API = "fx-api"', 'API = "fx-api"\nX = "prod-db"'),
+        encoding="utf-8",
+    )
+    out = run("storage.run", scope="p", command=["x"])
+    if shutil.which("uv") and shutil.which("git"):
+        assert out.result.errors[0].code == "SECRET_NOT_APPROVED"
+        assert "prod-db" in out.result.errors[0].message
+    approved = run("storage.approve_secrets", scope="p")
+    assert approved.result.status is Status.SUCCESS, approved.result.errors
+    assert approved.report["secrets"] == {"API": "fx-api", "X": "prod-db"}
+
+
+def test_unparsable_pyproject_is_an_error_not_silence(run, project, home):
+    root = project()
+    (root / "pyproject.toml").write_text('[project]\nname = "p"\n[tool.debox.env]\nA = "\x7f"\n')
     out = run("storage.run", scope="p", command=["x"])
     if shutil.which("uv"):
         assert out.result.errors[0].code == "BAD_PROJECT"

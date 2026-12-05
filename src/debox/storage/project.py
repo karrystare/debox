@@ -63,13 +63,15 @@ def git(root: Path, *args: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
-def git_init(root: Path) -> None:
+def git_init(root: Path) -> bool:
+    """``git init`` unless the folder is a repo already; True when debox made the repo."""
     if (root / ".git").exists():
-        return
+        return False
     if shutil.which("git") is None:
         raise HandlerError(ErrorCategory.UNSUPPORTED, "GIT_MISSING", "git is not installed.")
     if git(root, "init", "-q") is None:
         raise HandlerError(ErrorCategory.EXECUTION, "GIT_INIT_FAILED", "git init failed.")
+    return True
 
 
 def git_info(root: Path) -> dict[str, Any] | None:
@@ -187,25 +189,24 @@ def scaffold(root: Path, files: Mapping[str, str]) -> tuple[list[str], list[str]
     return written, kept
 
 
-def initial_commit(root: Path, files: list[str]) -> bool:
-    """Commit the files debox wrote, so a new project has nothing unsaved (and can be deleted
-    without --force). The user's git identity is used when set; otherwise a debox one."""
-    if not files or git(root, "rev-parse", "--verify", "-q", "HEAD") is not None:
-        return False
-    identity = (
-        []
-        if git(root, "config", "user.email")
-        else ["-c", "user.name=debox", "-c", "user.email=debox@localhost"]
-    )
+def initial_commit(root: Path, files: list[str]) -> str | None:
+    """Commit the files debox wrote in the repo it just made, so a new project has nothing
+    unsaved. The user's git identity is used when set; otherwise a debox one. Returns the
+    commit, which ``unsaved_work`` recognises by its id (never by its message)."""
+    if not files:
+        return None
+    identity = [] if git(root, "config", "user.email") else [
+        "-c", "user.name=debox", "-c", "user.email=debox@localhost"
+    ]  # fmt: skip
     if git(root, "add", "--", *files) is None:
-        return False
-    return git(root, *identity, "commit", "-q", "-m", INITIAL_COMMIT) is not None
+        return None
+    signing = ["-c", "commit.gpgsign=false"]
+    if git(root, *identity, *signing, "commit", "-q", "-m", INITIAL_COMMIT) is None:
+        return None
+    return (git(root, "rev-parse", "HEAD") or "").strip() or None
 
 
-# -- delete guard -----------------------------------------------------------------------
-
-
-def unsaved_work(root: Path) -> dict[str, Any]:
+def unsaved_work(root: Path, scaffold: str | None = None) -> dict[str, Any]:
     """What deleting the project would lose that exists nowhere else.
 
     When git can't answer (missing, failing, no ``.git``), ``git_unknown`` is set: the
@@ -224,10 +225,9 @@ def unsaved_work(root: Path) -> dict[str, Any]:
         or (has_commit and unpushed is None)
     ):
         return {"git_unknown": True}
-    # a project whose only commit is the layout debox wrote loses nothing debox can't redo
-    only_scaffold = has_commit and (
-        git(root, "log", "--branches", "--format=%s") or ""
-    ).strip() == (INITIAL_COMMIT)
+    # every branch still at the commit debox made (``scaffold``): nothing debox can't redo
+    tips = (git(root, "for-each-ref", "--format=%(objectname)", "refs/heads") or "").split()
+    only_scaffold = bool(scaffold) and has_commit and set(tips) == {scaffold}
     found = {
         "dirty": info["dirty"],
         "unpushed": int(unpushed.strip() or 0)
@@ -463,6 +463,23 @@ def save_snapshot(scope: Scope, files: Mapping[str, tuple[int, int]]) -> None:
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(files), encoding="utf-8")
     os.replace(tmp, path)
+
+
+def save_state(scope: Scope, name: str, data: Any) -> None:
+    """A small JSON file in debox's own state for the project (never in the project tree,
+    which the project's code can change)."""
+    path = state_dir(scope) / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def load_state(scope: Scope, name: str) -> Any:
+    try:
+        return json.loads((state_dir(scope) / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def load_snapshot(scope: Scope) -> dict[str, list[int]] | None:

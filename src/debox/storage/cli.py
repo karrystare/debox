@@ -126,6 +126,14 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         )
     )
 
+    approve = _command(
+        commands,
+        "approve-secrets",
+        "approve the vault profiles a project's [tool.debox.secrets] names, for storage run",
+    )
+    approve.add_argument("scope")
+    approve.set_defaults(build=lambda a: ("storage.approve_secrets", {"scope": a.scope}))
+
     run = _command(
         commands, "run", "run a command in a project's own uv runtime (never pass secrets here)"
     )
@@ -242,6 +250,11 @@ def _create(a: argparse.Namespace) -> tuple[str, dict[str, Any]]:
     words = a.words
     if len(words) == 2 and words[0] in ("folder", "lake", "project"):
         kind, scope = words
+    elif len(words) == 1 and words[0] in ("lake", "project"):
+        raise SystemExit(
+            f"debox storage create {words[0]} SCOPE: give the scope (a folder named "
+            f"{words[0]!r}: storage create folder {words[0]})"
+        )
     elif len(words) == 1:
         kind, scope = "folder", words[0]
     else:
