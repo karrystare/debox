@@ -15,7 +15,7 @@ from debox.contracts import ErrorCategory, Issue
 from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import paths
 from debox.storage import scope as scopes
-from debox.storage.config import LAKE_TOML, read_lake_toml
+from debox.storage.config import LAKE_TOML, OS_LITTER, read_lake_toml
 
 from . import core
 from .engine import SCRATCH, LakeEngine
@@ -326,9 +326,6 @@ class DropHandler(LakeHandler):
         if self.engine.home is not None:
             self.engine.refresh()  # this session stops seeing it at once
         return Outcome(report={"table": ref.name, "trash_id": trash_id})
-
-
-OS_LITTER = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})  # written by file browsers
 
 
 class CheckHandler(LakeHandler):
