@@ -46,6 +46,8 @@ class LakeEngine:
                 con.execute("SET autoinstall_known_extensions = false")
                 con.execute("SET autoload_known_extensions = false")
                 allowed = str(home / scopes.FILES_DIR / "duckdb").replace("'", "''")
+                # spill files go there too, not to DuckDB's default <cwd>/.tmp (allowed otherwise)
+                con.execute(f"SET temp_directory = '{allowed}/.tmp'")
                 con.execute(f"SET allowed_directories = ['{allowed}']")
                 con.execute("SET enable_external_access = false")
                 self.home, self._con = home, con

@@ -182,11 +182,37 @@ def test_result_classified_fail_closed(lakes):
 def test_sql_error_keeps_values_out_of_history(lakes, home):
     import sqlite3
 
-    out = lakes("lake.sql", sql="SELECT CAST(name AS INT) FROM crm.customer")
-    assert code(out) == "SQL_ERROR"
-    assert "Bình" not in out.result.errors[0].message
-    rows = sqlite3.connect(home / "state" / "registry.sqlite").execute("SELECT * FROM runs")
-    assert "Bình" not in repr(rows.fetchall())
+    customers = pa.table({"id": pa.array([5, 6], pa.int64()), "name": ["O'Brien", "Zed"]})
+    ok(lakes("lake.write", table="crm.customer", value=customers))
+    for sql in (
+        "SELECT CAST(name AS INT) FROM crm.customer",
+        "SELECT strptime(name, '%Y') FROM crm.customer",
+        "SELECT error(name) FROM crm.customer",
+        "SELECT CAST(name AS DATE) FROM crm.customer WHERE id = 5",
+    ):
+        out = lakes("lake.sql", sql=sql)
+        assert code(out) == "SQL_ERROR", sql
+        for value in ("Bình", "An", "Brien", "Zed"):
+            assert value not in out.result.errors[0].message, (sql, out.result.errors[0].message)
+    rows = repr(
+        sqlite3.connect(home / "state" / "registry.sqlite").execute("SELECT * FROM runs").fetchall()
+    )
+    for value in ("Bình", "Brien", "Zed"):
+        assert value not in rows
+    # errors about the SQL itself keep their text, so they can be fixed
+    out = lakes("lake.sql", sql="SELECT nme FROM crm.customer")
+    assert "nme" in out.result.errors[0].message
+
+
+def test_scratch_cannot_change_lake_views(lakes):
+    out = lakes(
+        "lake.sql",
+        sql="DROP VIEW memory.sales.orders; CREATE VIEW memory.sales.orders AS SELECT 999 AS id",
+        scratch=True,
+    )
+    assert code(out) == "LAKE_VIEWS_CHANGED"
+    rows = ok(lakes("lake.sql", sql="SELECT id FROM sales.orders ORDER BY id")).value.to_pylist()
+    assert rows == [{"id": 0}, {"id": 1}]
 
 
 def test_failed_scratch_batch_still_raises_classification(lakes, home):
@@ -210,6 +236,7 @@ def test_broken_table_is_skipped(lakes, home):
     tables = ok(lakes("lake.tables"))
     assert [r["table"] for r in tables.report["tables"]] == ["crm.customer", "sales.orders"]
     assert any(w.code == "BAD_TABLE" for w in tables.result.warnings)
+    assert any(w.code == "BAD_TABLE" for w in ok(lakes("lake.refresh")).result.warnings)
 
 
 def test_reading_scratch_does_not_lock_it(home, lakes):

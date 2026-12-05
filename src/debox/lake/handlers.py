@@ -250,6 +250,7 @@ class SqlHandler(LakeHandler):
                     [f"{SCRATCH}.main", "memory.main", *(f"memory.{a}" for a in aliases)]
                 )
                 con.execute(f"SET search_path = '{path}'")
+            before = _lake_objects(con) if scratch else None
             try:
                 for statement in statements[:-1]:
                     con.execute(statement.query)
@@ -259,6 +260,14 @@ class SqlHandler(LakeHandler):
                 if scratch:
                     con.execute("USE memory")
                     con.execute("RESET search_path")
+                    if _lake_objects(con) != before:
+                        # a statement reached the in-memory lake views: start a clean session
+                        self.engine.close()
+                        raise _invalid(
+                            "LAKE_VIEWS_CHANGED",
+                            "Scratch queries may not change the lake views (memory.*); the "
+                            "session was reset. Lake tables change only through lake.write.",
+                        )
                 if reading:
                     self.engine.detach_scratch()
         except duckdb.Error as exc:
@@ -290,7 +299,11 @@ class RefreshHandler(LakeHandler):
     def run(self, params):
         self.engine.connection(self.home)
         names = self.engine.refresh()
-        return Outcome(metrics={"tables": len(names)}, report={"tables": names})
+        return Outcome(
+            metrics={"tables": len(names)},
+            warnings=tuple(self.engine.issues),
+            report={"tables": names},
+        )
 
 
 HANDLERS = (
@@ -310,12 +323,34 @@ def register(dispatcher: Dispatcher) -> None:
         dispatcher.register(cls.name, lambda cls=cls: cls(engine), safety_tier=cls.safety_tier)
 
 
+# errors about the SQL text and the schema, never about row values: their message is kept
+SQL_TEXT_ERRORS = ("ParserException", "BinderException", "CatalogException")
+
+
 def _sql_error(exc: Exception) -> HandlerError:
-    """DuckDB's message, first line only and with quoted literals masked: errors are stored
-    in run history, and DuckDB quotes the offending values (``Could not convert '123-45'``)."""
-    first = str(exc).strip().splitlines()[0] if str(exc).strip() else ""
-    masked = re.sub(r"'(?:[^']|'')*'", "'…'", first)
-    return HandlerError(ErrorCategory.INVALID_INPUT, "SQL_ERROR", f"{type(exc).__name__}: {masked}")
+    """Errors are stored in run history, and DuckDB puts row values in conversion, constraint
+    and range errors (quoted, double-quoted or bare), so only SQL-text errors keep their
+    message; masking quotes was not enough."""
+    kind = type(exc).__name__
+    if kind in SQL_TEXT_ERRORS:
+        text = str(exc).strip().splitlines()[0] if str(exc).strip() else ""
+        return HandlerError(ErrorCategory.INVALID_INPUT, "SQL_ERROR", f"{kind}: {text}")
+    return HandlerError(
+        ErrorCategory.INVALID_INPUT,
+        "SQL_ERROR",
+        f"{kind}: the query failed on the data; its message may hold row values, so it is "
+        "not kept. Run the query in a notebook to see it.",
+    )
+
+
+def _lake_objects(con) -> list[tuple]:
+    """Everything in the in-memory catalog that holds the lake views."""
+    return con.execute(
+        "SELECT schema_name, view_name, sql FROM duckdb_views() "
+        "WHERE database_name = 'memory' AND NOT internal "
+        "UNION ALL SELECT schema_name, table_name, sql FROM duckdb_tables() "
+        "WHERE database_name = 'memory' ORDER BY ALL"
+    ).fetchall()
 
 
 def _raise_scratch_classification(home, engine: LakeEngine) -> None:

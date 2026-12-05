@@ -111,8 +111,10 @@ create, insert, update, delete, alter and drop tables, nothing else: DuckDB itse
 read or write files outside the scratch folder or load extensions. Every result carries the
 strictest classification of any lake (and the scratch database) the session can reach, and
 the scratch scope's own classification rises to match before a scratch query runs. A table
-that can't be read is skipped with a `BAD_TABLE` warning. SQL errors keep their first line
-with quoted values masked, since errors are stored in run history. A session sees other
+that can't be read is skipped with a `BAD_TABLE` warning. Errors are stored in run history, so
+only errors about the SQL itself (syntax, unknown names) keep DuckDB's message; an error raised
+by the data (a failed cast, a duplicate key) keeps only its type, since DuckDB quotes the
+values. Scratch queries may not change the lake views themselves (`LAKE_VIEWS_CHANGED`). A session sees other
 sessions' new commits after `lake refresh`.
 
 `storage run SCOPE [--task NAME] [--timeout S] [--in SUBDIR] [--secrets PROFILE...] -- CMD...`
