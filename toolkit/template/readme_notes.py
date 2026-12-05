@@ -425,6 +425,64 @@ NOTES: dict[str, list[str]] = {
 
 # Notes for utilities in toolkit/utils, same rules as NOTES.
 UTIL_NOTES: dict[str, list[str]] = {
+    "portscan": [
+        "**Open, refused, filtered:** open means something accepted the connection; refused "
+        "means the host answered but nothing listens on that port (the firewall is fine); "
+        "filtered means no answer before the timeout, almost always a firewall dropping it.",
+        "**Proving a firewall request:** put the rows of the request in a file, run "
+        "`./run.sh --file request.txt --json > result.json` from the source machine and attach "
+        "the result to the ticket.",
+        "**Only TCP connects** are made and nothing is sent, so it is safe against databases "
+        "and production services. For UDP use the listener on the far side.",
+    ],
+    "dnscheck": [
+        "**Split-horizon DNS:** a company DNS often answers inside names with private addresses "
+        "and the internet with public ones. Compare `--servers 10.0.0.53,8.8.8.8` to see both.",
+        "**The `os` line** is what programs actually get: it includes the hosts file and VPN "
+        "resolvers. When it differs from `system`, look at the hosts file first.",
+        "**SRV records** (`_ldap._tcp.corp.example`, `_kerberos._udp...`) show which domain "
+        "controllers a Windows domain advertises.",
+    ],
+    "csvdoctor": [
+        "**Never changes the original.** `--fix` writes `<name>.fixed.csv` (UTF-8, `\\n`, the "
+        "same delimiter) and `<name>.rejects.csv` with the line number of each broken row.",
+        "**Vietnamese files from old Windows tools** are often cp1258 or cp1252; when the "
+        "guessed encoding shows wrong letters, pass `--encoding cp1258`.",
+        "**For Excel,** add `--bom`: Excel needs the byte order mark to read UTF-8 accents.",
+        "**A broken row** usually has a delimiter or a line break inside a value that was not "
+        "quoted; fix the export to quote text, or repair the rows listed in the rejects file.",
+    ],
+    "diffdata": [
+        "**CSV values are compared as text,** so `007` and `7` differ and `1.50` and `1.5` "
+        "differ; add `--numeric` to compare numbers by value.",
+        "**The key must be unique** on both sides; when it is not, add columns "
+        "(`--key order_id,line_no`) instead of getting a wrong diff.",
+        "**Big files** work: DuckDB streams them, so files larger than memory are fine.",
+        "**`--out diff/`** writes `added.csv`, `removed.csv` and `changed.csv` (one row per "
+        "changed value, with the key, the column, the old and the new value).",
+    ],
+    "tablechecksum": [
+        "**Only SELECT runs.** Every row is read once (twice for tables that differ), so run "
+        "it off-peak on very large tables.",
+        "**Across engines** values are compared by meaning: `1.50` = `1.5`, a date = a "
+        "timestamp at midnight, `true` = `1`, time zones converted to UTC.",
+        "**Oracle quirks:** `TABLECHECKSUM_EMPTY_IS_NULL=1` because Oracle stores `''` as NULL; "
+        "`TABLECHECKSUM_TRIM=1` when CHAR columns became VARCHAR.",
+        "**Floating point:** FLOAT and BINARY_DOUBLE values that were rounded by the migration "
+        "show as changed; leave such columns out with TABLECHECKSUM_IGNORE when that is expected.",
+        "**Passwords** go in TABLECHECKSUM_SOURCE_PASSWORD and _TARGET_PASSWORD, not in the "
+        "URLs, and are never printed.",
+    ],
+    "kafkatail": [
+        "**Safe on production:** a new throwaway consumer group each run, offsets never "
+        "committed, so no real consumer moves.",
+        "**Where to start:** `end-10` (default) shows the last 10 per partition; `beginning`, an "
+        "offset, an ISO time or an age like `15m` or `2h` also work.",
+        "**Avro** in the Confluent wire format needs KAFKATAIL_REGISTRY_URL; without it the "
+        "message shows as `avro?` with its schema id.",
+        "**Logins:** plain and SCRAM over TLS. For OAuth or Kerberos, check the connection with "
+        "the `kafka` tool first.",
+    ],
     "sysinfo": [
         "**For a ticket:** `./run.sh --json > facts.json` and attach it; run it on the working "
         "and the broken machine and diff the two files.",

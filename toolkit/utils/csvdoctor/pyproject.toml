@@ -1,0 +1,17 @@
+[project]
+name = "kit-csvdoctor"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "CSV doctor"
+summary = "Detect a CSV's encoding, BOM, delimiter and quoting, list broken rows, and write a repaired UTF-8 copy."
+engine = "data"
+script = "csvdoctor.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "data", "files", "csv"]

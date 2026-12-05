@@ -26,6 +26,12 @@ utils = [
     "pyjwt>=2.9,<3",
     "pyopenssl>=24,<27",
     "psutil>=6,<8",
+    "dnspython>=2.6,<3",
+    "psycopg[binary]>=3.2,<4",
+    "pymysql>=1.1,<2",
+    "pymssql>=2.3,<3",
+    "confluent-kafka>=2.6,<3",
+    "fastavro>=1.9,<2",
 ]
 
 [build-system]

@@ -1,0 +1,17 @@
+[project]
+name = "kit-dnscheck"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["dnspython>=2.6,<3"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "DNS check"
+summary = "Look up A, AAAA, CNAME, MX, TXT, SRV and PTR records and compare this machine's resolver with named DNS servers to spot split-horizon DNS."
+engine = "network"
+script = "dnscheck.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "network", "dns"]

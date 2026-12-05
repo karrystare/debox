@@ -29,10 +29,10 @@ It is one of the debox toolkit's utilities: a folder with this README, `.env`, `
 4. Run it: `uv run certgen.py` (slim), `./run.sh` (Linux) or `run.cmd` (Windows), with the arguments below.
 
 ```sh
-uv run certgen.py --cn app.local --san app.local,10.0.0.5# self-signed, 365 days
+uv run certgen.py --cn app.local --san app.local,10.0.0.5  # self-signed, 365 days
 uv run certgen.py --mode csr --cn api.corp.vn   # key + CSR for your CA
 uv run certgen.py --mode ca --cn "Team Dev CA"  # a local CA (10 years)
-uv run certgen.py --mode signed --cn db.local --ca-cert ca.crt --ca-key ca.key# signed by it
+uv run certgen.py --mode signed --cn db.local --ca-cert ca.crt --ca-key ca.key  # signed by it
 uv run certgen.py --cn app.local --pfx          # also app.local.pfx (CERTGEN_PFX_PASSWORD)
 ```
 

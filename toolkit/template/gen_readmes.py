@@ -418,7 +418,7 @@ def render_utility(name: str, notes: str) -> str:
         "",
     ]
     if examples:
-        out += ["```sh", *(f"{cmd:<48}# {what}" for cmd, what in examples), "```", ""]
+        out += ["```sh", *(f"{cmd:<46}  # {what}" for cmd, what in examples), "```", ""]
     out += ["## Settings (.env)", ""]
     if entries:
         out += ["| Key | What it is |", "|---|---|", *_settings_rows(entries), ""]

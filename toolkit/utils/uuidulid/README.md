@@ -31,7 +31,7 @@ It is one of the debox toolkit's utilities: a folder with this README, `.env`, `
 ```sh
 uv run uuidulid.py                              # one random UUID (v4)
 uv run uuidulid.py gen --v 7 --count 5          # five time-ordered UUIDs
-uv run uuidulid.py gen --v 5 --namespace dns --name example.com# name-based, repeatable
+uv run uuidulid.py gen --v 5 --namespace dns --name example.com  # name-based, repeatable
 uv run uuidulid.py gen --v ulid --count 3       # ULIDs
 uv run uuidulid.py decode <uuid-or-ulid> ...    # version, time, node
 cat ids.txt | uv run uuidulid.py decode -       # decode one per line

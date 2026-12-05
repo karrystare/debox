@@ -31,9 +31,9 @@ It is one of the debox toolkit's utilities: a folder with this README, `.env`, `
 ```sh
 uv run jwtdecode.py <token>                     # header, claims and times
 uv run jwtdecode.py -                           # read the token from stdin (also 'Bearer ...')
-uv run jwtdecode.py <token> --secret-env MY_SECRET# check an HS256 signature
+uv run jwtdecode.py <token> --secret-env MY_SECRET  # check an HS256 signature
 uv run jwtdecode.py <token> --key public.pem    # check RS/ES/PS signatures
-uv run jwtdecode.py <token> --jwks <url> --aud api://x# check against the issuer's keys
+uv run jwtdecode.py <token> --jwks <url> --aud api://x  # check against the issuer's keys
 ```
 
 ## Settings (.env)

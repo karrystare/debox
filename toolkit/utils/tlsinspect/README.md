@@ -30,9 +30,9 @@ It is one of the debox toolkit's utilities: a folder with this README, `.env`, `
 
 ```sh
 uv run tlsinspect.py example.com                # port 443
-uv run tlsinspect.py db.corp:2484 ldap.corp:636 # several endpoints
-uv run tlsinspect.py api.corp --ca corp-root.pem# trust a private CA
-uv run tlsinspect.py 10.0.0.5:443 --sni api.corp# IP address with a server name
+uv run tlsinspect.py db.corp:2484 ldap.corp:636  # several endpoints
+uv run tlsinspect.py api.corp --ca corp-root.pem  # trust a private CA
+uv run tlsinspect.py 10.0.0.5:443 --sni api.corp  # IP address with a server name
 ```
 
 ## Settings (.env)

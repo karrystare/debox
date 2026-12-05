@@ -1,0 +1,23 @@
+[project]
+name = "kit-tablechecksum"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "oracledb>=3.4,<27",
+    "psycopg[binary]>=3.2,<4",
+    "pymysql>=1.1,<2",
+    "cryptography>=43,<52",
+    "pymssql>=2.3,<3",
+]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Table checksum"
+summary = "Hash tables on a source and a target database (Oracle, PostgreSQL, MySQL, SQL Server, SQLite) to prove a migration copied every row, and name the rows that differ."
+engine = "database"
+script = "tablechecksum.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "database", "migration", "oracle", "postgres", "mysql", "mssql", "sqlite"]

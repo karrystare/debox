@@ -1,0 +1,17 @@
+[project]
+name = "kit-portscan"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Port scan"
+summary = "Check many host:port pairs in parallel and say which are open, refused or filtered."
+engine = "network"
+script = "portscan.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "network", "ports", "firewall"]

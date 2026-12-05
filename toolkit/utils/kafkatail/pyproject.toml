@@ -1,0 +1,17 @@
+[project]
+name = "kit-kafkatail"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["confluent-kafka>=2.6,<3", "fastavro>=1.9,<2"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Kafka tail"
+summary = "Print messages from a Kafka topic from an offset, a time or the last N, filtered, with JSON and Schema Registry Avro decoded. Read-only."
+engine = "kafka"
+script = "kafkatail.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "messaging", "kafka", "avro"]
