@@ -122,6 +122,18 @@ def test_wheels_resolve_for_target_platform(tmp_path, oracle_tool, monkeypatch):
     assert [p.suffix for p in d.iterdir()] == [".whl"]
 
 
+def test_wheels_honour_a_tool_glibc_floor(tmp_path, oracle_tool, monkeypatch):
+    import dataclasses
+
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+    run = RecordRun()
+    rt = DownloadingRuntimes(tmp_path, fetch=no_fetch, run=run)
+    rt.wheels(dataclasses.replace(oracle_tool, glibc="2.28"), "linux")
+    flat = " ".join(" ".join(c) for c in run.calls)
+    assert "--python-platform x86_64-manylinux_2_28" in flat
+    assert "--platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64" in flat
+
+
 def test_instant_client_licence_notice_shown_once(tmp_path):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:

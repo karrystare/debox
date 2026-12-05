@@ -36,6 +36,8 @@ class Tool:
     tags: tuple[str, ...]
     client: str | None
     dependencies: tuple[str, ...]
+    # Oldest glibc the Linux package supports, as "2.28"; None means manylinux2014 (2.17).
+    glibc: str | None = None
 
 
 @dataclass(frozen=True)
@@ -122,6 +124,9 @@ def _load_tool(path: Path) -> Tool:
             "BAD_TOOL",
             f"{path.name}: a tool has exactly .env, {script} and pyproject.toml ({detail})",
         )
+    glibc = str(kit["glibc"]) if kit.get("glibc") else None
+    if glibc is not None and not re.fullmatch(r"2\.\d{2}", glibc):
+        raise InvalidInput("BAD_TOOL", f'{path.name}: [tool.kit] glibc must look like "2.28"')
     return Tool(
         name=path.name,
         path=path,
@@ -132,6 +137,7 @@ def _load_tool(path: Path) -> Tool:
         tags=tuple(str(t) for t in kit.get("tags", [])),
         client=str(kit["client"]) if kit.get("client") else None,
         dependencies=tuple(str(d) for d in data.get("project", {}).get("dependencies", [])),
+        glibc=glibc,
     )
 
 

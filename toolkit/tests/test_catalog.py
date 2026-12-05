@@ -103,3 +103,20 @@ def test_one_bad_tool_does_not_hide_the_others(make_tool, tmp_path):
     tools = list_tools(ToolsSource(tmp_path / "tools", "override"), problems=problems)
     assert [t.name for t in tools] == ["good"]
     assert [p.code for p in problems] == ["BAD_TOOL"] and "notes.txt" in problems[0].message
+
+
+def test_glibc_floor_is_read_and_checked(tmp_path):
+    from debox_kit.catalog import ToolsSource, get_tool
+    from debox_kit.errors import InvalidInput
+
+    tool = get_tool(ToolsSource(Path(__file__).parents[1] / "tools", "override"), "kafka")
+    assert tool.glibc == "2.28"
+    folder = tmp_path / "bad"
+    folder.mkdir()
+    (folder / ".env").write_text("")
+    (folder / "bad.py").write_text("")
+    (folder / "pyproject.toml").write_text(
+        '[project]\nname = "x"\n[tool.kit]\nscript = "bad.py"\nglibc = "2.x"\n'
+    )
+    with pytest.raises(InvalidInput):
+        get_tool(ToolsSource(tmp_path, "override"), "bad")

@@ -43,6 +43,17 @@ UV_PYTHON_PLATFORMS: dict[str, str] = {
     "windows": "x86_64-pc-windows-msvc",
 }
 WHEEL_PLATFORMS: dict[str, str] = {"linux": "manylinux2014_x86_64", "windows": "win_amd64"}
+
+
+def tool_platforms(tool: Tool, target: Target) -> tuple[str, list[str]]:
+    """(uv --python-platform, pip --platform tags) for a tool. A tool whose native
+    dependencies only ship newer Linux wheels sets ``[tool.kit] glibc = "2.28"``."""
+    if target == "linux" and tool.glibc:
+        tag = "manylinux_" + tool.glibc.replace(".", "_")
+        return f"x86_64-{tag}", [f"{tag}_x86_64", WHEEL_PLATFORMS[target]]
+    return UV_PYTHON_PLATFORMS[target], [WHEEL_PLATFORMS[target]]
+
+
 # Oracle Instant Client Basic Light 23.9, pinned with the SHA-256 of each archive.
 INSTANT_CLIENT: dict[str, tuple[str, str]] = {
     "linux": (
@@ -299,7 +310,7 @@ class DownloadingRuntimes:
                 "compile",
                 str(tool.path / "pyproject.toml"),
                 "--python-platform",
-                UV_PYTHON_PLATFORMS[target],
+                tool_platforms(tool, target)[0],
                 "--python-version",
                 PYTHON_VERSION,
                 "--quiet",
@@ -316,25 +327,33 @@ class DownloadingRuntimes:
             staging = Path(scratch) / "wheels"
             staging.mkdir()
             if _requirements(reqs):  # a tool without dependencies gets an empty folder
-                self._download_all(uv, reqs, target, staging, Path(scratch))
+                platforms = tool_platforms(tool, target)[1]
+                self._download_all(uv, reqs, target, platforms, staging, Path(scratch))
             folder.parent.mkdir(parents=True, exist_ok=True)
             shutil.rmtree(folder, ignore_errors=True)
             shutil.copytree(staging, folder)
         return folder
 
     def _download_all(
-        self, uv: str, reqs: Path, target: Target, staging: Path, scratch: Path
+        self,
+        uv: str,
+        reqs: Path,
+        target: Target,
+        platforms: list[str],
+        staging: Path,
+        scratch: Path,
     ) -> None:
         try:
-            self._run(self._download_cmd(uv, ["-r", str(reqs)], target, staging))
+            self._run(self._download_cmd(uv, ["-r", str(reqs)], platforms, staging))
         except ExecutionFailed:
             # Some requirement has no binary wheel for the target. Retry one by one and build
             # the missing ones from source, accepting only pure-Python results.
             for req in _requirements(reqs):
-                self._one_wheel(uv, req, target, staging, scratch)
+                self._one_wheel(uv, req, target, platforms, staging, scratch)
 
     @staticmethod
-    def _download_cmd(uv: str, what: list[str], target: Target, dest: Path) -> list[str]:
+    def _download_cmd(uv: str, what: list[str], platforms: list[str], dest: Path) -> list[str]:
+        platform_args = [arg for tag in platforms for arg in ("--platform", tag)]
         return [
             uv,
             "tool",
@@ -343,8 +362,7 @@ class DownloadingRuntimes:
             "download",
             *what,
             "--only-binary=:all:",
-            "--platform",
-            WHEEL_PLATFORMS[target],
+            *platform_args,
             "--python-version",
             PYTHON_VERSION,
             "--implementation",
@@ -354,9 +372,17 @@ class DownloadingRuntimes:
             str(dest),
         ]
 
-    def _one_wheel(self, uv: str, req: str, target: Target, dest: Path, scratch: Path) -> None:
+    def _one_wheel(
+        self,
+        uv: str,
+        req: str,
+        target: Target,
+        platforms: list[str],
+        dest: Path,
+        scratch: Path,
+    ) -> None:
         try:
-            self._run(self._download_cmd(uv, ["--no-deps", req], target, dest))
+            self._run(self._download_cmd(uv, ["--no-deps", req], platforms, dest))
             return
         except ExecutionFailed:
             pass

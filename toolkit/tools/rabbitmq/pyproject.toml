@@ -1,0 +1,15 @@
+[project]
+name = "kit-rabbitmq"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["pika>=1.3", "requests>=2.32"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "RabbitMQ connection check"
+summary = "AMQP login (password or client certificate, TLS), virtual host, queue check, broker facts, tags and permissions from the management API. Optional write test."
+engine = "rabbitmq"
+script = "rabbitmq.py"
+tags = ["messaging", "connection", "rabbitmq", "amqp"]

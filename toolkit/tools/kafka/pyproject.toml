@@ -1,0 +1,17 @@
+[project]
+name = "kit-kafka"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["confluent-kafka>=2.6"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Kafka connection check"
+summary = "Plain, TLS or SASL (PLAIN, SCRAM, OAuth, Kerberos) login, metadata, reachability of every advertised broker, topic offsets, allowed operations and ACLs. Optional write test."
+engine = "kafka"
+# confluent-kafka ships Linux wheels for glibc 2.28+ only (manylinux_2_28).
+glibc = "2.28"
+script = "kafka.py"
+tags = ["messaging", "connection", "kafka", "event-hubs", "redpanda"]

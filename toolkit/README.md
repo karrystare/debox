@@ -49,7 +49,9 @@ Then copy the zip to the machine, unzip it, fill in `.env` and run it.
 - **package** carries uv, a standalone Python 3.12 and the dependency wheels. On the first run
   uv builds `.venv` from them in a few seconds, with no network.
 - `--target` defaults to the current OS (Linux or Windows). On macOS, box and package need it.
-- Linux bundles need glibc 2.17 or newer (RHEL 7 and later). Alpine (musl) is not supported.
+- Linux bundles need glibc 2.17 or newer (RHEL 7 and later), except `kafka`, whose driver
+  only ships wheels for glibc 2.28 or newer (RHEL 8, Ubuntu 20.04 and later). Alpine (musl) is
+  not supported.
   Unzip Linux bundles with `unzip` or `tar`, which keep the symlinks inside them.
 - Building box and package zips downloads uv, Python and wheels once, then caches them in
   `~/.cache/debox-kit` (`%LOCALAPPDATA%\debox-kit\cache` on Windows, or `DEBOX_KIT_CACHE`).
@@ -128,6 +130,15 @@ uncommitted changes.
 | `httpapi` | any HTTP(S) URL with none, basic, digest, bearer, API key, OAuth 2 (client credentials, password), NTLM, Kerberos, AWS SigV4 or mutual TLS; status, certificate, allowed methods | REST, GraphQL and SOAP endpoints, API gateways |
 | `exchange` | EWS (NTLM, basic, OAuth) or Microsoft Graph login, read-only inbox, folders, token roles | Exchange Server (OWA hosts), Exchange Online |
 | `grpc` | TLS, mutual TLS or plaintext channel, bearer token or metadata, standard health check, services through reflection | |
+| `kafka` | plain, TLS or SASL (PLAIN, SCRAM, OAuth, Kerberos) login, metadata, every advertised broker reachable, topic offsets, allowed operations, ACLs, optional write test | Confluent Cloud, Azure Event Hubs, Redpanda, Amazon MSK (SCRAM, mutual TLS) |
+| `rabbitmq` | AMQP login (password or certificate, TLS), virtual host, queue counts, tags and permissions from the management API, optional write test | Amazon MQ for RabbitMQ, CloudAMQP |
+| `activemq` | STOMP login (TLS), broker facts, optional send and receive test | ActiveMQ Classic, Artemis, Amazon MQ for ActiveMQ |
+| `mqtt` | TCP or WebSockets, TLS or mutual TLS, CONNACK reason, subscribe rights, broker facts, optional publish test | Mosquitto, EMQX, HiveMQ, AWS IoT Core, Azure IoT Hub and Event Grid |
+| `nats` | TLS; user, token, NKey or .creds login; round trip, server facts, JetStream account, subject rights, optional publish test | Synadia Cloud |
+| `pulsar` | TLS; token, OAuth 2, basic or certificate login; topic lookup, admin API facts and permissions, optional write test | StreamNative Cloud |
+| `redis` | single server, cluster or Sentinel, TLS, password or ACL login, `PING`, server facts, ACL rules, optional write test | Valkey, KeyDB, Dragonfly, Azure Cache, ElastiCache, MemoryDB |
+| `memcached` | one or more servers, TLS and login optional, stats, memory, hit rate, optional write test | ElastiCache for Memcached |
+| `zookeeper` | ensemble session (TLS, digest or SASL), znode read, children and ACL, server version and mode, optional ephemeral write test | |
 
 Every tool behaves the same way:
 
@@ -172,7 +183,9 @@ Package bundles resolve each dependency to its newest release that ships a wheel
 target (manylinux2014 for Linux, so glibc 2.17 still works). A few projects stopped publishing
 those wheels, so a Linux package can carry an older driver than slim mode would (for example
 pymssql 2.3, duckdb 1.2). A dependency with no wheel at all is built on the fetching machine
-only if it is pure Python; otherwise the fetch fails and names it.
+only if it is pure Python; otherwise the fetch fails and names it. A tool whose native driver
+has no manylinux2014 wheel at all sets `glibc = "2.28"` (or another floor) in `[tool.kit]`,
+and its Linux package uses wheels for that glibc.
 
 ## Adding a tool
 

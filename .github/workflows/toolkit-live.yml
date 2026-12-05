@@ -554,3 +554,200 @@ jobs:
           GRPC_TARGET=localhost:50052 GRPC_TOKEN=kit-token bash "$RUNNER_TEMP/live.sh" grpc 2
           # Stop the servers: a running `uv run` holds the uv cache that setup-uv prunes.
           pkill -f live_grpc_server.py || true
+  messaging:
+    name: Toolkit live checks (messaging and caches)
+    runs-on: ubuntu-latest
+    # Throwaway passwords for disposable containers only.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # See ci.yml: actions/checkout cannot fetch a SHA-256 repository.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+            fetch -q --depth=1 --no-tags origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Define the check helper
+        run: |
+          cat > "$RUNNER_TEMP/live.sh" <<'EOF'
+          # live.sh TOOL EXPECTED_EXIT [ARGS...]: run a fresh copy of the tool, check its exit code.
+          tool=$1; expected=$2; shift 2
+          work="$RUNNER_TEMP/live-$tool"
+          rm -rf "$work" && cp -r "toolkit/tools/$tool" "$work"
+          set +e
+          (cd "$work" && uv run -q "$tool.py" "$@")
+          code=$?
+          set -e
+          if [ "$code" -ne "$expected" ]; then
+            echo "::error::$tool $*: exit $code, expected $expected"
+            exit 1
+          fi
+          rm -rf "$work"
+          EOF
+      - name: Start the brokers
+        run: |
+          cfg="$RUNNER_TEMP/cfg"
+          mkdir -p "$cfg/mq" "$cfg/nats"
+          docker run -d -p 6379:6379 redis:7 redis-server --requirepass "kitRedis pw1"
+          docker run -d -p 11211:11211 memcached:1.6
+          docker run -d -p 9094:9094 \
+            -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller \
+            -e KAFKA_LISTENERS=SASL://:9094,CONTROLLER://:9093 \
+            -e KAFKA_ADVERTISED_LISTENERS=SASL://127.0.0.1:9094 \
+            -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=SASL:SASL_PLAINTEXT,CONTROLLER:PLAINTEXT \
+            -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER \
+            -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 \
+            -e KAFKA_INTER_BROKER_LISTENER_NAME=SASL -e KAFKA_SASL_ENABLED_MECHANISMS=PLAIN \
+            -e KAFKA_SASL_MECHANISM_INTER_BROKER_PROTOCOL=PLAIN \
+            -e 'KAFKA_LISTENER_NAME_SASL_PLAIN_SASL_JAAS_CONFIG=org.apache.kafka.common.security.plain.PlainLoginModule required username="admin" password="kitAdmin-pw1" user_admin="kitAdmin-pw1" user_kit="kitKafka-pw1";' \
+            -e KAFKA_AUTHORIZER_CLASS_NAME=org.apache.kafka.metadata.authorizer.StandardAuthorizer \
+            -e 'KAFKA_SUPER_USERS=User:admin;User:ANONYMOUS' \
+            -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 --name kafka apache/kafka:3.9.0
+          docker run -d -p 5672:5672 -p 15672:15672 -e RABBITMQ_DEFAULT_USER=admin \
+            -e RABBITMQ_DEFAULT_PASS="kitRabbit pw1" --name rabbit rabbitmq:4-management
+          printf 'listener 1883\nlistener 9001\nprotocol websockets\nallow_anonymous false\npassword_file /mosquitto/config/passwd\nacl_file /mosquitto/config/acl\n' > "$cfg/mq/mosquitto.conf"
+          printf 'user kit\ntopic readwrite sensors/#\ntopic read $SYS/#\n' > "$cfg/mq/acl"
+          docker run --rm -v "$cfg/mq:/w" eclipse-mosquitto:2 \
+            sh -c 'touch /w/passwd && chmod 0700 /w/passwd && mosquitto_passwd -b /w/passwd kit kitMqtt-pw1'
+          sudo chmod 644 "$cfg"/mq/*
+          docker run -d -p 1883:1883 -p 9001:9001 -v "$cfg/mq:/mosquitto/config" eclipse-mosquitto:2
+          cat > "$cfg/nats/nats.conf" <<'CONF'
+          port: 4222
+          jetstream: { store_dir: /tmp/js }
+          accounts: { APP: { jetstream: enabled, users: [
+            { user: kit, password: "kitNats-pw1", permissions: {
+              publish: ["orders.>", "$JS.API.>", "_INBOX.>"], subscribe: ["orders.>", "_INBOX.>"] } } ] } }
+          CONF
+          docker run -d -p 4222:4222 -v "$cfg/nats:/c" nats:2 -c /c/nats.conf
+          docker run -d -p 2181:2181 zookeeper:3.9
+          docker run -d -p 61613:61613 -e ARTEMIS_USER=kit -e ARTEMIS_PASSWORD="kitAmq-pw1" \
+            apache/activemq-artemis:2.39.0
+          docker run -d -p 6650:6650 -p 8080:8080 --name pulsar apachepulsar/pulsar:4.0.4 \
+            bin/pulsar standalone -nss
+      - name: Redis and Memcached
+        run: |
+          for i in $(seq 1 20); do
+            REDIS_HOST=127.0.0.1 REDIS_PASSWORD="kitRedis pw1" \
+              bash "$RUNNER_TEMP/live.sh" redis 0 > /dev/null 2>&1 && break
+            sleep 2
+          done
+          export REDIS_HOST=127.0.0.1
+          REDIS_PASSWORD="kitRedis pw1" REDIS_WRITE_TEST=1 bash "$RUNNER_TEMP/live.sh" redis 0 --all
+          REDIS_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" redis 3
+          bash "$RUNNER_TEMP/live.sh" redis 3
+          REDIS_PASSWORD="kitRedis pw1" REDIS_DB=99 bash "$RUNNER_TEMP/live.sh" redis 2
+          MEMCACHED_HOST=127.0.0.1 MEMCACHED_WRITE_TEST=1 bash "$RUNNER_TEMP/live.sh" memcached 0 --all
+      - name: Kafka
+        env:
+          KAFKA_BOOTSTRAP: 127.0.0.1:9094
+          KAFKA_SECURITY: sasl_plaintext
+          KAFKA_USER: kit
+          KAFKA_PASSWORD: "kitKafka-pw1"
+        run: |
+          for i in $(seq 1 30); do
+            KAFKA_TIMEOUT=5 bash "$RUNNER_TEMP/live.sh" kafka 0 > /dev/null 2>&1 && break
+            sleep 3
+          done
+          printf '%s\n' 'security.protocol=SASL_PLAINTEXT' 'sasl.mechanism=PLAIN' \
+            'sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="admin" password="kitAdmin-pw1";' \
+            > "$RUNNER_TEMP/admin.properties"
+          docker cp "$RUNNER_TEMP/admin.properties" kafka:/tmp/a.p
+          admin="--bootstrap-server 127.0.0.1:9094 --command-config /tmp/a.p"
+          docker exec kafka /opt/kafka/bin/kafka-topics.sh $admin --create --topic orders --partitions 3
+          docker exec kafka /opt/kafka/bin/kafka-topics.sh $admin --create --topic secret
+          docker exec kafka /opt/kafka/bin/kafka-acls.sh $admin --add --allow-principal User:kit \
+            --operation Read --operation Describe --topic orders
+          KAFKA_TOPIC=orders bash "$RUNNER_TEMP/live.sh" kafka 0 --all
+          KAFKA_TOPIC=orders KAFKA_WRITE_TEST=1 bash "$RUNNER_TEMP/live.sh" kafka 3
+          KAFKA_TOPIC=secret bash "$RUNNER_TEMP/live.sh" kafka 3
+          KAFKA_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" kafka 3
+          KAFKA_USER=admin KAFKA_PASSWORD="kitAdmin-pw1" KAFKA_TOPIC=orders KAFKA_WRITE_TEST=1 \
+            bash "$RUNNER_TEMP/live.sh" kafka 0
+          KAFKA_USER=admin KAFKA_PASSWORD="kitAdmin-pw1" KAFKA_TOPIC=never-made \
+            bash "$RUNNER_TEMP/live.sh" kafka 2
+          KAFKA_SECURITY=sasl_ssl KAFKA_TIMEOUT=5 bash "$RUNNER_TEMP/live.sh" kafka 2
+      - name: RabbitMQ
+        env:
+          RABBITMQ_HOST: 127.0.0.1
+          RABBITMQ_USER: admin
+          RABBITMQ_PASSWORD: "kitRabbit pw1"
+          RABBITMQ_MANAGEMENT_URL: http://127.0.0.1:15672
+        run: |
+          for i in $(seq 1 40); do
+            bash "$RUNNER_TEMP/live.sh" rabbitmq 0 > /dev/null 2>&1 && break
+            sleep 3
+          done
+          docker exec rabbit rabbitmqctl add_user kit "kitKit pw1"
+          docker exec rabbit rabbitmqctl set_permissions -p / kit '^$' '^$' '.*'
+          RABBITMQ_WRITE_TEST=1 bash "$RUNNER_TEMP/live.sh" rabbitmq 0 --all
+          RABBITMQ_QUEUE=missing bash "$RUNNER_TEMP/live.sh" rabbitmq 2
+          RABBITMQ_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" rabbitmq 3
+          RABBITMQ_VHOST=nope bash "$RUNNER_TEMP/live.sh" rabbitmq 3
+          RABBITMQ_USER=kit RABBITMQ_PASSWORD="kitKit pw1" RABBITMQ_WRITE_TEST=1 \
+            bash "$RUNNER_TEMP/live.sh" rabbitmq 3
+      - name: MQTT
+        env:
+          MQTT_HOST: 127.0.0.1
+          MQTT_USER: kit
+          MQTT_PASSWORD: "kitMqtt-pw1"
+        run: |
+          MQTT_TOPIC=sensors/t1 MQTT_WRITE_TEST=1 bash "$RUNNER_TEMP/live.sh" mqtt 0 --all
+          MQTT_VERSION=5 MQTT_TOPIC=sensors/t1 MQTT_WRITE_TEST=1 bash "$RUNNER_TEMP/live.sh" mqtt 0
+          MQTT_TRANSPORT=websockets MQTT_PORT=9001 bash "$RUNNER_TEMP/live.sh" mqtt 0
+          MQTT_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" mqtt 3
+          MQTT_VERSION=5 MQTT_TOPIC=other/t MQTT_WRITE_TEST=1 bash "$RUNNER_TEMP/live.sh" mqtt 3
+      - name: NATS
+        env:
+          NATS_URL: nats://127.0.0.1:4222
+          NATS_USER: kit
+          NATS_PASSWORD: "kitNats-pw1"
+        run: |
+          NATS_SUBJECT=orders.new NATS_WRITE_TEST=1 bash "$RUNNER_TEMP/live.sh" nats 0 --all
+          NATS_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" nats 3
+          NATS_SUBJECT=secret.x bash "$RUNNER_TEMP/live.sh" nats 3
+          NATS_URL=tls://127.0.0.1:4222 NATS_TIMEOUT=4 bash "$RUNNER_TEMP/live.sh" nats 2
+      - name: ZooKeeper
+        env:
+          ZK_HOSTS: 127.0.0.1:2181
+        run: |
+          for i in $(seq 1 20); do
+            bash "$RUNNER_TEMP/live.sh" zookeeper 0 > /dev/null 2>&1 && break
+            sleep 2
+          done
+          ZK_WRITE_TEST=1 bash "$RUNNER_TEMP/live.sh" zookeeper 0 --all
+          ZK_PATH=/missing bash "$RUNNER_TEMP/live.sh" zookeeper 2
+      - name: ActiveMQ Artemis
+        env:
+          ACTIVEMQ_HOST: 127.0.0.1
+          ACTIVEMQ_USER: kit
+          ACTIVEMQ_PASSWORD: "kitAmq-pw1"
+        run: |
+          for i in $(seq 1 30); do
+            bash "$RUNNER_TEMP/live.sh" activemq 0 > /dev/null 2>&1 && break
+            sleep 3
+          done
+          ACTIVEMQ_WRITE_TEST=1 bash "$RUNNER_TEMP/live.sh" activemq 0 --all
+          ACTIVEMQ_WRITE_TEST=1 ACTIVEMQ_DESTINATION=/queue/kit.test \
+            bash "$RUNNER_TEMP/live.sh" activemq 0
+          ACTIVEMQ_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" activemq 3
+      - name: Pulsar
+        env:
+          PULSAR_URL: pulsar://127.0.0.1:6650
+          PULSAR_ADMIN_URL: http://127.0.0.1:8080
+          PULSAR_TOPIC: persistent://public/default/kit
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8080/admin/v2/clusters > /dev/null && break
+            sleep 3
+          done
+          PULSAR_WRITE_TEST=1 bash "$RUNNER_TEMP/live.sh" pulsar 0 --all
+          PULSAR_TOPIC=persistent://nope/default/kit bash "$RUNNER_TEMP/live.sh" pulsar 2
