@@ -126,7 +126,7 @@
   - `lake.write` takes `table`, `mode` (`append`/`overwrite`, default `append`) and `allow_classification`, with the data in `request.value`. A `value` that isn't a `pa.Table` is `INVALID_PARAMS`.
 - A missing `deltalake` or `pyarrow` gives `DATA_EXTRA_MISSING`, checked in `on_init`.
 
-- [ ] **Step 1: Write failing tests.** The home is under `tmp_path / "Công Việc home"`; tests drive operations through `debox.run(..., value=...)`.
+- [x] **Step 1: Write failing tests.** The home is under `tmp_path / "Công Việc home"`; tests drive operations through `debox.run(..., value=...)`.
   - Write and read:
     - `test_write_then_read_exact_types`: `id int64`, `amt decimal128(18,2)` with a null, `ts timestamp[us, UTC]` round trip equal; `report.version == 0`.
     - `test_zero_row_table_keeps_schema`.
@@ -139,14 +139,14 @@
     - `test_deleting_lake_scope_removes_tables`: `storage.delete` of the lake, then `lake.tables` is empty.
     - `test_classification_blocked`: read from a `confidential` lake, write into an `internal` lake → `CLASSIFICATION_BLOCKED`; with `allow_classification=True` → success. An unstamped table writes fine.
     - `test_no_row_values_in_history`: after write and read of a table holding `"ROW-SENTINEL"`, no `runs`/`run_events` column contains it.
-- [ ] **Step 2: Run** `uv run pytest tests/unit/test_lake.py -q`. Expected: FAIL (no module).
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run** `uv run pytest tests/unit/test_lake.py -q`. Expected: FAIL (no module).
+- [x] **Step 3: Implement.**
   - **Writes:** `write_deltalake(path, data, mode=mode, commit_properties=CommitProperties(custom_metadata={"debox.run_id": run_id}))`. `deltalake.exceptions.SchemaMismatchError` → `SCHEMA_MISMATCH`.
   - **Stats:** rows and bytes come from `pa.table(DeltaTable(path).get_add_actions(flatten=True))` columns `num_records` and `size_bytes`, falling back to `count_rows()` when `num_records` is null.
   - **Classification:** a table's classification is `table_ref.scope.classification()`.
   - **CLI:** `debox lake tables|describe|read|history` print reports; `read` prints at most `--limit` rows. No CLI `write`; writes come from Python.
-- [ ] **Step 4: Run** the full unit suite, then `uv run ruff check . && uv run ruff format --check .`.
-- [ ] **Step 5: README and commit.** Add a `debox lake` section and a layout row for `src/debox/lake/`. Then PR, merge on green. Message: "Add lake tables: write, read, history and describe over Delta".
+- [x] **Step 4: Run** the full unit suite, then `uv run ruff check . && uv run ruff format --check .`.
+- [x] **Step 5: README and commit.** Add a `debox lake` section and a layout row for `src/debox/lake/`. Then PR, merge on green. Message: "Add lake tables: write, read, history and describe over Delta".
 
 ### Task 4: DuckDB session, `lake.sql`, scratch and refresh
 
