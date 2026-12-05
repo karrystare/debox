@@ -52,8 +52,8 @@ def test_by_size(tmp_path, capsys):
 
 def test_by_column_with_unsafe_values(tmp_path, capsys):
     path = tmp_path / "t.csv"
-    path.write_text('id,branch\n1,a/b\n2,a_b\n3,\n4,"../x"\n5,a/b\n6,"multi\nline"\n',
-                    encoding="utf-8")  # fmt: skip
+    # Bytes, so Windows does not turn the quoted line break into \r\n before the test runs.
+    path.write_bytes(b'id,branch\n1,a/b\n2,a_b\n3,\n4,"../x"\n5,a/b\n6,"multi\nline"\n')
     out = tmp_path / "out"
     code, data, _ = run_util(sf, [str(path), "--by", "branch", "--out-dir", str(out)], {}, capsys)
     assert code == 0, data
