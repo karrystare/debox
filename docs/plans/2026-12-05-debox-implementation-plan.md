@@ -967,11 +967,19 @@ Fetches land in a run scope that stays `open` until marked done, so nothing is d
 
 **Extra:** `mail = ["exchangelib>=5.5"]` for on-premises Exchange (EWS). Exchange Online uses Microsoft Graph over the `http` transport, because Microsoft retired EWS for Exchange Online (verify the current status before starting).
 
-- [ ] Profile params: `backend = graph | ews`, `mailbox`, `server` or `tenant_id` and `client_id`, `auth = oauth_device | oauth_client | ntlm`. Client secrets and refresh tokens are in the keyring. Token refresh is written back to the keyring, never to a file.
-- [ ] `transfer.list` lists messages in a folder with filters (`--from`, `--subject`, `--since/--until`, `--has-attachments`). `transfer.fetch` saves the matching attachments (`--attachment '*.xlsx'`) to `mail/<profile>/<received date>/<message id hash>/` with a `message.json` holding the subject, sender, received time and ids. The body is saved only with `--with-body`.
-- [ ] **Read-only:** it never marks messages read, moves or deletes them. The request scopes asked for are read-only (`Mail.Read`).
-- [ ] Tests use a fake Graph server (`http.server` in-process) and a fake EWS account object. No live mailbox is used in CI; manual acceptance is noted in `connections/owa/README.md`.
-- [ ] Commit: `feat: Exchange mail attachment transport`.
+- [x] Profile params: `backend = graph | ews`, `mailbox`, `server` or `tenant_id` and `client_id`, `auth = oauth_device | oauth_client | ntlm`. Client secrets and refresh tokens are in the keyring. Token refresh is written back to the keyring, never to a file.
+- [x] `transfer.list` lists messages in a folder with filters (`--from`, `--subject`, `--since/--until`, `--has-attachments`). `transfer.fetch` saves the matching attachments (`--attachment '*.xlsx'`) to `mail/<profile>/<received date>/<message id hash>/` with a `message.json` holding the subject, sender, received time and ids. The body is saved only with `--with-body`.
+- [x] **Read-only:** it never marks messages read, moves or deletes them. The request scopes asked for are read-only (`Mail.Read`).
+- [x] Tests use a fake Graph server (`http.server` in-process) and a fake EWS account object. No live mailbox is used in CI; manual acceptance is noted in `connections/owa/README.md`.
+- [x] Commit: `feat: Exchange mail attachment transport`.
+
+  *As built:* `modules/transfer/types/owa.py`, `connections/owa/README.md` (manual acceptance), and the `mail` extra (`exchangelib`, EWS only).
+  - EWS status, checked 2026-12-05: disabled by default in Exchange Online from 2026-10-01, with final shutdown around April or May 2027 (sources differ). On-premises Exchange Server is unaffected.
+  - The Graph backend uses only the standard library. OAuth is client credentials or device code (refresh-token grant). `ConnectorHandler` gives settings a `save_secret` callback (`ProfileResolver.store_secret`), so a rotated refresh token goes back to the keyring.
+  - Entries are the attachments plus `message.json` (and `body.html` with `with_body`) under `<received date>/<sha256(message id)[:12]>/`, so the generic fetch handler, `.part` files and `fetched.jsonl` apply. Use `--scope mail/<profile>`.
+  - Filters are transport params (`--param from=… subject=… until=… has_attachments=false`); `--since` is shared with the handler and sent server-side as an OData `ge` clause. The sender and subject filters run client-side, so no user text goes into OData.
+  - Attachments are downloaded whole: resume restarts them. Only file attachments are taken; item attachments are skipped.
+
 
 ### Task 3.20: HTTP APIs (`api.*`)
 

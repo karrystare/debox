@@ -47,9 +47,10 @@ def default_adapters() -> AdapterRegistry:
 def default_transports() -> TransportRegistry:
     """Every built-in transport. Libraries are only imported when used."""
     from debox.modules.transfer.types.local import LocalTransport
+    from debox.modules.transfer.types.owa import OwaTransport
     from debox.modules.transfer.types.sftp import SftpTransport
 
-    return TransportRegistry([LocalTransport(), SftpTransport()])
+    return TransportRegistry([LocalTransport(), SftpTransport(), OwaTransport()])
 
 
 def default_formats() -> FormatRegistry:

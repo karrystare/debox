@@ -343,6 +343,13 @@ class VaultResolver:
 
         return secrets.load(ref)
 
+    def store_secret(self, ref: str, value: str) -> None:
+        from debox.vault import secrets
+
+        if not ref.startswith(secrets.PREFIX):
+            raise _invalid("INVALID_PARAMS", "unknown secret reference")
+        secrets.store(ref.removeprefix(secrets.PREFIX), value)
+
 
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")

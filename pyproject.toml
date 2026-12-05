@@ -25,6 +25,9 @@ vault = [
 sftp = [
     "paramiko>=3.5",  # transfer --platform sftp
 ]
+mail = [
+    "exchangelib>=5.5",  # transfer --platform owa --param backend=ews (on-premises Exchange)
+]
 toolkit = [
     "debox-kit",  # instant toolkit: `debox toolkit list|show|fetch` (toolkit/)
 ]

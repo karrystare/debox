@@ -33,6 +33,10 @@ class ProfileResolver(Protocol):
         """The secret behind ``secret_ref``; raises ``HandlerError`` if unavailable."""
         ...
 
+    def store_secret(self, ref: str, value: str) -> None:
+        """Replace the secret behind ``secret_ref`` (e.g. a rotated OAuth refresh token)."""
+        ...
+
 
 class ProfileParams(dict):
     """Merged request params. Profile facts ride along as attributes, never as params."""
@@ -168,7 +172,13 @@ class ConnectorHandler(Handler):
         secret_ref = getattr(params, "secret_ref", None)
         if secret_ref is None or self._profiles is None:
             return adapter.resolve_settings(connection_params)
-        return adapter.resolve_settings(connection_params, secret=self._profiles.secret(secret_ref))
+        settings = adapter.resolve_settings(
+            connection_params, secret=self._profiles.secret(secret_ref)
+        )
+        if hasattr(settings, "save_secret"):  # token rotation goes back to the keyring
+            profiles = self._profiles
+            settings.save_secret = lambda value: profiles.store_secret(secret_ref, value)
+        return settings
 
     def _connect(self, adapter: Any, settings: Any) -> Any:
         connection = adapter.connect(settings)
