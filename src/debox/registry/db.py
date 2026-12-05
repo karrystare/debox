@@ -67,6 +67,15 @@ MIGRATIONS = (
       created_at TEXT NOT NULL, PRIMARY KEY (name, revision));
     CREATE VIRTUAL TABLE queries_fts USING fts5(name, description, tags, sql);
     """,
+    # 5: mapping projects (task 3.7). Revision files: mappings/<project>/revisions/r0003.json.
+    """
+    CREATE TABLE mapping_projects (name TEXT PRIMARY KEY, source_ref TEXT NOT NULL,
+      target_ref TEXT NOT NULL, created_at TEXT NOT NULL);
+    CREATE TABLE mapping_revisions (project TEXT NOT NULL REFERENCES mapping_projects(name),
+      rev INTEGER NOT NULL, sha256 TEXT NOT NULL, parent INTEGER,
+      status TEXT NOT NULL,  -- draft | in_review | approved | rejected | superseded
+      note TEXT, created_at TEXT NOT NULL, decided_at TEXT, PRIMARY KEY (project, rev));
+    """,
 )
 
 

@@ -91,6 +91,12 @@ types, and reports each differing key, column and group.
 `$DEBOX_HOME/queries/`; `debox query run NAME --profile P --bind k=v` extracts it, refusing
 binds that differ from the names the query declares.
 
+`debox mapping create PROJECT --source DATASET --target catalog:<snapshot>/SCHEMA.TABLE`
+starts a mapping project; `mapping edit --patch FILE` adds an immutable draft revision of
+field rules (direct, expression, lookup) and `mapping compare PROJECT 1 2` shows what changed.
+Expressions use a small whitelisted language (`trim`, `upper`, `substr`, `concat`,
+`coalesce`, `cast`, `parse_date`, `nullif`, `round`, ...) that compiles to DuckDB SQL and Python.
+
 `debox ws create|attach|sql|materialize|load-file|export` is a DuckDB workbench. A
 workspace pins exact dataset versions and scope files in `workspace.toml`; `ws sql` is
 read-only and can only see files in DEBOX_HOME. Deleting `workspace.duckdb` loses nothing:

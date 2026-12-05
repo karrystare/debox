@@ -43,6 +43,7 @@ class StateItem:
 
 def all_items() -> tuple[StateItem, ...]:
     from debox.datasets.publish import STATE_ITEMS as datasets
+    from debox.mapping.store import STATE_ITEMS as mappings
     from debox.modules.database.catalog import STATE_ITEMS as catalog
     from debox.queries.handlers import STATE_ITEMS as queries
     from debox.registry.db import STATE_ITEMS as registry
@@ -64,6 +65,7 @@ def all_items() -> tuple[StateItem, ...]:
         + runs
         + workbench
         + recipes
+        + mappings
     )
 
 

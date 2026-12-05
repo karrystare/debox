@@ -730,9 +730,17 @@ A revision (`mappings/<project>/revisions/r0003.json`, contract `schema_version:
 }
 ```
 
-- [ ] `dsl.py` is a whitelisted expression language parsed with `ast`. Allowed calls: `trim, upper, lower, substr, concat, coalesce, cast(x, 'type'), parse_date(x, fmt), nullif, round`. Names must be declared source columns, and only literals are allowed. It compiles to **DuckDB SQL** and to **Python**. There is no `eval` and no attribute access. Test: `__import__('os')` and `CLIENT_NM.__class__` are rejected.
-- [ ] Handlers: `mapping.create` (refs must resolve), `mapping.show`, `mapping.edit` (new draft from patch JSON), `mapping.compare r1 r2`.
-- [ ] Commit: `feat: mapping projects, revisions and expression DSL`.
+- [x] `dsl.py` is a whitelisted expression language parsed with `ast`. Allowed calls: `trim, upper, lower, substr, concat, coalesce, cast(x, 'type'), parse_date(x, fmt), nullif, round`. Names must be declared source columns, and only literals are allowed. It compiles to **DuckDB SQL** and to **Python**. There is no `eval` and no attribute access. Test: `__import__('os')` and `CLIENT_NM.__class__` are rejected.
+- [x] Handlers: `mapping.create` (refs must resolve), `mapping.show`, `mapping.edit` (new draft from patch JSON), `mapping.compare r1 r2`.
+- [x] Commit: `feat: mapping projects, revisions and expression DSL`.
+
+  *As built:* `src/debox/mapping/{dsl,store,handlers,cli}.py` and `src/debox/contracts/mapping.py`. There is **no separate `model.py`**: the contract's `check_revision` is the model, and revisions stay plain JSON dicts.
+  - **DSL:** `ast` with a node whitelist. Calls are positional only; names must be the rule's own `source` columns; literals are strings, numbers and `None`. `cast` takes a literal type from a fixed list. It compiles to DuckDB SQL (`to_sql`) and to a closure over a row (`to_python`). A parametrized test runs each function through both and requires equal results, NULLs included.
+  - **Revisions:** files are created exclusively (`open("xb")`) and their sha256 goes in `mapping_revisions`. Status lives only in the registry. `mapping.show` reports `intact`.
+  - **Refs at create:** the source is pinned as `name@N` (plus `version_id`). The target is a dataset ref, or `catalog:<snapshot_id>/SCHEMA.TABLE`, found among snapshots under `artifacts/catalog/` with the object in `objects`.
+  - **Patch** (`mapping.edit`): `fields` are upserted by `target` (`remove: true` deletes), `lookups` are set by name (`null` removes), and `unmapped` entries are upserted by `source`. Structure and expressions are checked before anything is written. Column existence, conflicts and types are left to `mapping.validate` (3.8).
+  - **Compare** lists one change per field rule, lookup setting, lookup entry (by source key) and unmapped decision, plus ref changes.
+
 
 ### Task 3.8: Validation and the approval gate
 
