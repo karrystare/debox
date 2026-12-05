@@ -80,7 +80,7 @@ def test_cache_dir_env_override(monkeypatch, tmp_path):
 
 def test_uv_binary_downloads_once_and_verifies_checksum(tmp_path):
     fetch = FakeFetch()
-    rt = DownloadingRuntimes(tmp_path, fetch=fetch, run=RecordRun())
+    rt = DownloadingRuntimes(tmp_path, fetch=fetch, run=RecordRun(), uv_sha256={})
     p1 = rt.uv_binary("linux")
     p2 = rt.uv_binary("linux")
     assert p1 == p2 and p1.name == "uv" and p1.read_bytes().startswith(b"#!/bin/sh")
@@ -88,12 +88,12 @@ def test_uv_binary_downloads_once_and_verifies_checksum(tmp_path):
 
 
 def test_uv_binary_windows_is_exe(tmp_path):
-    rt = DownloadingRuntimes(tmp_path, fetch=FakeFetch(), run=RecordRun())
+    rt = DownloadingRuntimes(tmp_path, fetch=FakeFetch(), run=RecordRun(), uv_sha256={})
     assert rt.uv_binary("windows").name == "uv.exe"
 
 
 def test_uv_binary_checksum_mismatch(tmp_path):
-    rt = DownloadingRuntimes(tmp_path, fetch=FakeFetch(valid=False), run=RecordRun())
+    rt = DownloadingRuntimes(tmp_path, fetch=FakeFetch(valid=False), run=RecordRun(), uv_sha256={})
     with pytest.raises(ExecutionFailed) as e:
         rt.uv_binary("windows")
     assert e.value.code == "CHECKSUM_MISMATCH"
@@ -223,6 +223,7 @@ class SdistRun:
     def __init__(self, built_name: str):
         self.built_name = built_name
         self.calls: list[list[str]] = []
+        self.built: list[str] = []
 
     def __call__(self, cmd: list[str]) -> None:
         cmd = [str(c) for c in cmd]
@@ -231,12 +232,14 @@ class SdistRun:
             out = Path(cmd[cmd.index("-o") + 1])
             out.write_text("# via x\noracledb==3.4.0\npurepkg==1.0  # via oracledb\n")
         elif "download" in cmd:
-            if "-r" in cmd or "purepkg==1.0" in cmd:
+            reqs = Path(cmd[cmd.index("-r") + 1]).read_text()
+            if "--no-deps" not in cmd or "purepkg==1.0" in reqs:
                 raise ExecutionFailed("COMMAND_FAILED", "pip download failed")
             d = Path(cmd[cmd.index("-d") + 1])
             d.mkdir(parents=True, exist_ok=True)
             (d / "oracledb-3.4.0-cp312-cp312-manylinux2014_x86_64.whl").write_bytes(b"w")
         elif "wheel" in cmd:
+            self.built.append(Path(cmd[cmd.index("-r") + 1]).read_text())
             d = Path(cmd[cmd.index("-w") + 1])
             d.mkdir(parents=True, exist_ok=True)
             (d / self.built_name).write_bytes(b"w")
@@ -256,7 +259,7 @@ def test_wheels_build_pure_sdist(tmp_path, oracle_tool, monkeypatch):
         "oracledb-3.4.0-cp312-cp312-manylinux2014_x86_64.whl",
         "purepkg-1.0-py3-none-any.whl",
     ]
-    assert any("wheel" in c and "purepkg==1.0" in c for c in run.calls)
+    assert any("purepkg==1.0" in text for text in run.built)
 
 
 def test_wheels_reject_native_sdist(tmp_path, oracle_tool, monkeypatch):
@@ -302,3 +305,44 @@ def test_wheels_fall_back_to_free_resolution_for_sdist_only_dependencies(
 
     DownloadingRuntimes(tmp_path, fetch=no_fetch, run=strict_fails).wheels(oracle_tool, "linux")
     assert ["--only-binary" in c for c in compiles] == [True, False]
+
+
+def test_uv_checksum_is_pinned_not_read_from_the_release(tmp_path):
+    fetch = FakeFetch()
+    rt = DownloadingRuntimes(tmp_path, fetch=fetch, run=RecordRun())
+    with pytest.raises(ExecutionFailed) as err:  # the fake archive is not the real uv
+        rt.uv_binary("linux")
+    assert err.value.code == "CHECKSUM_MISMATCH"
+    assert not any(url.endswith(".sha256") for url in fetch.calls)
+
+
+def test_requirement_blocks_keep_hashes(tmp_path):
+    from debox_kit.runtimes import _requirement_blocks
+
+    reqs = tmp_path / "r.txt"
+    reqs.write_text(
+        "# header\nfoo==1.0 \\\n    --hash=sha256:aa \\\n    --hash=sha256:bb\n"
+        "    # via x\nbar==2.0 ; sys_platform == 'win32' \\\n    --hash=sha256:cc\n"
+    )
+    blocks = _requirement_blocks(reqs)
+    assert [req for req, _ in blocks] == ["foo==1.0", "bar==2.0 ; sys_platform == 'win32'"]
+    assert "--hash=sha256:bb" in blocks[0][1] and "--hash=sha256:cc" in blocks[1][1]
+
+
+def test_interrupted_wheel_copy_leaves_no_folder(tmp_path, oracle_tool, monkeypatch):
+    import shutil
+
+    from debox_kit import runtimes
+
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+
+    def broken_copy(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(runtimes.shutil, "copytree", broken_copy)
+    rt = DownloadingRuntimes(tmp_path, fetch=no_fetch, run=RecordRun())
+    with pytest.raises(KeyboardInterrupt):
+        rt.wheels(oracle_tool, "linux")
+    monkeypatch.setattr(runtimes.shutil, "copytree", shutil.copytree)
+    leftovers = list((tmp_path / "wheels").rglob("*"))
+    assert not any(p.name == "linux" for p in leftovers)

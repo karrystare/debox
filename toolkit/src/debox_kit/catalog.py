@@ -19,6 +19,8 @@ from debox_kit.errors import InvalidInput
 IGNORED_DIRS = frozenset({"__pycache__", ".venv", ".python", ".uv-cache"})
 # Files that running a tool in place creates; never bundled either.
 IGNORED_FILES = frozenset({"uv.lock"})
+# Files a tool may have besides its three; bundled when present.
+OPTIONAL_FILES = ("README.md",)
 _PLACEHOLDER = re.compile(r"^<[^<>]+>$")
 _ENV_LINE = re.compile(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$")
 
@@ -36,6 +38,8 @@ class Tool:
     tags: tuple[str, ...]
     client: str | None
     dependencies: tuple[str, ...]
+    # Optional files the tool has (README.md), bundled with it.
+    extras: tuple[str, ...] = ()
     # Oldest glibc the Linux package supports, as "2.28"; None means manylinux2014 (2.17).
     glibc: str | None = None
 
@@ -109,6 +113,8 @@ def _load_tool(path: Path) -> Tool:
         for p in path.iterdir()
         if not (p.is_dir() and p.name in IGNORED_DIRS) and p.name not in IGNORED_FILES
     }
+    extras = tuple(f for f in OPTIONAL_FILES if f in present)
+    present -= set(extras)
     if present != expected:
         extra = sorted(present - expected)
         missing = sorted(expected - present)
@@ -138,6 +144,7 @@ def _load_tool(path: Path) -> Tool:
         client=str(kit["client"]) if kit.get("client") else None,
         dependencies=tuple(str(d) for d in data.get("project", {}).get("dependencies", [])),
         glibc=glibc,
+        extras=extras,
     )
 
 
@@ -166,17 +173,34 @@ def get_tool(source: ToolsSource, name: str) -> Tool:
 
 
 def _unquote(raw: str) -> str:
+    """The same rules as the scripts' .env reader (toolkit/template/kit_common.py)."""
     raw = raw.strip()
-    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
-        return raw[1:-1]
-    return raw.split(" #", 1)[0].strip()
+    if raw.startswith("#"):
+        return ""
+    if raw[:1] in ("'", '"'):
+        end = raw.find(raw[0], 1)
+        if end > 0 and (raw[end + 1 :].strip() == "" or raw[end + 1 :].lstrip().startswith("#")):
+            return raw[1:end]
+    return re.split(r"\s+#", raw, maxsplit=1)[0].strip()
+
+
+def env_lines_not_understood(tool: Tool) -> list[int]:
+    """Line numbers in .env that are neither blank, a comment nor KEY=VALUE. The scripts
+    ignore such lines, so a value there would ship unnoticed: the build refuses them."""
+    bad = []
+    text = (tool.path / ".env").read_text(encoding="utf-8-sig")
+    for number, line in enumerate(text.splitlines(), 1):
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and not _ENV_LINE.match(stripped):
+            bad.append(number)
+    return bad
 
 
 def env_entries(tool: Tool) -> list[EnvEntry]:
     """The keys of the tool's ``.env``, with the comment lines directly above each one."""
     entries: list[EnvEntry] = []
     comment: list[str] = []
-    for line in (tool.path / ".env").read_text(encoding="utf-8").splitlines():
+    for line in (tool.path / ".env").read_text(encoding="utf-8-sig").splitlines():
         stripped = line.strip()
         if not stripped:
             comment = []

@@ -27,6 +27,11 @@ if TYPE_CHECKING:
     from debox_kit.catalog import Tool
 
 UV_VERSION = "0.11.32"
+# SHA-256 of each uv release archive, pinned here rather than read from the same release.
+UV_SHA256: dict[str, str] = {
+    "linux": "aab924fd522efd06f1c5f3b93a243864fc453132c94b2dc49f1371b528a4b967",
+    "windows": "acfde570451cfdb8689fa159a138ee805ba4e241c466432750302c86254b0984",
+}
 PYTHON_VERSION = "3.12"
 # The exact CPython build bundled in package mode, so two fetches ship the same interpreter.
 PYTHON_PATCH = "3.12.13"
@@ -171,14 +176,37 @@ def _relink_top_level(folder: Path) -> None:
                 path.symlink_to(target.name)
 
 
+def _requirement_blocks(path: Path) -> list[tuple[str, str]]:
+    """(requirement, its block with --hash lines) from a ``uv pip compile`` output."""
+    blocks: list[tuple[str, list[str]]] = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("--hash") and blocks:
+            blocks[-1][1].append(line.rstrip("\\").strip())
+        elif not line.startswith("-"):
+            blocks.append((line.rstrip("\\").strip(), []))
+    return [(req, " \\\n    ".join([req, *hashes]) + "\n") for req, hashes in blocks]
+
+
 def _requirements(path: Path) -> list[str]:
     """Pinned requirement lines from a ``uv pip compile`` output, without comments."""
-    lines = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.split("#", 1)[0].strip()
-        if line and not line.startswith("-"):
-            lines.append(line)
-    return lines
+    return [req for req, _ in _requirement_blocks(path)]
+
+
+def _install_atomically(source: Path, folder: Path) -> None:
+    """Copy ``source`` to ``folder`` through a staging folder renamed into place, so an
+    interrupted copy never leaves a half-filled folder that looks complete."""
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    staging = folder.with_name(f"{folder.name}.part-{os.getpid()}")
+    shutil.rmtree(staging, ignore_errors=True)
+    try:
+        shutil.copytree(source, staging, symlinks=True)
+        shutil.rmtree(folder, ignore_errors=True)
+        os.replace(staging, folder)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 def _pure(wheel_name: str) -> bool:
@@ -198,12 +226,14 @@ class DownloadingRuntimes:
         run: Callable[[list[str]], None] = run_checked,
         notice: Callable[[str], None] = print_to_stderr,
         instant_client_sources: Mapping[str, tuple[str, str]] = INSTANT_CLIENT,
+        uv_sha256: Mapping[str, str] = UV_SHA256,
     ) -> None:
         self.cache_dir = Path(cache_dir) if cache_dir is not None else default_cache_dir()
         self._fetch = fetch
         self._run = run
         self._notice = notice
         self._ic_sources = instant_client_sources
+        self._uv_sha256 = uv_sha256
 
     # -- helpers -----------------------------------------------------------------------
 
@@ -243,9 +273,11 @@ class DownloadingRuntimes:
             f"uv-{TRIPLES[target]}.{ext}"
         )
         with tempfile.TemporaryDirectory(prefix="debox-kit-") as scratch:
-            sums = Path(scratch) / "sha256"
-            self._fetch(url + ".sha256", sums)
-            expected = sums.read_text().split()[0]
+            expected = self._uv_sha256.get(target)
+            if expected is None:  # a uv version without a pinned checksum
+                sums = Path(scratch) / "sha256"
+                self._fetch(url + ".sha256", sums)
+                expected = sums.read_text().split()[0]
             archive = self._download_verified(url, expected, Path(scratch) / "dl")
             folder.mkdir(parents=True, exist_ok=True)
             data = self._extract_member(archive, exe.name)
@@ -257,14 +289,18 @@ class DownloadingRuntimes:
 
     @staticmethod
     def _extract_member(archive: Path, name: str) -> bytes:
+        missing = ExecutionFailed("BAD_ARCHIVE", f"{archive.name} has no {name}")
         if archive.suffix == ".zip":
             with zipfile.ZipFile(archive) as z:
-                member = next(n for n in z.namelist() if n.rsplit("/", 1)[-1] == name)
+                member = next((n for n in z.namelist() if n.rsplit("/", 1)[-1] == name), None)
+                if member is None:
+                    raise missing
                 return z.read(member)
         with tarfile.open(archive) as t:
-            member = next(m for m in t.getmembers() if m.name.rsplit("/", 1)[-1] == name)
-            extracted = t.extractfile(member)
-            assert extracted is not None
+            found = next((m for m in t.getmembers() if m.name.rsplit("/", 1)[-1] == name), None)
+            extracted = t.extractfile(found) if found is not None else None
+            if extracted is None:
+                raise missing
             return extracted.read()
 
     def python_dir(self, target: Target) -> Path:
@@ -313,6 +349,7 @@ class DownloadingRuntimes:
                 tool_platforms(tool, target)[0],
                 "--python-version",
                 PYTHON_VERSION,
+                "--generate-hashes",
                 "--quiet",
                 "-o",
                 str(reqs),
@@ -329,9 +366,7 @@ class DownloadingRuntimes:
             if _requirements(reqs):  # a tool without dependencies gets an empty folder
                 platforms = tool_platforms(tool, target)[1]
                 self._download_all(uv, reqs, target, platforms, staging, Path(scratch))
-            folder.parent.mkdir(parents=True, exist_ok=True)
-            shutil.rmtree(folder, ignore_errors=True)
-            shutil.copytree(staging, folder)
+            _install_atomically(staging, folder)
         return folder
 
     def _download_all(
@@ -348,8 +383,10 @@ class DownloadingRuntimes:
         except ExecutionFailed:
             # Some requirement has no binary wheel for the target. Retry one by one and build
             # the missing ones from source, accepting only pure-Python results.
-            for req in _requirements(reqs):
-                self._one_wheel(uv, req, target, platforms, staging, scratch)
+            for req, block in _requirement_blocks(reqs):
+                one = scratch / "one.txt"
+                one.write_text(block, encoding="utf-8")
+                self._one_wheel(uv, req, one, target, platforms, staging, scratch)
 
     @staticmethod
     def _download_cmd(uv: str, what: list[str], platforms: list[str], dest: Path) -> list[str]:
@@ -376,13 +413,14 @@ class DownloadingRuntimes:
         self,
         uv: str,
         req: str,
+        req_file: Path,
         target: Target,
         platforms: list[str],
         dest: Path,
         scratch: Path,
     ) -> None:
         try:
-            self._run(self._download_cmd(uv, ["--no-deps", req], platforms, dest))
+            self._run(self._download_cmd(uv, ["--no-deps", "-r", str(req_file)], platforms, dest))
             return
         except ExecutionFailed:
             pass
@@ -390,7 +428,8 @@ class DownloadingRuntimes:
         shutil.rmtree(built, ignore_errors=True)
         name = re.split(r"[<>=!~;\[ ]", req, maxsplit=1)[0]
         self._run(
-            [uv, "tool", "run", "pip", "wheel", "--no-deps", "--quiet", "-w", str(built), req]
+            [uv, "tool", "run", "pip", "wheel", "--no-deps", "--quiet", "-w", str(built)]
+            + ["-r", str(req_file)]
         )
         wheels = list(built.glob("*.whl")) if built.is_dir() else []
         if not wheels or not all(_pure(w.name) for w in wheels):
@@ -419,6 +458,5 @@ class DownloadingRuntimes:
             extract_zip(archive, staging, skip_prefixes=("META-INF/",))
             tops = [p for p in staging.iterdir() if p.is_dir()]
             inner = tops[0] if len(tops) == 1 else staging
-            shutil.rmtree(folder, ignore_errors=True)
-            shutil.copytree(inner, folder, symlinks=True)
+            _install_atomically(inner, folder)
         return folder

@@ -17,6 +17,7 @@ file and moved into place, so a failed build never leaves a half-written zip beh
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -28,7 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from debox_kit import __version__
-from debox_kit.catalog import Tool, env_entries, is_placeholder
+from debox_kit.catalog import Tool, env_entries, env_lines_not_understood, is_placeholder
 from debox_kit.errors import InvalidInput
 from debox_kit.runtimes import PYTHON_VERSION
 
@@ -70,6 +71,7 @@ class BuildResult:
     dirty: bool
     warnings: tuple[str, ...]
     run_command: str
+    sha256: str = ""
 
     def to_dict(self) -> dict:
         data = asdict(self)
@@ -220,40 +222,104 @@ def package_pyproject(text: str, target: str | None = None) -> str:
     return "\n".join(lines) + "\n"
 
 
-def wrapper_sh(script: str, mode: Mode) -> str:
-    python_dir = "python" if mode == "package" else ".python"
-    offline = "export UV_PYTHON_DOWNLOADS=never UV_OFFLINE=1\n" if mode == "package" else ""
+def _sh_quote(value: str) -> str:
+    return "'" + value.replace("'", "'\\''") + "'"
+
+
+def wrapper_sh(
+    script: str, mode: Mode, dependencies: tuple[str, ...] = (), tool: str = "tool"
+) -> str:
+    """run.sh: checks that uv can start, then runs the script with uv. In a read-only folder
+    uv's state goes to the user's cache and the script runs without a project (no uv.lock)."""
+    package = mode == "package"
+    python_dir = "python" if package else ".python"
+    offline = "export UV_PYTHON_DOWNLOADS=never UV_OFFLINE=1\n" if package else ""
+    with_args = " ".join(f"--with {_sh_quote(d)}" for d in dependencies)
+    ro_python = '"$here/python"' if package else '"$state/.python"'
+    ro_index = 'export UV_NO_INDEX=1 UV_FIND_LINKS="$here/wheels"\n' if package else ""
     return (
         "#!/bin/sh\n"
-        "# Runs the tool with the uv bundled next to this file.\n"
+        "# Runs the tool with the uv bundled next to this file. See README.md.\n"
         "set -e\n"
         'here="$(cd "$(dirname "$0")" && pwd)"\n'
-        f'export UV_PYTHON_INSTALL_DIR="$here/{python_dir}"\n'
-        'export UV_CACHE_DIR="$here/.uv-cache"\n'
+        'uv="$here/uv"\n'
+        '[ -x "$uv" ] || chmod +x "$uv" 2>/dev/null || true\n'
+        'if ! "$uv" --version >/dev/null 2>&1; then\n'
+        '  echo "run.sh: cannot start $uv." >&2\n'
+        '  echo "run.sh: the folder may be on a noexec mount (often /tmp), or the zip was" >&2\n'
+        '  echo "run.sh: lost its file modes. Unzip it with unzip into your home folder." >&2\n'
+        "  exit 4\n"
+        "fi\n"
         f"export UV_PYTHON_PREFERENCE=only-managed UV_PYTHON={PYTHON_VERSION}\n"
         f"{offline}"
         'if [ -d "$here/instantclient" ]; then\n'
         '  export LD_LIBRARY_PATH="$here/instantclient${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\n'
         "fi\n"
-        'cd "$here"\n'
-        f'exec "$here/uv" run "$here/{script}" "$@"\n'
+        'if [ -w "$here" ]; then\n'
+        f'  export UV_PYTHON_INSTALL_DIR="$here/{python_dir}"\n'
+        '  export UV_CACHE_DIR="$here/.uv-cache"\n'
+        f'  exec "$uv" run --project "$here" "$here/{script}" "$@"\n'
+        "fi\n"
+        "# Read-only folder: keep uv's state in the user's cache.\n"
+        f'state="${{XDG_CACHE_HOME:-$HOME/.cache}}/debox-kit-run/{tool}-'
+        "$(printf '%s' \"$here\" | cksum | cut -d' ' -f1)\"\n"
+        'mkdir -p "$state"\n'
+        'echo "run.sh: $here is read-only; uv keeps its files in $state" >&2\n'
+        f"export UV_PYTHON_INSTALL_DIR={ro_python}\n"
+        'export UV_CACHE_DIR="$state/.uv-cache"\n'
+        f"{ro_index}"
+        f'exec "$uv" run --no-project {with_args} "$here/{script}" "$@"\n'
     )
 
 
-def wrapper_cmd(script: str, mode: Mode) -> str:
-    python_dir = "python" if mode == "package" else ".python"
+def wrapper_cmd(
+    script: str, mode: Mode, dependencies: tuple[str, ...] = (), tool: str = "tool"
+) -> str:
+    """run.cmd: the Windows twin of run.sh. Works from a network share (no cd into it)."""
+    package = mode == "package"
+    python_dir = "python" if package else ".python"
+    with_args = " ".join(f'--with "{d}"' for d in dependencies)
     lines = [
         "@echo off",
-        "rem Runs the tool with the uv bundled next to this file.",
+        "rem Runs the tool with the uv bundled next to this file. See README.md.",
         "setlocal",
-        f'set "UV_PYTHON_INSTALL_DIR=%~dp0{python_dir}"',
-        'set "UV_CACHE_DIR=%~dp0.uv-cache"',
+        'set "HERE=%~dp0"',
+        '"%HERE%uv.exe" --version >nul 2>&1',
+        "if errorlevel 1 goto nouv",
         'set "UV_PYTHON_PREFERENCE=only-managed"',
         f'set "UV_PYTHON={PYTHON_VERSION}"',
     ]
-    if mode == "package":
+    if package:
         lines += ['set "UV_PYTHON_DOWNLOADS=never"', 'set "UV_OFFLINE=1"']
-    lines += ['cd /d "%~dp0"', f'"%~dp0uv.exe" run "%~dp0{script}" %*', "exit /b %ERRORLEVEL%"]
+    lines += [
+        'copy /y nul "%HERE%.kit-write-test" >nul 2>&1 || goto readonly',
+        'del "%HERE%.kit-write-test" >nul 2>&1',
+        f'set "UV_PYTHON_INSTALL_DIR=%HERE%{python_dir}"',
+        'set "UV_CACHE_DIR=%HERE%.uv-cache"',
+        # "%HERE%." because a quoted path ending in a backslash escapes the closing quote.
+        f'"%HERE%uv.exe" run --project "%HERE%." "%HERE%{script}" %*',
+        "exit /b %ERRORLEVEL%",
+        ":readonly",
+        f'set "STATE=%LOCALAPPDATA%\\debox-kit-run\\{tool}"',
+        'if not exist "%STATE%" mkdir "%STATE%"',
+        "echo run.cmd: %HERE% is read-only; uv keeps its files in %STATE% 1>&2",
+        (
+            'set "UV_PYTHON_INSTALL_DIR=%HERE%python"'
+            if package
+            else 'set "UV_PYTHON_INSTALL_DIR=%STATE%\\.python"'
+        ),
+        'set "UV_CACHE_DIR=%STATE%\\.uv-cache"',
+    ]
+    if package:
+        lines += ['set "UV_NO_INDEX=1"', 'set "UV_FIND_LINKS=%HERE%wheels"']
+    lines += [
+        f'"%HERE%uv.exe" run --no-project {with_args} "%HERE%{script}" %*',
+        "exit /b %ERRORLEVEL%",
+        ":nouv",
+        "echo run.cmd: cannot start uv.exe. If Windows blocked the download, right-click the 1>&2",
+        "echo run.cmd: zip, Properties, tick Unblock, then unzip it again. 1>&2",
+        "exit /b 4",
+    ]
     return "\r\n".join(lines) + "\r\n"
 
 
@@ -279,7 +345,30 @@ def _validate(
     return mode, resolved  # type: ignore[return-value]
 
 
+def stamp_pyproject(text: str, build: dict[str, str]) -> str:
+    """Add ``[tool.kit.build]`` so the unzipped script can say where it came from
+    (``<tool>.py --version``, and ``build`` in its JSON)."""
+    lines = [text.rstrip("\n"), "", "[tool.kit.build]"]
+    lines += [f'{key} = "{value}"' for key, value in build.items()]
+    return "\n".join(lines) + "\n"
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _check_placeholders(tool: Tool) -> None:
+    unreadable = env_lines_not_understood(tool)
+    if unreadable:
+        raise InvalidInput(
+            "ENV_NOT_UNDERSTOOD",
+            f"{tool.name}/.env lines {', '.join(map(str, unreadable))} are not KEY=VALUE or a "
+            "comment; fix them so the placeholder check can read every value.",
+        )
     filled = [e.key for e in env_entries(tool) if not is_placeholder(e.value)]
     if filled:
         raise InvalidInput(
@@ -344,14 +433,29 @@ def build(
             pyproject = (tool.path / "pyproject.toml").read_text(encoding="utf-8")
             if mode == "package":
                 pyproject = package_pyproject(pyproject, target)
+            build_stamp = {
+                "commit": commit or "-",
+                "dirty": str(dirty).lower(),
+                "mode": mode,
+                "target": target or "-",
+                "kit": __version__,
+            }
+            pyproject = stamp_pyproject(pyproject, build_stamp)
             writer.add_bytes("pyproject.toml", pyproject.encode())
+            for extra in tool.extras:
+                writer.add_file(extra, tool.path / extra)
             if uv is not None:
                 writer.add_file(uv.name, uv, executable=True)
                 if target == "windows":
-                    writer.add_bytes("run.cmd", wrapper_cmd(tool.script, mode).encode())
+                    writer.add_bytes(
+                        "run.cmd",
+                        wrapper_cmd(tool.script, mode, tool.dependencies, tool.name).encode(),
+                    )
                 else:
                     writer.add_bytes(
-                        "run.sh", wrapper_sh(tool.script, mode).encode(), executable=True
+                        "run.sh",
+                        wrapper_sh(tool.script, mode, tool.dependencies, tool.name).encode(),
+                        executable=True,
                     )
             keep_links = target == "linux"
             if python is not None:
@@ -369,6 +473,9 @@ def build(
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
+    digest = sha256_file(path)
+    # Next to the zip, in the format `sha256sum -c` and `Get-FileHash` comparisons expect.
+    path.with_name(path.name + ".sha256").write_text(f"{digest}  {path.name}\n", encoding="utf-8")
     return BuildResult(
         path=path,
         tool=tool.name,
@@ -380,4 +487,5 @@ def build(
         dirty=dirty,
         warnings=tuple(warnings),
         run_command=run_command(tool, mode, target),
+        sha256=digest,
     )
