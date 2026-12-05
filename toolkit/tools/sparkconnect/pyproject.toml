@@ -1,0 +1,17 @@
+[project]
+name = "kit-sparkconnect"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["pyspark-client>=4.0", "pandas>=2.2,<3"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Spark Connect connection check"
+summary = "Spark Connect session (sc://, TLS and token optional), SELECT 1, Spark version, current catalog and database, visible catalogs and databases."
+engine = "spark"
+script = "sparkconnect.py"
+# numpy and pyarrow ship Linux wheels for glibc 2.28+ only (manylinux_2_28).
+glibc = "2.28"
+tags = ["compute", "connection", "spark", "spark-connect"]

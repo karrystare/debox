@@ -133,8 +133,9 @@ class FakeResponse:
 
 class FakeRequests(types.SimpleNamespace):
     """A fake ``requests`` module. ``routes`` maps a path (the URL after the host, without
-    the query string), or ``path?op=NAME`` for a WebHDFS-style ``op`` parameter, to a
-    FakeResponse; ``calls`` records (method, url, kwargs)."""
+    the query string), ``METHOD path`` for one method only, or ``path?op=NAME`` for a
+    WebHDFS-style ``op`` parameter, to a FakeResponse; ``calls`` records (method, url,
+    kwargs)."""
 
     def __init__(self, routes: dict[str, FakeResponse], error: BaseException | None = None) -> None:
         super().__init__(__version__="2.0", routes=routes, error=error, calls=[])
@@ -156,6 +157,8 @@ class FakeRequests(types.SimpleNamespace):
                 op = (kwargs.get("params") or {}).get("op")
                 if op and f"{path}?op={op}" in fake.routes:
                     return fake.routes[f"{path}?op={op}"]
+                if f"{method} {path}" in fake.routes:
+                    return fake.routes[f"{method} {path}"]
                 return fake.routes.get(path, FakeResponse(404, {}))
 
             def put(self, url: str, **kwargs: Any) -> FakeResponse:

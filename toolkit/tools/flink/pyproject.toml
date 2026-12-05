@@ -1,0 +1,15 @@
+[project]
+name = "kit-flink"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["requests>=2.32"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Apache Flink connection check"
+summary = "JobManager REST API (TLS, mutual TLS, basic or bearer): version, task managers, free slots, jobs; SQL Gateway reachability. Optional SELECT 1 through the gateway."
+engine = "flink"
+script = "flink.py"
+tags = ["compute", "connection", "flink", "streaming"]

@@ -751,3 +751,93 @@ jobs:
           done
           PULSAR_WRITE_TEST=1 bash "$RUNNER_TEMP/live.sh" pulsar 0 --all
           PULSAR_TOPIC=persistent://nope/default/kit bash "$RUNNER_TEMP/live.sh" pulsar 2
+  compute:
+    name: Toolkit live checks (Spark and Flink)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # See ci.yml: actions/checkout cannot fetch a SHA-256 repository.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+            fetch -q --depth=1 --no-tags origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Define the check helper
+        run: |
+          cat > "$RUNNER_TEMP/live.sh" <<'EOF'
+          # live.sh TOOL EXPECTED_EXIT [ARGS...]: run a fresh copy of the tool, check its exit code.
+          tool=$1; expected=$2; shift 2
+          work="$RUNNER_TEMP/live-$tool"
+          rm -rf "$work" && cp -r "toolkit/tools/$tool" "$work"
+          set +e
+          (cd "$work" && uv run -q "$tool.py" "$@")
+          code=$?
+          set -e
+          if [ "$code" -ne "$expected" ]; then
+            echo "::error::$tool $*: exit $code, expected $expected"
+            exit 1
+          fi
+          rm -rf "$work"
+          EOF
+      - name: Start Spark and Flink
+        run: |
+          docker network create compute
+          docker run -d --network compute --name sm -p 8080:8080 apache/spark:3.5.5 \
+            /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+          docker run -d --network compute apache/spark:3.5.5 \
+            /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://sm:7077
+          docker run -d -p 18080:18080 -e SPARK_HISTORY_OPTS=-Dspark.history.fs.logDirectory=file:/tmp \
+            apache/spark:3.5.5 /opt/spark/bin/spark-class org.apache.spark.deploy.history.HistoryServer
+          docker run -d -p 15002:15002 apache/spark:4.0.0 /opt/spark/bin/spark-submit \
+            --class org.apache.spark.sql.connect.service.SparkConnectServer \
+            --conf spark.connect.grpc.binding.port=15002
+          docker run -d --network compute --name fjm -p 8081:8081 \
+            -e FLINK_PROPERTIES="jobmanager.rpc.address: fjm" flink:1.20 jobmanager
+          docker run -d --network compute -e FLINK_PROPERTIES="jobmanager.rpc.address: fjm
+          taskmanager.numberOfTaskSlots: 2" flink:1.20 taskmanager
+          docker run -d --network compute -p 8083:8083 -e FLINK_PROPERTIES="jobmanager.rpc.address: fjm
+          rest.address: fjm
+          sql-gateway.endpoint.rest.address: 0.0.0.0" flink:1.20 bin/sql-gateway.sh start-foreground
+      - name: Spark (REST)
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8080/json/ | grep -q '"ALIVE"' && \
+              curl -sf http://127.0.0.1:18080/api/v1/version > /dev/null && break
+            sleep 3
+          done
+          SPARK_URL=http://127.0.0.1:8080 bash "$RUNNER_TEMP/live.sh" spark 0 --all
+          SPARK_MODE=history SPARK_URL=http://127.0.0.1:18080 bash "$RUNNER_TEMP/live.sh" spark 0 --all
+          SPARK_URL=http://127.0.0.1:18080 bash "$RUNNER_TEMP/live.sh" spark 2
+      - name: Spark Connect
+        env:
+          SPARK_CONNECT_HOST: 127.0.0.1
+        run: |
+          for i in $(seq 1 30); do
+            SPARK_CONNECT_TIMEOUT=10 bash "$RUNNER_TEMP/live.sh" sparkconnect 0 > /dev/null 2>&1 && break
+            sleep 3
+          done
+          bash "$RUNNER_TEMP/live.sh" sparkconnect 0 --all
+          SPARK_CONNECT_TLS=1 bash "$RUNNER_TEMP/live.sh" sparkconnect 2
+          SPARK_CONNECT_DATABASE=nope bash "$RUNNER_TEMP/live.sh" sparkconnect 2
+      - name: Flink
+        env:
+          FLINK_URL: http://127.0.0.1:8081
+        run: |
+          for i in $(seq 1 40); do
+            curl -sf http://127.0.0.1:8081/overview | grep -q '"taskmanagers":1' && \
+              curl -sf http://127.0.0.1:8083/v1/info > /dev/null && break
+            sleep 3
+          done
+          FLINK_SQL_GATEWAY_URL=http://127.0.0.1:8083 FLINK_SQL_TEST=1 \
+            bash "$RUNNER_TEMP/live.sh" flink 0 --all
+          FLINK_URL=http://127.0.0.1:8083 bash "$RUNNER_TEMP/live.sh" flink 2

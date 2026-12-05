@@ -962,3 +962,13 @@ def test_grpc_reflection_off_is_not_visible(monkeypatch, tmp_path):
 def test_grpc_settings(env, monkeypatch, tmp_path):
     got, data = run(grpc_tool, GRPC_ENV | env, grpc_driver(), monkeypatch, tmp_path)
     assert got == 2, data
+
+
+def test_api_kerberos_without_gssapi(monkeypatch, tmp_path):
+    def missing(name, script):
+        raise httpapi.CheckError("DRIVER_MISSING", httpapi.EXIT_DRIVER, "x")
+
+    monkeypatch.setattr(httpapi, "require_driver", missing)
+    env = {**API_ENV, "API_AUTH": "kerberos"}
+    got, data = run(httpapi, env, api_driver(), monkeypatch, tmp_path)
+    assert got == 4 and "uv run --with requests-gssapi httpapi.py" in data["error"]["hint"]

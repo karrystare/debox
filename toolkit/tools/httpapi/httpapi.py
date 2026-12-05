@@ -822,7 +822,7 @@ def build_auth(
         ntlm = require_driver("requests_ntlm", "httpapi.py")
         return ntlm.HttpNtlmAuth(settings["user"], settings["password"]), headers, params
     elif auth == "kerberos":
-        gssapi = require_driver("requests_gssapi", "httpapi.py")
+        gssapi = _gssapi("httpapi.py")
         return gssapi.HTTPSPNEGOAuth(mutual_authentication=gssapi.OPTIONAL), headers, params
     elif auth == "aws-sigv4":
         return aws_auth(settings), headers, params
@@ -1015,6 +1015,20 @@ def _allowed(http: Any, settings: dict[str, Any], auth: Any, headers: dict, para
     )
     allow = response.headers.get("Allow") or response.headers.get("Access-Control-Allow-Methods")
     return allow or f"not announced (OPTIONS answered HTTP {response.status_code})"
+
+
+def _gssapi(script: str) -> Any:
+    """Kerberos support is optional: requests-gssapi needs the system Kerberos library."""
+    try:
+        return require_driver("requests_gssapi", script)
+    except CheckError:
+        raise CheckError(
+            "DRIVER_MISSING",
+            EXIT_DRIVER,
+            "Kerberos needs the requests-gssapi package, which is not installed.",
+            f"Run `uv run --with requests-gssapi {script}` on a machine with Kerberos "
+            "(MIT krb5 or Heimdal; on Windows it uses SSPI).",
+        ) from None
 
 
 def main(

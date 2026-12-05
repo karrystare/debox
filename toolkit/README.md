@@ -49,9 +49,9 @@ Then copy the zip to the machine, unzip it, fill in `.env` and run it.
 - **package** carries uv, a standalone Python 3.12 and the dependency wheels. On the first run
   uv builds `.venv` from them in a few seconds, with no network.
 - `--target` defaults to the current OS (Linux or Windows). On macOS, box and package need it.
-- Linux bundles need glibc 2.17 or newer (RHEL 7 and later), except `kafka`, whose driver
-  only ships wheels for glibc 2.28 or newer (RHEL 8, Ubuntu 20.04 and later). Alpine (musl) is
-  not supported.
+- Linux bundles need glibc 2.17 or newer (RHEL 7 and later), except `kafka` and
+  `sparkconnect`, whose drivers only ship wheels for glibc 2.28 or newer (RHEL 8, Ubuntu
+  20.04 and later). Alpine (musl) is not supported.
   Unzip Linux bundles with `unzip` or `tar`, which keep the symlinks inside them.
 - Building box and package zips downloads uv, Python and wheels once, then caches them in
   `~/.cache/debox-kit` (`%LOCALAPPDATA%\debox-kit\cache` on Windows, or `DEBOX_KIT_CACHE`).
@@ -139,6 +139,9 @@ uncommitted changes.
 | `redis` | single server, cluster or Sentinel, TLS, password or ACL login, `PING`, server facts, ACL rules, optional write test | Valkey, KeyDB, Dragonfly, Azure Cache, ElastiCache, MemoryDB |
 | `memcached` | one or more servers, TLS and login optional, stats, memory, hit rate, optional write test | ElastiCache for Memcached |
 | `zookeeper` | ensemble session (TLS, digest or SASL), znode read, children and ACL, server version and mode, optional ephemeral write test | |
+| `spark` | standalone master, history server or Livy REST API (none, basic, bearer or Kerberos login); workers, cores, applications, sessions; optional Livy session test | Spark on YARN (history server), Apache Knox, Amazon EMR (Livy) |
+| `sparkconnect` | Spark Connect (`sc://`) with TLS, token and headers; `SELECT 1`, catalog and database, visible catalogs and databases | Databricks Connect endpoints, Spark 4 servers |
+| `flink` | JobManager REST API (TLS, mutual TLS, basic or bearer); version, task managers, free slots, jobs; SQL Gateway, optional `SELECT 1` | Flink on YARN or Kubernetes |
 
 Every tool behaves the same way:
 
