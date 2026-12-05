@@ -662,22 +662,30 @@ def open_socket(
             "DNS_FAILED", EXIT_FAILED, f"The {what}host {target_host} does not resolve."
         ) from None
     clock.mark("dns")
-    family, kind, proto, _, address = infos[0]
-    sock = socket.socket(family, kind, proto)
-    sock.settimeout(timeout)
-    try:
-        sock.connect(address)
-    except TimeoutError:
-        sock.close()
-        raise UtilError(
-            "CONNECT_FAILED", EXIT_FAILED, f"No answer from {target_host}:{target_port} (timeout)."
-        ) from None
-    except OSError as exc:
-        sock.close()
+    failure: OSError | None = None
+    for family, kind, proto, _, address in infos:  # like create_connection: each address
+        sock = None
+        try:
+            sock = socket.socket(family, kind, proto)  # IPv6 may be off on this machine
+            sock.settimeout(timeout)
+            sock.connect(address)
+            break
+        except OSError as exc:
+            if sock is not None:
+                sock.close()
+            failure = exc
+    else:
+        if isinstance(failure, TimeoutError):
+            raise UtilError(
+                "CONNECT_FAILED",
+                EXIT_FAILED,
+                f"No answer from {target_host}:{target_port} (timeout).",
+            ) from None
+        reason = failure.strerror if failure and failure.strerror else failure
         raise UtilError(
             "CONNECT_FAILED",
             EXIT_FAILED,
-            f"Cannot connect to {target_host}:{target_port}: {exc.strerror or exc}.",
+            f"Cannot connect to {target_host}:{target_port}: {reason}.",
         ) from None
     clock.mark("connect")
     if proxy and tls:

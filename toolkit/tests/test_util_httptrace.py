@@ -158,3 +158,20 @@ def test_network_errors(capsys):
 def test_input_errors(argv, error, capsys):
     code, data, _ = run_util(ht, argv, capsys=capsys)
     assert code == 2 and data["error"]["code"] == error
+
+
+def test_tries_every_address_of_a_name(server, capsys, monkeypatch):
+    # Some hosts resolve localhost to ::1 first while the server listens on 127.0.0.1 only.
+    port = int(server.rsplit(":", 1)[1])
+    real = socket.getaddrinfo
+
+    def both(host, *args, **kwargs):
+        if host == "dual.test":
+            v6 = (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::1", port, 0, 0))
+            return [v6, *real("127.0.0.1", *args, **kwargs)]
+        return real(host, *args, **kwargs)
+
+    monkeypatch.setattr(ht.socket, "getaddrinfo", both)
+    code, data, _ = run_util(ht, [f"http://dual.test:{port}/ok"], capsys=capsys)
+    assert code == 0, data
+    assert data["result"]["hops"][0]["address"] == "127.0.0.1"
