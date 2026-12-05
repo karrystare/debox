@@ -102,6 +102,7 @@ def fake_commands(monkeypatch, outputs):
 
 
 def test_full_run_with_ping_trace_and_tcp(monkeypatch, listening, capsys):
+    monkeypatch.setattr(np, "SYSTEM", "posix")
     fake_commands(monkeypatch, {"ping": LINUX_PING, "tracepath": TRACEPATH})
     code, data, _ = run_util(
         np, ["127.0.0.1", "--port", str(listening), "--count", "4"], {}, capsys
@@ -153,3 +154,12 @@ def test_path_mtu_binary_search(monkeypatch):
 def test_missing_target_exits_2(capsys):
     code, data, _ = run_util(np, [], {}, capsys)
     assert code == 2 and data["error"]["code"] == "MISSING_INPUT"
+
+
+def test_windows_run_uses_tracert(monkeypatch, listening, capsys):
+    monkeypatch.setattr(np, "SYSTEM", "nt")
+    calls = fake_commands(monkeypatch, {"ping": WINDOWS_PING, "tracert": TRACERT})
+    code, data, _ = run_util(np, ["127.0.0.1", "--count", "2", "--no-mtu"], {}, capsys)
+    assert code == 0
+    assert calls[0][:3] == ["ping", "-n", "2"]
+    assert data["result"]["trace"]["command"] == "tracert"

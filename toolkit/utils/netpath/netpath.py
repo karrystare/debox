@@ -532,6 +532,7 @@ PING_TIME = re.compile(r"[=<]\s*([\d.]+)\s*ms", re.IGNORECASE)
 HOP = re.compile(r"^\s*(\d+)\??[:\s]")
 ADDRESS = re.compile(r"(\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F]{0,4}(?::[0-9a-fA-F]{0,4}){2,7})")
 PMTU = re.compile(r"pmtu\s+(\d+)", re.IGNORECASE)
+SYSTEM = os.name  # which ping and trace flags to use; tests set it
 
 
 def run_command(argv: list[str], timeout: float) -> str | None:
@@ -692,7 +693,7 @@ def work(ctx: Ctx) -> None:
         raise bad_input("BAD_SETTING", "--port must be from 1 to 65535.")
     count = args.count or env.integer("NETPATH_COUNT", 5, 1, 1000)
     timeout = env.seconds("NETPATH_TIMEOUT", 2.0)
-    system = os.name
+    system = SYSTEM
     report.result["target"] = host
     output = run_command(ping_command(host, count, timeout, system), count * (timeout + 1) + 5)
     if output is None:
