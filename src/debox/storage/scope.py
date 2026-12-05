@@ -46,7 +46,10 @@ STATE_ITEMS = (
 SEGMENT = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,99}$")
 MAX_DEPTH = 8
 STATUSES = ("open", "done", "archived")
-KINDS = ("folder", "project")
+KINDS = ("folder", "project", "lake")
+SEALED_KINDS = ("project", "lake")  # hold plain folders only: no child scopes, no nesting
+LAKE_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,99}$")  # lake aliases and table names
+SYSTEM_SCOPES = ("duckdb", "workspace")
 # Never walked, searched or backed up: environments and caches rebuild, .git is git's own.
 SKIP_DIRS = frozenset({".git", ".venv", "node_modules", "__pycache__"})
 CLASSIFICATIONS = ("public", "internal", "confidential", "restricted")
@@ -168,13 +171,36 @@ class Scope:
     def set_kind(self, kind: str) -> None:
         if kind not in KINDS:
             raise _invalid("INVALID_PARAMS", f"kind must be one of {', '.join(KINDS)}")
-        if kind == "project" and (project_ancestor(self) is not None or children(self)):
+        if self.record().get("system"):
+            raise _invalid("SYSTEM_SCOPE", f"{self.name} is a built-in scope; its kind is fixed.")
+        if kind in SEALED_KINDS and (project_ancestor(self) is not None or children(self)):
             raise _invalid(
                 "PROJECT_NESTING",
-                f"{self.name} has child scopes or sits inside a project; "
-                "projects hold plain folders only.",
+                f"{self.name} has child scopes or sits inside a project or lake; "
+                f"a {kind} holds plain folders only.",
             )
-        self._write_record({**self.record(), "kind": kind, "updated_at": _now()})
+        record = {**self.record(), "kind": kind, "updated_at": _now()}
+        record.pop("alias", None)
+        if kind == "lake":
+            record["alias"] = _free_alias(
+                self, self.record().get("alias") or default_alias(self.name)
+            )
+        self._write_record(record)
+
+    @property
+    def alias(self) -> str | None:
+        """The lake's schema name in DuckDB; ``None`` unless this is a lake."""
+        record = self.record()
+        return record.get("alias") if record.get("kind") == "lake" else None
+
+    def set_alias(self, alias: str) -> None:
+        if self.kind != "lake":
+            raise _invalid(
+                "INVALID_PARAMS", f"{self.name} is not a lake; only lakes have an alias."
+            )
+        self._write_record(
+            {**self.record(), "alias": _free_alias(self, alias), "updated_at": _now()}
+        )
 
     def files(self, pattern: str = "**/*") -> Iterator[Path]:
         """Files under the scope (children included) matching a glob, symlinks out skipped."""
@@ -246,6 +272,8 @@ class Scope:
         return {
             "scope": self.name,
             "kind": record.get("kind", "folder"),
+            **({"alias": record.get("alias")} if record.get("kind") == "lake" else {}),
+            **({"system": True} if record.get("system") else {}),
             "status": record.get("status", "open"),
             "purpose": record.get("purpose"),
             "classification": self.classification(),
@@ -305,7 +333,7 @@ def open_scope(
     if (project := project_ancestor(scope)) is not None:
         raise _invalid(
             "INSIDE_PROJECT",
-            f"{project.name} is a project; use plain folders inside it (storage mkdir).",
+            f"{project.name} is a {project.kind}; use plain folders inside it (storage mkdir).",
         )
     parts = name.split("/")
     for depth in range(1, len(parts)):  # parents exist as scopes too, so listing finds them
@@ -336,12 +364,74 @@ def children(scope: Scope) -> list[Scope]:
 
 
 def project_ancestor(scope: Scope) -> Scope | None:
+    """The nearest ancestor that holds plain folders only: a project or a lake."""
     parts = scope.name.split("/")
     for depth in range(1, len(parts)):
         parent = Scope(scope.home, "/".join(parts[:depth]))
-        if parent.record().get("kind") == "project":
+        if parent.record().get("kind") in SEALED_KINDS:
             return parent
     return None
+
+
+# -- lakes and built-in scopes --------------------------------------------------------
+
+
+def default_alias(name: str) -> str:
+    """The last segment, dots made underscores: ``work/2026.q3`` -> ``2026_q3``."""
+    return name.rsplit("/", 1)[-1].replace(".", "_")
+
+
+def lakes(home: Path) -> list[Scope]:
+    return [s for s in all_scopes(home) if s.record().get("kind") == "lake"]
+
+
+def _free_alias(scope: Scope, alias: str) -> str:
+    if not isinstance(alias, str) or not LAKE_NAME.match(alias):
+        raise _invalid(
+            "INVALID_PARAMS",
+            "A lake alias is 1-100 characters of a-z, 0-9, '_' or '-' (no dots).",
+        )
+    for other in lakes(scope.home):
+        if other.name != scope.name and other.alias == alias:
+            raise _invalid(
+                "ALIAS_TAKEN",
+                f"Lake {other.name} already uses the name {alias!r}; give this one another "
+                "with storage mark SCOPE --alias NAME.",
+            )
+    return alias
+
+
+def system_scope(home: Path, name: str) -> Scope:
+    """A built-in scope, created on first use. A user's own scope with the same name is
+    never taken over."""
+    assert name in SYSTEM_SCOPES, name
+    scope = Scope(ensure_outside_worktree(Path(home)), name)
+    record = scope.record()
+    if record:
+        if not record.get("system"):
+            raise _invalid(
+                "SYSTEM_SCOPE_TAKEN",
+                f"debox needs the scope name {name!r} for itself, and your own scope uses it. "
+                f"Rename yours first: debox storage rename {name} NEW_NAME.",
+            )
+        scope.root.mkdir(parents=True, exist_ok=True)
+        return scope
+    scope.root.mkdir(parents=True, exist_ok=True)
+    scope._write_record(
+        {
+            "status": "open",
+            "system": True,
+            "purpose": "built-in: " + ("DuckDB scratch file" if name == "duckdb" else "notebooks"),
+            "classification": "internal",
+            "created_at": _now(),
+        }
+    )
+    return scope
+
+
+def refuse_system(scope: Scope, action: str) -> None:
+    if scope.record().get("system"):
+        raise _invalid("SYSTEM_SCOPE", f"{scope.name} is a built-in scope and cannot be {action}.")
 
 
 # -- rename ---------------------------------------------------------------------------
@@ -357,7 +447,9 @@ def rename(scope: Scope, new_name: str) -> Scope:
         raise _invalid("FILE_EXISTS", f"{target.name} already exists.")
     moving = [scope, *children(scope)]
     if (project := project_ancestor(target)) is not None:
-        raise _invalid("INSIDE_PROJECT", f"{project.name} is a project; it holds plain folders.")
+        raise _invalid(
+            "INSIDE_PROJECT", f"{project.name} is a {project.kind}; it holds plain folders."
+        )
     records = {s.name: s.record() for s in moving}
     # os.rename only: shutil.move would copy then delete, and a locked file or another
     # device would leave two half copies. Refuse instead, and undo what was done.
@@ -440,6 +532,9 @@ def restore(home: Path, trash_id: str) -> dict[str, Any]:
     state = Path(home) / PROJECTS_DIR / item["scope"]
     if (slot / "project_state").exists() and state.exists():
         raise _invalid("FILE_EXISTS", f"Project state for {item['scope']} exists again.")
+    for name, record in item["records"].items():  # before anything moves back
+        if record.get("kind") == "lake" and record.get("alias"):
+            _free_alias(Scope(Path(home), name), record["alias"])
     if (slot / "data").exists():
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():

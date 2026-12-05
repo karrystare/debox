@@ -19,7 +19,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "--classification", choices=("public", "internal", "confidential", "restricted")
     )
     create.add_argument(
-        "--kind", choices=("folder", "project"), help="project: git-versioned, may have a runtime"
+        "--kind",
+        choices=("folder", "project", "lake"),
+        help="project: git-versioned, may have a runtime; lake: holds Delta tables",
     )
     create.add_argument("--template", choices=("python",), help="start a project from a template")
     create.set_defaults(
@@ -118,11 +120,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     mark = _command(commands, "mark", "set a scope's status or kind")
     mark.add_argument("scope")
     mark.add_argument("status", nargs="?", choices=("open", "done", "archived"))
-    mark.add_argument("--kind", choices=("folder", "project"))
+    mark.add_argument("--kind", choices=("folder", "project", "lake"))
+    mark.add_argument("--alias", help="a lake's name in DuckDB (default: its last segment)")
     mark.set_defaults(
         build=lambda a: (
             "storage.mark",
-            _drop_none(scope=a.scope, status=a.status, kind=a.kind),
+            _drop_none(scope=a.scope, status=a.status, kind=a.kind, alias=a.alias),
         )
     )
 

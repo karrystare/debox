@@ -104,6 +104,8 @@ class CreateHandler(StorageHandler):
             classification=params.get("classification"),
         )
         written: list[str] = []
+        if kind == "lake":
+            scope.set_kind("lake")
         if kind == "project":
             if template:
                 written = projects.write_template(
@@ -241,6 +243,8 @@ class DeleteHandler(StorageHandler):
 
     def run(self, params):
         scope = self._scope(params["scope"])
+        if not params.get("path"):
+            scopes.refuse_system(scope, "deleted")
         going = [] if params.get("path") else [scope, *scopes.children(scope)]
         for project in (s for s in going if s.kind == "project"):
             if projects.busy(project):
@@ -267,6 +271,7 @@ class RenameHandler(StorageHandler):
 
     def run(self, params):
         scope = self._scope(params["scope"])
+        scopes.refuse_system(scope, "renamed")
         moving = [scope, *scopes.children(scope)]
         for project in (s for s in moving if s.kind == "project"):
             if projects.busy(project):
@@ -307,11 +312,11 @@ class RestoreHandler(StorageHandler):
 class MarkHandler(StorageHandler):
     name = "storage.mark"
     requires = frozenset({"scope"})
-    accepts = frozenset({"status", "kind"})
+    accepts = frozenset({"status", "kind", "alias"})
 
     def run(self, params):
-        if "status" not in params and "kind" not in params:
-            raise _invalid("MISSING_PARAMS", "storage.mark needs a status or a kind")
+        if not {"status", "kind", "alias"} & set(params):
+            raise _invalid("MISSING_PARAMS", "storage.mark needs a status, a kind or an alias")
         scope = self._scope(params["scope"])
         if "status" in params:
             scope.mark(params["status"])
@@ -320,6 +325,8 @@ class MarkHandler(StorageHandler):
                 _make_project(scope)
             else:
                 scope.set_kind(params["kind"])
+        if "alias" in params:
+            scope.set_alias(params["alias"])
         return Outcome(report=scope.summary())
 
 

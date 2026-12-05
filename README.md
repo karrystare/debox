@@ -78,6 +78,18 @@ uncommitted changes, commits on no remote, stashes or git-ignored files needs
 debox keeps its own records for a project in `$DEBOX_HOME/state/projects/`, never inside
 the project folder.
 
+A scope can also be a **lake** (`storage create SCOPE --kind lake`, or `storage mark SCOPE
+--kind lake`): a folder whose direct sub-folders are Delta tables. Each lake has an alias,
+its schema name in DuckDB, which defaults to the last segment of the scope name (`work/2026.q3`
+becomes `2026_q3`); `storage mark SCOPE --alias NAME` changes it, and two lakes can't share
+one. Like projects, lakes hold plain folders only. Deleting the scope deletes its tables;
+nothing about them is kept anywhere else.
+
+Two built-in scopes are created the first time debox needs them: `duckdb` (the DuckDB scratch
+file) and `workspace` (notebooks). They can't be deleted, renamed or changed to another kind;
+their contents are managed with the normal storage commands. If you already have a scope
+with one of these names, debox asks you to rename yours rather than taking it over.
+
 `storage run SCOPE [--task NAME] [--timeout S] [--in SUBDIR] [--secrets PROFILE...] -- CMD...`
 runs a command in the project's own uv runtime as a separate process: no `DEBOX_*`
 variables and nothing of debox's environment reach it. Tasks come from `[tool.debox.tasks]`
