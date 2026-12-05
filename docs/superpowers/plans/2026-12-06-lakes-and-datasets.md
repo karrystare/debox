@@ -94,16 +94,16 @@
   - `system_scope(home: Path, name: str) -> Scope`: creates it with `system = true` and `status = open`, returns an existing system scope as is, and raises `SYSTEM_SCOPE_TAKEN` if a non-system scope has the name.
 - Marking a scope `lake` sets its alias to `default_alias(scope.name)` unless one is given.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - Kind and nesting: `test_mark_lake_sets_default_alias` (`work/2026.q3` → alias `2026_q3`), `test_lake_nesting_refused` (a lake inside a project, a project inside a lake, a lake with a project child).
   - Aliases: `test_alias_clash_refused_and_restore_rechecks` (mark `a/sales`; mark `b/sales` → `ALIAS_TAKEN`; trash `a/sales`, mark `b/sales`, restore `a/sales` → `ALIAS_TAKEN`), `test_bad_alias_refused` (`"a.b"` → `INVALID_PARAMS`).
   - System scopes:
     - `test_system_scope_created_lazily_and_protected`: `system_scope(home, "duckdb")` exists; dispatching `storage.delete` on the whole scope, `storage.rename` and `storage.mark --kind project` gives `SYSTEM_SCOPE`; deleting a file inside succeeds.
     - `test_user_scope_with_system_name_not_taken`: a user scope `workspace` exists; `system_scope` raises `SYSTEM_SCOPE_TAKEN` and the record is unchanged.
-- [ ] **Step 2: Run** `uv run pytest tests/unit/test_storage_lakes.py -q`. Expected: FAIL.
-- [ ] **Step 3: Implement** the interfaces above. Write the alias into the scope record; restore checks the alias against `lakes(home)` before moving anything back.
-- [ ] **Step 4: Run** the full unit suite. Expected: pass.
-- [ ] **Step 5: README and commit.** Add a paragraph on lake scopes and the built-in scopes. Then PR, merge on green. Message: "Add lake scopes and protected built-in scopes".
+- [x] **Step 2: Run** `uv run pytest tests/unit/test_storage_lakes.py -q`. Expected: FAIL.
+- [x] **Step 3: Implement** the interfaces above. Write the alias into the scope record; restore checks the alias against `lakes(home)` before moving anything back.
+- [x] **Step 4: Run** the full unit suite. Expected: pass.
+- [x] **Step 5: README and commit.** Add a paragraph on lake scopes and the built-in scopes. Then PR, merge on green. Message: "Add lake scopes and protected built-in scopes".
 
 ### Task 3: `lake` core, tables, write, read, history, describe
 
