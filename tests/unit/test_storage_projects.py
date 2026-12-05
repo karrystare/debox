@@ -151,3 +151,74 @@ def test_delete_restore_keeps_project_state(run, home):
     ok(run("storage.restore", trash_id=trash_id))
     assert (state / "runs.jsonl").read_text() == '{"run_id": "r1"}\n'
     assert ok(run("storage.show", scope="p"))["kind"] == "project"
+
+
+def test_delete_guard_sees_unpushed_branch_without_upstream(run, home, tmp_path):
+    ok(run("storage.create", scope="p", kind="project"))
+    root = home / "files" / "p"
+    bare = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    (root / "a.py").write_text("1\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "one")
+    git(root, "remote", "add", "origin", str(bare))
+    git(root, "push", "-q", "origin", "HEAD")
+    git(root, "checkout", "-qb", "feature")
+    (root / "b.py").write_text("2\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "two")
+    out = run("storage.delete", scope="p")
+    assert code(out) == "PROJECT_UNSAVED_WORK" and "unpushed: 1" in out.result.errors[0].message
+
+
+def test_delete_guard_fails_closed_without_git(run, home, monkeypatch):
+    ok(run("storage.create", scope="p", kind="project"))
+    (home / "files" / "p" / "a.py").write_text("1\n")
+    from debox.storage import project
+
+    monkeypatch.setattr(project.shutil, "which", lambda name: None)
+    out = run("storage.delete", scope="p")
+    assert code(out) == "PROJECT_UNSAVED_WORK" and "git_unknown" in out.result.errors[0].message
+
+
+def test_delete_guard_covers_child_projects(run, home):
+    ok(run("storage.create", scope="work/p", kind="project"))
+    (home / "files" / "work" / "p" / "a.py").write_text("1\n")
+    assert code(run("storage.delete", scope="work")) == "PROJECT_UNSAVED_WORK"
+
+
+def test_delete_refused_while_running(run, home):
+    from debox.storage import project
+    from debox.storage.scope import Scope
+
+    ok(run("storage.create", scope="p", kind="project"))
+    with project.run_lock(Scope(home, "p")):
+        assert code(run("storage.delete", scope="p", force=True)) == "PROJECT_BUSY"
+
+
+def test_restore_refuses_when_state_exists_again(run, home):
+    ok(run("storage.create", scope="p", kind="project"))
+    state = home / "state" / "projects" / "p"
+    state.mkdir(parents=True)
+    (state / "runs.jsonl").write_text("{}\n")
+    trash_id = ok(run("storage.delete", scope="p"))["trash_id"]
+    state.mkdir(parents=True)
+    assert code(run("storage.restore", trash_id=trash_id)) == "FILE_EXISTS"
+
+
+def test_template_purpose_with_backslash_is_valid_toml(run, home):
+    import tomllib
+
+    purpose = 'Reports from C:\\exports "daily"\nsecond line'
+    ok(run("storage.create", scope="p", kind="project", template="python", purpose=purpose))
+    meta = tomllib.loads((home / "files" / "p" / "pyproject.toml").read_text())
+    assert meta["project"]["description"] == 'Reports from C:\\exports "daily" second line'
+
+
+def test_git_never_runs_repo_fsmonitor(run, home):
+    ok(run("storage.create", scope="p", kind="project"))
+    root = home / "files" / "p"
+    marker = root.parent / "fsmonitor-ran"
+    git(root, "config", "core.fsmonitor", f"touch '{marker}'")
+    ok(run("storage.show", scope="p"))
+    assert not marker.exists()

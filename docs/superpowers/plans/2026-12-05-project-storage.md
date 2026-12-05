@@ -190,6 +190,24 @@ Each item names its test.
 
 ### Task 6: Comprehensive review
 
-- [ ] Review the whole feature, `main` from Task 1's base to now, at high effort, using `/code-review` or an independent reviewer subagent given the code and not my conclusions.
-- [ ] Fix the confirmed findings in a follow-up PR and merge it when green.
-- [ ] Report the findings, fixes and anything left unverified.
+- [x] Review the whole feature, `main` from Task 1's base to now, at high effort, using `/code-review` or an independent reviewer subagent given the code and not my conclusions.
+- [x] Fix the confirmed findings in a follow-up PR and merge it when green.
+- [x] Report the findings, fixes and anything left unverified.
+
+  *As built:* an independent reviewer found 15 issues across the merged tasks, all fixed in one follow-up PR with a test each:
+  - retrying a run whose command was masked now asks for the command again;
+  - wider argument masking (`-p`, `--token`, `--api-key`, `--auth`, passwords containing `@` or `/`);
+  - the delete guard counts unpushed branches and stashes, fails closed when git can't answer, covers child projects, and refuses while a run is going;
+  - `copy_in` uses the strictest classification of any child scope it reaches and refuses folders holding a project;
+  - `.git/info/exclude` entries are glob-escaped;
+  - the run lock is an OS file lock (`flock` / `msvcrt.locking`), so it has no stale state and no race;
+  - git runs with the cleaned environment and `core.fsmonitor=false`;
+  - `copy_in --replace` renames the old copy aside first, and a failed single-file copy leaves nothing behind;
+  - restoring when the state folder exists again is refused;
+  - a POSIX cancel always ends with `SIGKILL` to the group;
+  - template strings are TOML-safe;
+  - the secret variable prefix is `DEBOX_SECRET_<NAME>_*`, as the spec says, and collisions are refused;
+  - `came_from` appears in `storage show`, and runs flag git-ignored outputs;
+  - Windows tasks split with non-POSIX rules;
+  - the notebook server logs to `logs/runs/<run_id>.log`.
+

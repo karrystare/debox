@@ -127,7 +127,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     run.add_argument("--timeout", type=int, help="seconds (default 3600, max 86400)")
     run.add_argument("--in", dest="subdir", help="working folder inside the project")
     run.add_argument(
-        "--secrets", nargs="+", metavar="PROFILE", help="vault profiles to pass as DEBOX_<NAME>_*"
+        "--secrets",
+        nargs="+",
+        metavar="PROFILE",
+        help="vault profiles to pass as DEBOX_SECRET_<NAME>_*",
     )
     run.add_argument("command", nargs="*", help="after --: the command and its arguments")
     run.set_defaults(

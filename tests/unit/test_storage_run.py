@@ -15,7 +15,8 @@ import pytest
 from debox.contracts import Status
 from debox.handlers import build_dispatcher
 from debox.modules.database import AdapterRegistry
-from debox.runs.store import pid_alive, redact_argv
+from debox.runs.store import hashed_paths, pid_alive, redact_argv, sanitize
+from debox.runtime import HandlerError
 from debox.storage import project as projects
 from debox.storage.scope import Scope
 
@@ -119,6 +120,40 @@ def test_task_from_pyproject(run, project, home):
     assert run("storage.run", scope="p", task="nope").result.errors[0].code == "TASK_NOT_FOUND"
 
 
+def test_redact_argv_more_spellings_and_odd_passwords():
+    assert redact_argv(
+        ["-p", "hunter2", "--token", "abc", "--api-key=xyz", "--auth", "t",
+         "postgres://u:p@ss@host/db", "mysql://u:pa/ss@h/x", "https://host/path"]
+    ) == ["-p", "***", "--token", "***", "--api-key=***", "--auth", "***",
+          "postgres://host/db", "mysql://h/x", "https://host/path"]  # fmt: skip
+
+
+def test_masked_command_must_be_supplied_again_to_retry():
+    stored = sanitize("storage.run", {"scope": "p", "command": ["x", "--password", "pw"]})
+    assert stored["command"].startswith("sha256:")
+    assert hashed_paths(stored) == [("command",)]
+    plain = sanitize("storage.run", {"scope": "p", "command": ["python", "a.py"]})
+    assert plain["command"] == ["python", "a.py"] and hashed_paths(plain) == []
+
+
+@needs_uv
+def test_run_flags_ignored_outputs(run, project, home):
+    root = project()
+    (root / ".gitignore").write_text("outputs/\n")
+    code = "import os; os.makedirs('outputs'); open('outputs/r.parquet','w'); open('k.py','w')"
+    out = run("storage.run", scope="p", command=py(code))
+    assert out.result.status is Status.SUCCESS, out.result.errors
+    assert out.report["ignored"] == ["outputs/r.parquet"]
+
+
+def test_secret_name_collision_refused(run, home):
+    run("storage.create", scope="p", kind="project")
+    (home / "files" / "p" / "pyproject.toml").write_text('[project]\nname = "p"\n')
+    out = run("storage.run", scope="p", secrets=["a-b", "a_b"], command=["x"])
+    if shutil.which("uv"):
+        assert out.result.errors[0].code == "INVALID_PARAMS"
+
+
 def test_redact_argv():
     assert redact_argv(
         ["tool", "--password", "pw", "password=pw2", "--secret-key=k", "--user", "bob",
@@ -131,7 +166,8 @@ def test_redact_argv():
 def test_secret_values_not_in_report_or_history(run, project, home):
     project()
     code = (
-        "import os; print(os.environ['DEBOX_PROD_DB_PASSWORD'], os.environ['DEBOX_PROD_DB_HOST'])"
+        "import os; e = os.environ; "
+        "print(e['DEBOX_SECRET_PROD_DB_PASSWORD'], e['DEBOX_SECRET_PROD_DB_HOST'])"
     )
     out = run(
         "storage.run", scope="p", secrets=["prod-db"], command=[*py(code), "--password", SECRET]
@@ -148,6 +184,7 @@ def test_secret_values_not_in_report_or_history(run, project, home):
 
 
 def test_stale_lock_is_taken_over(home):
+    """A lock file left by a dead process holds no OS lock: the next run just takes it."""
     scope = Scope(home, "p")
     lock = projects.state_dir(scope) / "run.lock"
     lock.parent.mkdir(parents=True)
@@ -156,22 +193,26 @@ def test_stale_lock_is_taken_over(home):
     lock.write_text(str(dead.pid))
     with projects.run_lock(scope):
         assert lock.read_text() == str(os.getpid())
-    assert not lock.exists()
+    assert not projects.busy(scope)
 
 
 def test_busy_project_refused(home):
     scope = Scope(home, "p")
+    with projects.run_lock(scope):
+        assert projects.busy(scope)
+        with pytest.raises(HandlerError) as exc, projects.run_lock(scope):
+            pass
+        assert exc.value.code == "PROJECT_BUSY" and str(os.getpid()) in exc.value.message
+    assert not projects.busy(scope)
+
+
+def test_empty_lock_file_is_not_a_holder(home):
+    scope = Scope(home, "p")
     lock = projects.state_dir(scope) / "run.lock"
     lock.parent.mkdir(parents=True)
-    alive = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
-    try:
-        lock.write_text(str(alive.pid))
-        with pytest.raises(Exception) as exc, projects.run_lock(scope):
-            pass
-        assert exc.value.code == "PROJECT_BUSY"
-    finally:
-        alive.kill()
-        alive.wait()
+    lock.write_text("")
+    with projects.run_lock(scope):
+        assert projects.busy(scope)
 
 
 @needs_uv

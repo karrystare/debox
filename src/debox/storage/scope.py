@@ -368,13 +368,15 @@ def restore(home: Path, trash_id: str) -> dict[str, Any]:
     target = scope.path(item["path"]) if item["path"] else scope.root
     if target.exists() and (item["path"] or any(target.iterdir())):
         raise _invalid("FILE_EXISTS", f"{item['scope']}/{item['path'] or ''} exists again.")
+    state = Path(home) / PROJECTS_DIR / item["scope"]
+    if (slot / "project_state").exists() and state.exists():
+        raise _invalid("FILE_EXISTS", f"Project state for {item['scope']} exists again.")
     if (slot / "data").exists():
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
             target.rmdir()
         shutil.move(slot / "data", target)
     if (slot / "project_state").exists():
-        state = Path(home) / PROJECTS_DIR / item["scope"]
         state.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(slot / "project_state", state)
     for name, record in item["records"].items():

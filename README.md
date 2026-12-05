@@ -73,14 +73,16 @@ runtime. Creating one runs `git init`; an empty purpose is filled from `pyprojec
 the README. `storage show` adds git state, runtime and disk use split into environment,
 git-ignored data and code. Projects hold plain folders only (no child scopes), `.venv`,
 `node_modules` and `__pycache__` are never searched, and deleting a project with
-uncommitted, unpushed or git-ignored work needs `--force`. debox keeps its own records for a
-project in `$DEBOX_HOME/state/projects/`, never inside the project folder.
+uncommitted changes, commits on no remote, stashes or git-ignored files needs
+`--force` (so does one where git can't answer); a running project can't be deleted.
+debox keeps its own records for a project in `$DEBOX_HOME/state/projects/`, never inside
+the project folder.
 
 `storage run SCOPE [--task NAME] [--timeout S] [--in SUBDIR] [--secrets PROFILE...] -- CMD...`
 runs a command in the project's own uv runtime as a separate process: no `DEBOX_*`
 variables and nothing of debox's environment reach it. Tasks come from `[tool.debox.tasks]`
 in `pyproject.toml`; `--secrets` hands a vault profile's fields to that one process as
-`DEBOX_<NAME>_<FIELD>` (only the names are recorded, and password-like arguments are masked
+`DEBOX_SECRET_<NAME>_<FIELD>` (only the names are recorded, and password-like arguments are masked
 in run history). Output goes to `$DEBOX_HOME/logs/runs/<run_id>.log`; the run records the
 files it created, changed or deleted. Ctrl-C or the timeout kills the whole process tree.
 `storage runs SCOPE` lists a project's runs, `storage show SCOPE --files` says which run

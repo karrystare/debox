@@ -49,7 +49,10 @@ def sanitize(operation: str, params: Any, _key: str | None = None) -> Any:
                 and isinstance(value, list | tuple)
                 and all(isinstance(v, str) for v in value)
             ):
-                out[key] = redact_argv(list(value))
+                # A command that needed masking is stored as a hash, so a retry asks for it
+                # again instead of running the masked text.
+                masked = redact_argv(list(value))
+                out[key] = masked if masked == list(value) else _hash(value)
             elif SECRET_KEY.match(str(key)) or (
                 key == "value" and operation.startswith("vault.") and _key is None
             ):
@@ -62,6 +65,14 @@ def sanitize(operation: str, params: Any, _key: str | None = None) -> Any:
     return params
 
 
+# Argument names whose value is masked: the vault's secret keys plus common CLI spellings
+# (``-p`` included; masking a port now and then is the safe side).
+SECRET_ARG = re.compile(
+    r"^(password|passwd|pwd|pass|p|secret.*|.*token|.*api[-_]?key|auth.*|credentials?)$",
+    re.IGNORECASE,
+)
+
+
 def redact_argv(argv: list[str]) -> list[str]:
     """Mask secret ``key=value`` pairs, the value after a secret ``--flag``, URL userinfo."""
     out: list[str] = []
@@ -72,13 +83,13 @@ def redact_argv(argv: list[str]) -> list[str]:
             mask_next = False
             continue
         key, eq, _ = arg.partition("=")
-        if eq and SECRET_KEY.match(key.lstrip("-")):
+        if eq and SECRET_ARG.match(key.lstrip("-")):
             out.append(f"{key}=***")
-        elif arg.startswith("-") and SECRET_KEY.match(arg.lstrip("-")):
+        elif arg.startswith("-") and SECRET_ARG.match(arg.lstrip("-")):
             out.append(arg)
             mask_next = True
-        else:
-            out.append(re.sub(r"://[^/@\s]+@", "://", arg))
+        else:  # up to the last '@': a password may itself hold '@' or '/'
+            out.append(re.sub(r"://\S*@", "://", arg))
     return out
 
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -17,13 +18,12 @@ import sys
 import time
 import tomllib
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from debox.contracts import ErrorCategory
-from debox.runs.store import pid_alive
 from debox.runtime import HandlerError
 
 from .scope import PROJECTS_DIR, SKIP_DIRS, Scope
@@ -44,9 +44,13 @@ def git(root: Path, *args: str) -> str | None:
     exe = shutil.which("git")
     if exe is None:
         return None
+    # The project's own .git/config could name commands (fsmonitor, hooks): run them never,
+    # and never with debox's environment.
+    safe = ["-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}"]
     try:
         done = subprocess.run(
-            [exe, "-C", str(root), *args],
+            [exe, "-C", str(root), *safe, *args],
+            env=clean_env(),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -171,8 +175,8 @@ def write_template(root: Path, name: str, purpose: str | None) -> list[str]:
     """A minimal uv project; existing files are left alone. Returns what was written."""
     files = {
         "pyproject.toml": (
-            f'[project]\nname = "{name.replace(".", "-")}"\nversion = "0.1.0"\n'
-            f'description = "{(purpose or "").replace(chr(34), chr(39))}"\n'
+            f'[project]\nname = {json.dumps(name.replace(".", "-"))}\nversion = "0.1.0"\n'
+            f"description = {json.dumps(' '.join((purpose or '').split()))}\n"  # a TOML string
             'requires-python = ">=3.12"\ndependencies = []\n'
         ),
         ".gitignore": TEMPLATE_GITIGNORE,
@@ -191,16 +195,31 @@ def write_template(root: Path, name: str, purpose: str | None) -> list[str]:
 
 
 def unsaved_work(root: Path) -> dict[str, Any]:
-    """What deleting the project would lose that exists nowhere else."""
-    info = git_info(root) or {}
+    """What deleting the project would lose that exists nowhere else.
+
+    When git can't answer (missing, failing, no ``.git``), ``git_unknown`` is set: the
+    caller must treat that as unsaved work rather than as none.
+    """
+    if not root.is_dir() or not any(root.iterdir()):
+        return {}
+    info = git_info(root)
+    unpushed = git(root, "rev-list", "--count", "--branches", "--not", "--remotes")
+    stashes = git(root, "stash", "list")
+    has_commit = git(root, "rev-parse", "--verify", "-q", "HEAD") is not None
+    if (
+        info is None
+        or info["dirty"] is None
+        or stashes is None
+        or (has_commit and unpushed is None)
+    ):
+        return {"git_unknown": True}
     found = {
-        "dirty": info.get("dirty") or 0,
-        "unpushed": info.get("ahead") or 0,
-        "no_remote": bool((root / ".git").exists() and not info.get("remote")),
+        "dirty": info["dirty"],
+        "unpushed": int(unpushed.strip() or 0) if has_commit and unpushed else 0,
+        "stashes": len(stashes.splitlines()),
+        "no_remote": has_commit and not info.get("remote"),
         "ignored_files": len(ignored(root)),
     }
-    if found["no_remote"] and not info.get("commit"):
-        found["no_remote"] = False  # nothing committed: nothing a remote would hold
     return {k: v for k, v in found.items() if v}
 
 
@@ -236,42 +255,81 @@ def tasks(root: Path) -> dict[str, list[str]]:
     out = {}
     for name, command in table.items() if isinstance(table, dict) else ():
         if isinstance(command, str):
-            out[name] = shlex.split(command, posix=True)
+            out[name] = shlex.split(command, posix=os.name != "nt")  # keep \\ paths on Windows
         elif isinstance(command, list) and all(isinstance(c, str) for c in command):
             out[name] = list(command)
     return out
 
 
+LOCK_OFFSET = 4096  # the locked byte; the pid text before it stays readable on Windows
+
+
 @contextmanager
 def run_lock(scope: Scope) -> Iterator[None]:
-    """One run per project; a lock left by a process that is gone is taken over."""
+    """One run per project, held as an OS file lock: the OS releases it when the process
+    dies, so there is no stale lock to take over and no window where two runs both win."""
     path = state_dir(scope) / "run.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
-    for _ in range(2):
-        try:
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            try:
-                holder = int(path.read_text(encoding="utf-8").strip() or 0)
-            except (OSError, ValueError):
-                holder = 0
-            if holder and holder != os.getpid() and pid_alive(holder):
-                raise HandlerError(
-                    ErrorCategory.INVALID_INPUT,
-                    "PROJECT_BUSY",
-                    f"{scope.name} is already running something (process {holder}).",
-                ) from None
-            path.unlink(missing_ok=True)  # stale: its process is gone
-            continue
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(str(os.getpid()))
-        break
-    else:
-        raise HandlerError(ErrorCategory.EXECUTION, "PROJECT_BUSY", "Could not take the run lock.")
+    fh = open(path, "a+b")  # noqa: SIM115  (held for the whole run)
     try:
-        yield
+        if not _try_lock(fh):
+            fh.seek(0)
+            holder = fh.read(32).decode("ascii", "replace").strip("\0 \n") or "?"
+            raise HandlerError(
+                ErrorCategory.INVALID_INPUT,
+                "PROJECT_BUSY",
+                f"{scope.name} is already running something (process {holder}).",
+            )
+        fh.seek(0)
+        fh.truncate()
+        fh.write(str(os.getpid()).encode())
+        fh.flush()
+        try:
+            yield
+        finally:
+            _unlock(fh)
     finally:
-        path.unlink(missing_ok=True)
+        fh.close()
+
+
+def busy(scope: Scope) -> bool:
+    """Whether a run holds the project's lock right now."""
+    try:
+        with run_lock(scope):
+            return False
+    except HandlerError:
+        return True
+
+
+def _try_lock(fh: Any) -> bool:
+    if os.name == "nt":
+        import msvcrt
+
+        fh.seek(LOCK_OFFSET)
+        try:
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)  # type: ignore[attr-defined]
+        except OSError:
+            return False
+        return True
+    import fcntl
+
+    try:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+def _unlock(fh: Any) -> None:
+    if os.name == "nt":
+        import msvcrt
+
+        fh.seek(LOCK_OFFSET)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)  # type: ignore[attr-defined]
+    else:
+        import fcntl
+
+        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
 def launch(
@@ -315,21 +373,22 @@ def launch(
 
 
 def kill_tree(process: subprocess.Popen) -> None:
-    if process.poll() is not None:
-        return
     if os.name == "nt":
-        subprocess.run(
-            ["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, check=False
-        )
+        if process.poll() is None:
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+                capture_output=True,
+                check=False,
+            )
     else:
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
+        for sig in (signal.SIGTERM, signal.SIGKILL):  # KILL always: a grandchild may ignore TERM
             try:
-                process.wait(timeout=KILL_GRACE)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+                os.killpg(process.pid, sig)
+            except (ProcessLookupError, PermissionError):
+                break
+            if sig == signal.SIGTERM:
+                with suppress(subprocess.TimeoutExpired):
+                    process.wait(timeout=KILL_GRACE)
     try:
         process.wait(timeout=KILL_GRACE)
     except subprocess.TimeoutExpired:
@@ -406,7 +465,7 @@ def exclude(root: Path, relative: str) -> bool:
         return False
     path = git_dir / "info" / "exclude"
     path.parent.mkdir(parents=True, exist_ok=True)
-    line = "/" + relative.strip("/")
+    line = "/" + re.sub(r"([\\\[\]*?!#])", r"\\\1", relative.strip("/"))
     existing = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
     if line not in existing:
         with open(path, "a", encoding="utf-8") as fh:
@@ -419,16 +478,22 @@ def copy_verified(
     pairs: list[tuple[Path, str, str | None]], target: Path, staging: Path, *, replace: bool
 ) -> list[dict[str, Any]]:
     """Copy (source, relative name, expected sha256) into ``staging``, verify, then publish
-    it as ``target``. ``target`` is a folder when names have folders or there are several."""
+    it as ``target`` (a file when the only name is ``""``, else a folder).
+
+    A replaced target is renamed aside first and put back if publishing fails, so a locked
+    or half-deleted old copy never costs the data.
+    """
     from debox.contracts.manifest import sha256_file
 
     if target.exists() and not replace:
         raise HandlerError(ErrorCategory.INVALID_INPUT, "FILE_EXISTS", f"{target.name} exists.")
+    single = len(pairs) == 1 and pairs[0][1] == ""
     shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir(parents=True)
     copied = []
     try:
         for source, relative, expected in pairs:
-            dest = staging / relative if relative else staging
+            dest = staging / (relative or target.name)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, dest)
             digest = sha256_file(dest)
@@ -439,10 +504,26 @@ def copy_verified(
                     f"{relative or source.name}: the copy does not match its source.",
                 )
             copied.append({"path": relative, "bytes": dest.stat().st_size, "sha256": digest})
+        built = staging / target.name if single else staging
+        old = target.with_name(f"{target.name}.old-{staging.name.rsplit('-', 1)[-1]}")
         if target.exists():
-            shutil.rmtree(target) if target.is_dir() else target.unlink()
+            try:
+                os.replace(target, old)
+            except OSError as exc:
+                raise HandlerError(
+                    ErrorCategory.EXECUTION,
+                    "FILE_IN_USE",
+                    f"{target.name} is in use; close it and copy again.",
+                ) from exc
         target.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(staging, target)
+        try:
+            os.replace(built, target)
+        except OSError:
+            if old.exists():
+                os.replace(old, target)
+            raise
+        if old.exists():
+            shutil.rmtree(old, ignore_errors=True) if old.is_dir() else old.unlink(missing_ok=True)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     return copied

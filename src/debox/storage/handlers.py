@@ -151,6 +151,7 @@ class ShowHandler(StorageHandler):
                 runtime=projects.runtime(scope.root),
                 disk=projects.disk_use(scope.root),
                 last_run=next(iter(_brief(projects.read_lines(scope, RUNS_FILE))), None),
+                came_from=_came_from(scope),
             )
             if params.get("files"):
                 report["produced_by"] = _produced_by(scope)
@@ -238,13 +239,16 @@ class DeleteHandler(StorageHandler):
 
     def run(self, params):
         scope = self._scope(params["scope"])
-        if scope.kind == "project" and not params.get("path") and not params.get("force"):
-            lost = projects.unsaved_work(scope.root)
+        going = [] if params.get("path") else [scope, *scopes.children(scope)]
+        for project in (s for s in going if s.kind == "project"):
+            if projects.busy(project):
+                raise _invalid("PROJECT_BUSY", f"{project.name} is running something.")
+            lost = {} if params.get("force") else projects.unsaved_work(project.root)
             if lost:
                 raise HandlerError(
                     ErrorCategory.INVALID_INPUT,
                     "PROJECT_UNSAVED_WORK",
-                    f"{scope.name} has work that exists nowhere else ("
+                    f"{project.name} has work that may exist nowhere else ("
                     + ", ".join(f"{k}: {v}" for k, v in lost.items())
                     + "). Commit and push it, or delete with force.",
                 )
@@ -350,6 +354,10 @@ class RunHandler(StorageHandler):
             finally:  # also on KeyboardInterrupt: the record is written, then it propagates
                 after = projects.walk(scope.root)
                 changes = projects.diff(before, after)
+                hidden = projects.ignored(scope.root)
+                record["ignored"] = sorted(
+                    p for p in changes["created"] + changes["changed"] if p in hidden
+                )
                 record.update(
                     exit_code=exit_code,
                     status="success" if exit_code == 0 else "failed",
@@ -359,7 +367,12 @@ class RunHandler(StorageHandler):
                 projects.append_line(scope, RUNS_FILE, record)
                 projects.save_snapshot(scope, after)
         report = {
-            **{k: v for k, v in record.items() if k not in ("created", "changed", "deleted")},
+            **{
+                k: v
+                for k, v in record.items()
+                if k not in ("created", "changed", "deleted", "ignored")
+            },
+            "ignored": record["ignored"][: projects.LIST_CAP],
             **{k: v[: projects.LIST_CAP] for k, v in changes.items()},
             "totals": {k: len(v) for k, v in changes.items()},
             "bytes": sum(after[p][0] for p in changes["created"] + changes["changed"]),
@@ -381,11 +394,17 @@ class RunHandler(StorageHandler):
         if names and self._profiles is None:
             raise HandlerError(ErrorCategory.UNSUPPORTED, "NO_VAULT", "No vault is available.")
         env: dict[str, str] = {}
+        prefixes: dict[str, str] = {}
         for name in names:
             profile = self._profiles.resolve(
                 self.context.settings, name, operation=self.name, run_id=self.request.run_id
             )
-            prefix = "DEBOX_" + re.sub(r"[^A-Z0-9]", "_", profile.name.upper())
+            prefix = "DEBOX_SECRET_" + re.sub(r"[^A-Z0-9]", "_", profile.name.upper())
+            if prefixes.setdefault(prefix, profile.name) != profile.name:
+                raise _invalid(
+                    "INVALID_PARAMS",
+                    f"{prefixes[prefix]!r} and {profile.name!r} give the same {prefix}_* names.",
+                )
             for key, value in (profile.params or {}).items():
                 if value is not None and not isinstance(value, dict | list):
                     env[f"{prefix}_{re.sub(r'[^A-Z0-9]', '_', str(key).upper())}"] = str(value)
@@ -530,21 +549,29 @@ class CopyInHandler(StorageHandler):
     def _scope_source(self, source: str, project: scopes.Scope):
         name, _, relative = source.partition(":")
         origin = self._scope(name)
-        if origin.kind == "project" or origin.name == project.name:
-            raise _invalid("INVALID_PARAMS", "copy from a folder scope, not from a project")
         path = origin.path(relative, parents=False) if relative else origin.root
         if not path.exists():
             raise _invalid("NOT_FOUND", f"No {relative!r} in scope {origin.name}.")
+        # Child scopes live inside their parent's folder: every scope the copy reaches
+        # into counts, for the project rule and for the strictest classification.
+        reached = [origin] + [c for c in scopes.children(origin) if _overlaps(c.root, path)]
+        if any(s.kind == "project" for s in reached) or project.name in {s.name for s in reached}:
+            raise _invalid("INVALID_PARAMS", "copy from a folder scope, not from a project")
         if path.is_file():
             pairs = [(path, "", None)]
         else:
             pairs = [
                 (p, p.relative_to(path).as_posix(), None)
                 for p in sorted(path.rglob("*"))
-                if p.is_file() and not p.is_symlink() and origin._inside(p)
+                if p.is_file()
+                and not p.is_symlink()
+                and scopes.SKIP_DIRS.isdisjoint(p.relative_to(path).parts)
+                and origin._inside(p)
             ]
+        levels = [s.classification() or "internal" for s in reached]
+        strictest = max(levels, key=scopes.CLASSIFICATIONS.index)
         meta = {"kind": "file" if path.is_file() else "folder", "scope": origin.name}
-        return pairs, meta, f"inputs/{path.name}", origin.classification()
+        return pairs, meta, f"inputs/{path.name}", strictest
 
     def _refresh(self, scope, params):
         refreshed, warnings = [], ()
@@ -589,16 +616,21 @@ class NotebookHandler(StorageHandler):
             "pid": None,
         }
         if params.get("start", True):
-            process = subprocess.Popen(  # left running for the user; not a child we wait on
-                [sys.executable, "-m", "jupyterlab", f"--config={config}"],
-                cwd=scope.root,
-                env=projects.clean_env(
-                    {"JUPYTER_PATH": str(config.parent), "PYTHONNOUSERSITE": "1"}
-                ),
-                stdin=subprocess.DEVNULL,
-                **_detached(),
-            )
-            report["pid"] = process.pid
+            log = self.home / "logs" / "runs" / f"{self.request.run_id}.log"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with open(log, "wb") as out:  # the server must not hold the caller's pipes
+                process = subprocess.Popen(  # left running for the user; not a child we wait on
+                    [sys.executable, "-m", "jupyterlab", f"--config={config}"],
+                    cwd=scope.root,
+                    env=projects.clean_env(
+                        {"JUPYTER_PATH": str(config.parent), "PYTHONNOUSERSITE": "1"}
+                    ),
+                    stdin=subprocess.DEVNULL,
+                    stdout=out,
+                    stderr=subprocess.STDOUT,
+                    **_detached(),
+                )
+            report.update(pid=process.pid, log=str(log))
         return Outcome(report=report)
 
 
@@ -759,6 +791,12 @@ def _project(scope: scopes.Scope) -> scopes.Scope:
     return scope
 
 
+def _overlaps(a, b) -> bool:
+    """Whether one of two paths is the other or contains it."""
+    a, b = a.resolve(), b.resolve()
+    return a == b or a in b.parents or b in a.parents
+
+
 def _runnable(scope: scopes.Scope) -> scopes.Scope:
     _project(scope)
     if projects.runtime(scope.root) == "none":
@@ -789,6 +827,15 @@ def _brief(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
         }
         for r in records
     ]
+
+
+def _came_from(scope: scopes.Scope) -> list[dict[str, Any]]:
+    """The newest receipt per destination: what the project was given, and from where."""
+    latest: dict[str, dict[str, Any]] = {}
+    for r in projects.read_lines(scope, RECEIPTS_FILE):  # newest first
+        latest.setdefault(r.get("to"), r)
+    keys = ("to", "source", "kind", "dataset", "version", "scope", "at", "bytes")
+    return [{k: r[k] for k in keys if k in r} for _, r in sorted(latest.items())]
 
 
 def _produced_by(scope: scopes.Scope) -> dict[str, str]:

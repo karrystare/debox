@@ -143,3 +143,72 @@ def test_copy_in_only_into_projects(run, home):
     ok(run("storage.create", scope="f"))
     out = run("storage.copy_in", scope="f", source="rates")
     assert out.result.errors[0].code == "NOT_A_PROJECT"
+
+
+def test_classification_through_child_scope(run, home, project):
+    ok(run("storage.create", scope="downloads", classification="internal"))
+    ok(run("storage.create", scope="downloads/bank", classification="restricted"))
+    (home / "files" / "downloads" / "bank" / "s.csv").write_text("x\n")
+    subprocess.run(
+        ["git", "-C", str(project), "remote", "add", "origin", "https://example.com/r.git"],
+        check=True,
+    )
+    out = run("storage.copy_in", scope="p", source="downloads:bank")
+    assert out.result.errors[0].code == "CLASSIFICATION_BLOCKED"
+
+
+def test_copy_from_folder_holding_a_project_refused(run, home, project):
+    ok(run("storage.create", scope="work/q", kind="project"))
+    out = run("storage.copy_in", scope="p", source="work:")
+    assert out.result.errors[0].code == "INVALID_PARAMS"
+
+
+def test_folder_copy_skips_venv_and_git(run, home, project):
+    ok(run("storage.create", scope="drop"))
+    base = home / "files" / "drop" / "pkg"
+    (base / ".venv").mkdir(parents=True)
+    (base / ".venv" / "x").write_text("v")
+    (base / "data.csv").write_text("d")
+    report = ok(run("storage.copy_in", scope="p", source="drop:pkg"))
+    assert report["files"] == ["inputs/pkg/data.csv"]
+
+
+def test_exclude_escapes_glob_characters(run, home, project):
+    ok(run("storage.create", scope="drop"))
+    (home / "files" / "drop" / "rep[1].csv").write_text("x\n")
+    ok(run("storage.copy_in", scope="p", source="drop:rep[1].csv", to="inputs/rep[1].csv"))
+    porcelain = subprocess.run(
+        ["git", "-C", str(project), "status", "--porcelain", "--untracked-files=all"],
+        capture_output=True,
+        text=True,
+    ).stdout
+    assert "rep" not in porcelain
+
+
+def test_failed_single_file_copy_leaves_nothing(tmp_path):
+    from debox.runtime import HandlerError
+    from debox.storage.project import copy_verified
+
+    source = tmp_path / "s.csv"
+    source.write_text("x")
+    target = tmp_path / "p" / "inputs" / "s.csv"
+    with pytest.raises(HandlerError) as exc:
+        copy_verified(
+            [(source, "", "0" * 64)], target, target.with_name("s.csv.partial-1"), replace=False
+        )
+    assert exc.value.code == "INTEGRITY_FAILED"
+    assert not target.exists() and list((tmp_path / "p" / "inputs").iterdir()) == []
+
+
+def test_replace_swaps_without_leftovers(run, home, project):
+    publish(home)
+    ok(run("storage.copy_in", scope="p", source="rates"))
+    ok(run("storage.copy_in", scope="p", source="rates", replace=True))
+    assert sorted(p.name for p in (project / "inputs").iterdir()) == ["rates"]
+
+
+def test_show_lists_came_from(run, home, project):
+    publish(home)
+    ok(run("storage.copy_in", scope="p", source="rates"))
+    came = ok(run("storage.show", scope="p"))["came_from"]
+    assert [(c["to"], c["dataset"], c["version"]) for c in came] == [("inputs/rates", "rates", 1)]
