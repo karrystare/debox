@@ -234,3 +234,15 @@
 - [ ] **Step 3: Implement** per the interfaces.
 - [ ] **Step 4: Run** the full suite and lint. Then manual check: `debox notebook` in a temp home; JupyterLab opens a blank notebook; in a cell, `from debox import Datasets; Datasets().tables()` renders.
 - [ ] **Step 5: README and commit.** Add a notebook section with the `Datasets` example from the spec, and tick this plan. Then PR, merge on green. Message: "Add debox.Datasets and debox notebook".
+
+### Task 5b: `run.sh` / `run.bat` (owner request, 2026-12-06)
+
+- [x] `run.sh` and `run.bat` at the repo root, both run from the user's work folder:
+  - `DEBOX_HOME` is that folder;
+  - `TEMP`, `TMP` and `TMPDIR` are its `temp/` sub-folder, created if missing;
+  - they then run `uv run --project <repo> --extra data --extra notebook debox notebook --wait`.
+- [x] `debox notebook --wait` keeps JupyterLab in the foreground until Ctrl-C, killing its process tree when interrupted.
+- [x] Line endings are pinned in `.gitattributes` (`*.sh` LF, `*.bat` CRLF).
+- [x] Tests run each script against a fake `uv` on its own OS and check the environment it received.
+- [x] Manual check: `run.sh` from a scratch folder starts JupyterLab on `files/workspace`; a notebook saved through the API loses its outputs.
+
