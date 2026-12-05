@@ -49,8 +49,9 @@ def all_items() -> tuple[StateItem, ...]:
     from debox.state.init import STATE_ITEMS as state
     from debox.storage.scope import STATE_ITEMS as storage
     from debox.vault.profiles import STATE_ITEMS as vault
+    from debox.workbench.workspace import STATE_ITEMS as workbench
 
-    return state + datasets + catalog + vault + registry + storage + runs
+    return state + datasets + catalog + vault + registry + storage + runs + workbench
 
 
 def classify(relative: str) -> StateItem | None:

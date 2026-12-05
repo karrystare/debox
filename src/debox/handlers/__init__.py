@@ -24,6 +24,7 @@ from debox.storage import StorageProvider
 from debox.storage import handlers as storage_handlers
 from debox.vault import handlers as vault_handlers
 from debox.vault.profiles import VaultResolver
+from debox.workbench import handlers as workbench_handlers
 
 
 def default_adapters() -> AdapterRegistry:
@@ -55,6 +56,7 @@ def build_dispatcher(
         DatasetIndexer(),
     )
     dataset_handlers.register(dispatcher)
+    workbench_handlers.register(dispatcher)
     state_init.register(dispatcher)
     vault_handlers.register(dispatcher, registry)
     registry_handlers.register(dispatcher)

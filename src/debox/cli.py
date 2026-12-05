@@ -33,6 +33,7 @@ from debox.runtime import Dispatcher, DispatchResult
 from debox.state import cli as state_cli
 from debox.storage import cli as storage_cli
 from debox.vault import cli as vault_cli
+from debox.workbench import cli as workbench_cli
 
 # A subcommand turns parsed args into (operation name, params).
 CommandBuilder = Callable[[argparse.Namespace], tuple[str, dict[str, Any]]]
@@ -57,6 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     storage_cli.register(sub)
     runs_cli.register(sub)
     dataset_cli.register(sub)
+    workbench_cli.register(sub)
 
     return parser
 

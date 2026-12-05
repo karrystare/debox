@@ -536,14 +536,24 @@ CREATE TABLE artifacts (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, bytes INTEG
 
 ### Task 2.9: DuckDB workbench (`ws.*`)
 
-- [ ] `ws.create` writes `workspaces/<n>/workspace.toml` (with `tomli-w`; inputs pinned as `name = "version_id"`), plus `notebooks/` and `queries/`.
-- [ ] `ws.attach` creates views over `read_parquet` (datasets or `scope:` globs, Task 2.6A), with the path literal's quotes doubled. Test under a dir containing `Công Việc` and an apostrophe.
-- [ ] `ws.sql` opens `read_only=True`. A writer lock conflict is mapped to `WORKSPACE_BUSY`.
-- [ ] `ws.materialize` runs `COPY (sql) TO staging` → `DatasetWriter`, with `source.input_version_ids` = the referenced pinned versions, then attaches the result.
-- [ ] `ws.load_file` handles csv/parquet/json/xlsx (xlsx via `openpyxl` in the `data` extra when the DuckDB excel extension is unavailable offline).
-- [ ] `ws.export` writes to `exports/`, checks classification (`confidential`/`restricted` need `--allow-classification`), records an `artifacts` row, and writes `.types.json` next to CSV/JSON.
-- [ ] Test: delete `workspace.duckdb` → `ws.attach --all` from `workspace.toml` → same results.
-- [ ] Commit: `feat: DuckDB workbench`.
+- [x] `ws.create` writes `workspaces/<n>/workspace.toml` (with `tomli-w`; inputs pinned as `name = "version_id"`), plus `notebooks/` and `queries/`.
+- [x] `ws.attach` creates views over `read_parquet` (datasets or `scope:` globs, Task 2.6A), with the path literal's quotes doubled. Test under a dir containing `Công Việc` and an apostrophe.
+- [x] `ws.sql` opens `read_only=True`. A writer lock conflict is mapped to `WORKSPACE_BUSY`.
+- [x] `ws.materialize` runs `COPY (sql) TO staging` → `DatasetWriter`, with `source.input_version_ids` = the referenced pinned versions, then attaches the result.
+- [ ] `ws.load_file` handles csv/parquet/json/xlsx (csv/parquet/json done; xlsx deferred, D14) (xlsx via `openpyxl` in the `data` extra when the DuckDB excel extension is unavailable offline).
+- [x] `ws.export` writes to `exports/`, checks classification (`confidential`/`restricted` need `--allow-classification`), records an `artifacts` row, and writes `.types.json` next to CSV/JSON.
+- [x] Test: delete `workspace.duckdb` → `ws.attach --all` from `workspace.toml` → same results.
+- [x] Commit: `feat: DuckDB workbench`.
+
+  *As built:*
+  - **Pins:** `workspace.toml` is written by a small built-in TOML writer (no `tomli-w`). Each input is an inline table: `{ dataset, version_id }`, or `{ scope, format, files = [{ path, sha256 }] }` for scope files. `ws.attach --all` re-checks scope files' sha256 (`SCOPE_INPUT_CHANGED`).
+  - **DuckDB sandbox:** every connection sets `allowed_directories` (home `datasets/`, `files/`, the workspace folder), then `enable_external_access = false` and `lock_configuration = true`, so a query cannot read other files, attach databases or install extensions. This guards against mistakes, not hostile SQL.
+  - **Locking:** another process holding the write lock gives `WORKSPACE_BUSY`. Only `ws.attach` and `ws.materialize`'s final attach write; `ws.sql`, `COPY` in materialize and `ws.export` use read-only connections.
+  - **Materialize:** `COPY (sql) TO` staging → `DatasetWriter` → indexed → attached. Declared inputs are pinned versions whose view name appears as a word in the SQL (may over-declare; not a SQL parse).
+  - **load_file** copies the file into scope `workspaces/<name>` under `loaded/` and pins it, so the workspace never depends on the original path.
+  - **Export:** classification is the highest of the workspace's, its datasets' and its scopes'. Refuses to overwrite (`FILE_EXISTS`). Formats parquet, csv, json; `.types.json` holds DuckDB types.
+  - Other ops: `ws.create/list/show`.
+
 
 ### Task 2.10: Python facade over the Dispatcher
 
