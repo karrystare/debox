@@ -1,0 +1,17 @@
+[project]
+name = "kit-peek"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["duckdb>=1.1,<3", "openpyxl>=3.1,<4"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "File peek"
+summary = "Show the schema, row count, empty values and first rows of a CSV, Parquet, JSON or Excel file."
+engine = "data"
+script = "peek.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "data", "files", "csv", "parquet", "excel"]

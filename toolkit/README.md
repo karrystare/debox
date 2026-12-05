@@ -253,6 +253,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 |---|---|---|
 | `listener` | Answer telnet, nc, UDP and HTTP calls on chosen ports and log who connected. | server |
 | `oracleunwrap` | Turn wrapped PL/SQL (10g and later) back into source, from files or ALL_SOURCE. | oneshot |
+| `peek` | Show the schema, row count, empty values and first rows of a CSV, Parquet, JSON or Excel file. | oneshot |
 | `tlsinspect` | Show protocols, cipher, certificate chain, trust, name match and expiry of TLS endpoints. | check |
 
 ## Adding a tool

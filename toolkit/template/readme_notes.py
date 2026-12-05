@@ -420,6 +420,19 @@ NOTES: dict[str, list[str]] = {
 
 # Notes for utilities in toolkit/utils, same rules as NOTES.
 UTIL_NOTES: dict[str, list[str]] = {
+    "peek": [
+        "**Nothing leaves the machine.** The file is read locally by DuckDB; only what you see "
+        "on screen is produced.",
+        "**Old Vietnamese or Windows exports:** pass `--encoding cp1258` (Vietnamese Windows), "
+        "`--encoding latin-1` or `--encoding utf-16`. Any codec Python knows works; the file is "
+        "converted to UTF-8 in a temporary folder first.",
+        "**Big files:** the row count reads the whole file, but nothing is loaded into memory "
+        "at once; Parquet counts come from its metadata and are instant.",
+        "**Reusing the CSV options:** the sniffed delimiter, quote and header are printed and "
+        "are in `--json` (`csv_options`), ready for a loader or `read_csv` call.",
+        "**Excel:** formulas show their last saved values. Old `.xls` files are not read; save "
+        "them as `.xlsx` first.",
+    ],
     "tlsinspect": [
         "**Browser happy, Java or Python not?** Look for `missing_intermediate`: browsers fetch "
         "a missing intermediate certificate themselves, other clients do not. The fix is on the "
