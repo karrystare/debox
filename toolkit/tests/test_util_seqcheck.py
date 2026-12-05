@@ -49,7 +49,7 @@ def test_sqlite_without_autoincrement(tmp_path, capsys):
         (("s", "new", "sequence", None, 1, 100, 1, False, None), "postgres", 0.0),
         (("s", "t.id", "auto_increment", 2000000000, 1, None, 1, "N", "int(11)"), "mysql", 93.13),
         (("s", "t.id", "auto_increment", 200, 1, None, 1, "N", "tinyint unsigned"), "mysql", 78.35),
-        (("s", "t.id", "identity", 250, 1, None, 1, 0, "tinyint(3)"), "mssql", 98.03),
+        (("s", "t.id", "identity", 250, 250, None, 1, 0, "tinyint(3)"), "mssql", 98.04),
         (("s", "t.id", "identity", 99990, 1, None, 1, 0, "decimal(5)"), "mssql", 99.99),
     ],
 )  # fmt: skip

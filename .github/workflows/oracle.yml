@@ -15,6 +15,10 @@ on:
       - "tests/integration/oracle/**"
       - "toolkit/tools/oracle/**"
       - "toolkit/utils/oracleunwrap/**"
+      - "toolkit/utils/schemadiff/**"
+      - "toolkit/utils/grantdiff/**"
+      - "toolkit/utils/seqcheck/**"
+      - "toolkit/utils/rowcountcompare/**"
       - ".github/workflows/oracle.yml"
       - "tests/integration/test_adapter_contract.py"
   pull_request:
@@ -24,6 +28,10 @@ on:
       - "tests/integration/oracle/**"
       - "toolkit/tools/oracle/**"
       - "toolkit/utils/oracleunwrap/**"
+      - "toolkit/utils/schemadiff/**"
+      - "toolkit/utils/grantdiff/**"
+      - "toolkit/utils/seqcheck/**"
+      - "toolkit/utils/rowcountcompare/**"
       - ".github/workflows/oracle.yml"
       - "tests/integration/test_adapter_contract.py"
 
@@ -96,3 +104,36 @@ jobs:
           uv run python utils/oracleunwrap/oracleunwrap.py --db --out "$out"
           cat "$out"/*.sql
           grep -q "unwrap ok 42" "$out"/SYSTEM.DEBOX_UNWRAP_DEMO.procedure.sql
+      - name: Catalog queries of the database utilities (schemadiff, grantdiff, seqcheck, rowcountcompare)
+        working-directory: toolkit
+        env:
+          ORA_URL: oracle://system@localhost:1521/FREEPDB1
+          ORA_PASSWORD: debox_system
+        run: |
+          uv run python - <<'PY'
+          import os, oracledb
+          conn = oracledb.connect(user="system", password=os.environ["ORA_PASSWORD"], dsn="localhost:1521/FREEPDB1")
+          cur = conn.cursor()
+          for sql in ("create table kit_orders (id number(10) primary key, name varchar2(50), due date)",
+                      "insert into kit_orders values (1, 'An', sysdate)",
+                      "create sequence kit_seq maxvalue 100 start with 90",
+                      "create role kit_a", "create role kit_b", "grant select on kit_orders to kit_a"):
+              cur.execute(sql)
+          cur.execute("select kit_seq.nextval from dual")
+          conn.commit()
+          PY
+          check() {
+            expected=$1; shift
+            set +e; uv run python "$@"; code=$?; set -e
+            [ "$code" -eq "$expected" ] || { echo "::error::$*: exit $code, expected $expected"; exit 1; }
+          }
+          export SCHEMADIFF_SOURCE=$ORA_URL SCHEMADIFF_TARGET=$ORA_URL
+          export SCHEMADIFF_SOURCE_PASSWORD=$ORA_PASSWORD SCHEMADIFF_TARGET_PASSWORD=$ORA_PASSWORD
+          check 0 utils/schemadiff/schemadiff.py --tables kit_orders
+          export GRANTDIFF_URL=$ORA_URL GRANTDIFF_PASSWORD=$ORA_PASSWORD
+          check 1 utils/grantdiff/grantdiff.py --a kit_a --b kit_b
+          export SEQCHECK_URL=$ORA_URL SEQCHECK_PASSWORD=$ORA_PASSWORD
+          check 1 utils/seqcheck/seqcheck.py
+          export ROWCOUNTCOMPARE_SOURCE=$ORA_URL ROWCOUNTCOMPARE_TARGET=$ORA_URL
+          export ROWCOUNTCOMPARE_SOURCE_PASSWORD=$ORA_PASSWORD ROWCOUNTCOMPARE_TARGET_PASSWORD=$ORA_PASSWORD
+          check 0 utils/rowcountcompare/rowcountcompare.py --tables kit_orders

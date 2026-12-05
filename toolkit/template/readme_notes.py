@@ -656,6 +656,42 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**Fuzzy cost:** pairs are only compared inside a block (`--key` columns plus `--block`, "
         "or the first three letters), so pick a block that keeps groups small.",
     ],
+    "rowcountcompare": [
+        "**`--schema` mode** finds each source table on the target without regard to case, so "
+        "Oracle `ORDERS` matches PostgreSQL `orders`. A table missing on the target is listed.",
+        "**Counts only.** Equal counts do not prove equal data: run `tablechecksum` for that.",
+    ],
+    "schemadiff": [
+        "**Same engine:** type names are compared exactly. **Different engines:** types are "
+        "compared by family (text, integer, decimal, float, date, datetime, boolean, binary) "
+        "plus length, precision and scale. An Oracle `DATE` counts as a date and time.",
+        "**Names** of tables and columns are matched without regard to case.",
+    ],
+    "grantdiff": [
+        "**Oracle needs the DBA views** (`DBA_SYS_PRIVS`, `DBA_TAB_PRIVS`, `DBA_ROLE_PRIVS`): "
+        "use a DBA login or one with `SELECT ANY DICTIONARY`; otherwise it exits 3 and says so.",
+        "**Roles are listed, not expanded:** two users with different roles that grant the "
+        "same thing still show as different. MySQL accounts are `user` or `user@host`.",
+    ],
+    "seqcheck": [
+        "**Percent used** is how far the current value is through the range, for ascending "
+        "and descending sequences. Identity columns count from 0 to the type's maximum.",
+        "**Cycling sequences** are listed but do not fail the check: they wrap and reuse values "
+        "instead of failing. MySQL counters are read fresh (stats cache turned off for the "
+        "session).",
+    ],
+    "sqlformat": [
+        "**Comments are kept** (written as `/* ... */`). Several statements in one file are "
+        "kept apart with `;`.",
+        "**`--check`** fails when a file would change or has a finding, which suits a pull "
+        "request gate. **`--write`** rewrites files in place, atomically.",
+    ],
+    "sqltranslate": [
+        "**Exit 1 does not mean nothing was written:** the translation is complete; the list "
+        "names what a person must check, statement by statement.",
+        "**Checked by hand on top of sqlglot:** `CONNECT BY`, `ROWNUM`, `(+)` outer joins, "
+        "`seq.NEXTVAL`, and unknown functions copied as they are.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

@@ -759,6 +759,8 @@ def usage(row: tuple, engine: str) -> dict[str, Any]:
     schema, name, kind, current, low, high, step, cycle, column_type = row
     current, low, step = as_number(current), as_number(low), as_number(step) or 1
     high = as_number(high) or type_max(engine, column_type)
+    if kind == "identity" and low is not None:
+        low = min(low, 0)  # the seed is where it started, not the bottom of the type's range
     cycles = str(cycle).upper() in ("Y", "YES", "TRUE", "1")
     percent = None
     if high is not None and low is not None and high > low:

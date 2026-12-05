@@ -54,44 +54,44 @@ Catalog queries are per engine and read only. The two SQL-text utilities use `sq
 
 ### Task 1: rowcountcompare (check)
 
-- [ ] Tests (SQLite source and target): equal and different counts, difference and percent;
+- [x] Tests (SQLite source and target): equal and different counts, difference and percent;
   `--tables a=b`; `--schema` lists every table on the source; a table missing on the target;
   quoting of odd names; login error → 3 via the rules.
-- [ ] Implement; live step: PostgreSQL vs MySQL.
+- [x] Implement; live step: PostgreSQL vs MySQL.
 
 ### Task 2: schemadiff (check)
 
-- [ ] Tests: missing tables each side, missing columns, type and nullability differences;
+- [x] Tests: missing tables each side, missing columns, type and nullability differences;
   family mapping across engines; exact names on the same engine; catalog rows from a fake
   connection for Oracle, PostgreSQL, MySQL and SQL Server shapes.
-- [ ] Implement; live step: PostgreSQL vs MySQL.
+- [x] Implement; live step: PostgreSQL vs MySQL.
 
 ### Task 3: grantdiff (check)
 
-- [ ] Tests: two grantees on one database and on two; only-in-A, only-in-B, both; per engine
+- [x] Tests: two grantees on one database and on two; only-in-A, only-in-B, both; per engine
   catalog SQL against fakes; SQLite → 2 UNSUPPORTED; Oracle ORA-00942 → 3 with hint.
-- [ ] Implement; live steps: PostgreSQL, MySQL, SQL Server.
+- [x] Implement; live steps: PostgreSQL, MySQL, SQL Server.
 
 ### Task 4: seqcheck (check)
 
-- [ ] Tests: percent used for ascending and descending sequences, cycle flag, identity and
+- [x] Tests: percent used for ascending and descending sequences, cycle flag, identity and
   auto-increment columns against their type maximum, `--warn` threshold → exit 1; SQLite
   `sqlite_sequence`.
-- [ ] Implement; live steps: PostgreSQL, MySQL, SQL Server.
+- [x] Implement; live steps: PostgreSQL, MySQL, SQL Server.
 
 ### Task 5: sqlformat (oneshot, sqlglot)
 
-- [ ] Tests: pretty output per dialect; comments kept; several statements; `--check` exit 1
+- [x] Tests: pretty output per dialect; comments kept; several statements; `--check` exit 1
   when not formatted; `--write` atomic; lint rules (`SELECT *`, UPDATE/DELETE without WHERE,
   comma joins); parse error → 2 with line.
-- [ ] Implement.
+- [x] Implement.
 
 ### Task 6: sqltranslate (oneshot, sqlglot)
 
-- [ ] Tests: Oracle to PostgreSQL (`NVL`, `SYSDATE`, `ROWNUM`), to Spark; unsupported construct
+- [x] Tests: Oracle to PostgreSQL (`NVL`, `SYSDATE`, `ROWNUM`), to Spark; unsupported construct
   listed and exit 1; `--out` written; unknown dialect → 2 with the list.
-- [ ] Implement.
+- [x] Implement.
 
 ### Task 7: docs and checks
 
-- [ ] `UTIL_NOTES`, README rows, regenerate READMEs, live steps, run all checks.
+- [x] `UTIL_NOTES`, README rows, regenerate READMEs, live steps, run all checks.

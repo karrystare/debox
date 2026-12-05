@@ -158,6 +158,64 @@ jobs:
           bash "$RUNNER_TEMP/live.sh" mssql 0 --all
           MSSQL_ENCRYPT=require bash "$RUNNER_TEMP/live.sh" mssql 0
           MSSQL_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" mssql 3
+      - name: database utilities (rowcountcompare, schemadiff, grantdiff, seqcheck)
+        env:
+          PGPASSWORD: "kit#Pg pw1"
+          MYSQL_PWD: "kit#My pw1"
+          PG_URL: postgresql://postgres@127.0.0.1:5432/demo
+          MY_URL: mysql://root@127.0.0.1:3306/kit
+          MS_URL: mssql://sa@127.0.0.1:1433/kit
+          ROWCOUNTCOMPARE_SOURCE_PASSWORD: "kit#Pg pw1"
+          ROWCOUNTCOMPARE_TARGET_PASSWORD: "kit#My pw1"
+          SCHEMADIFF_SOURCE_PASSWORD: "kit#Pg pw1"
+        run: |
+          live="$RUNNER_TEMP/live.sh"
+          # Row counts: orders has 2 rows on both sides (tablechecksum step), then MySQL gets one more.
+          ROWCOUNTCOMPARE_SOURCE=$PG_URL ROWCOUNTCOMPARE_TARGET=$MY_URL \
+            bash "$live" rowcountcompare 0 --schema public --target-schema kit
+          mysql -h 127.0.0.1 -u root -e "insert into kit.orders values (3, 'Chi', 1, null, 0)"
+          ROWCOUNTCOMPARE_SOURCE=$PG_URL ROWCOUNTCOMPARE_TARGET=$MY_URL \
+            bash "$live" rowcountcompare 1 --tables orders
+          ROWCOUNTCOMPARE_SOURCE=$PG_URL ROWCOUNTCOMPARE_TARGET=$MY_URL \
+            ROWCOUNTCOMPARE_TARGET_PASSWORD=wrong bash "$live" rowcountcompare 3 --tables orders
+          # Schemas: the same PostgreSQL schema matches itself; vs MySQL, due and paid differ.
+          SCHEMADIFF_SOURCE=$PG_URL SCHEMADIFF_TARGET=$PG_URL \
+            SCHEMADIFF_TARGET_PASSWORD="kit#Pg pw1" bash "$live" schemadiff 0
+          SCHEMADIFF_SOURCE=$PG_URL SCHEMADIFF_TARGET=$MY_URL \
+            SCHEMADIFF_TARGET_PASSWORD="kit#My pw1" bash "$live" schemadiff 1 --target-schema kit
+          # Grants and sequences on PostgreSQL.
+          psql -h 127.0.0.1 -U postgres -d demo -v ON_ERROR_STOP=1 \
+            -c "create role kit_a; create role kit_b; grant select on orders to kit_a" \
+            -c "create sequence kit_seq maxvalue 100 start 90; select nextval('kit_seq')"
+          export GRANTDIFF_URL=$PG_URL GRANTDIFF_PASSWORD="kit#Pg pw1"
+          bash "$live" grantdiff 1 --a kit_a --b kit_b
+          bash "$live" grantdiff 0 --a kit_a --b kit_a
+          export SEQCHECK_URL=$PG_URL SEQCHECK_PASSWORD="kit#Pg pw1"
+          bash "$live" seqcheck 1
+          bash "$live" seqcheck 0 --warn 95
+          # Grants and auto-increment on MySQL.
+          mysql -h 127.0.0.1 -u root -e "create user kit_a, kit_b;
+            grant select on kit.* to kit_a;
+            create table kit.small (id tinyint auto_increment primary key, v int) auto_increment = 120;
+            insert into kit.small (v) values (1);"
+          GRANTDIFF_URL=$MY_URL GRANTDIFF_PASSWORD="kit#My pw1" bash "$live" grantdiff 1 --a kit_a --b kit_b
+          SEQCHECK_URL=$MY_URL SEQCHECK_PASSWORD="kit#My pw1" bash "$live" seqcheck 1
+          # Grants and identity on SQL Server.
+          (cd "$RUNNER_TEMP" && uv run -q --with pymssql python - <<'PY'
+          import pymssql
+          con = pymssql.connect(server="127.0.0.1", user="sa", password="Kit#Mssql pw1", autocommit=True)
+          cur = con.cursor()
+          cur.execute("create database kit")
+          cur.execute("use kit")
+          for sql in ("create user kit_a without login", "create user kit_b without login",
+                      "create table dbo.t (id tinyint identity(250, 1) primary key, v int)",
+                      "grant select on dbo.t to kit_a", "insert into dbo.t (v) values (1)"):
+              cur.execute(sql)
+          PY
+          )
+          GRANTDIFF_URL=$MS_URL GRANTDIFF_PASSWORD="Kit#Mssql pw1" bash "$live" grantdiff 1 --a kit_a --b kit_b
+          SEQCHECK_URL=$MS_URL SEQCHECK_PASSWORD="Kit#Mssql pw1" bash "$live" seqcheck 1
+          SEQCHECK_URL=$MS_URL SEQCHECK_PASSWORD="Kit#Mssql pw1" bash "$live" seqcheck 0 --warn 100
       - name: SQLite and DuckDB
         run: |
           python3 -c "import sqlite3; sqlite3.connect('$RUNNER_TEMP/demo.db').execute('create table t(a)')"
