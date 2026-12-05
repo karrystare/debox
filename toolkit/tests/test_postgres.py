@@ -4,6 +4,7 @@ import json
 import types
 
 import pytest
+
 from tool_harness import FakeConnection, load_script, no_network
 
 pg = load_script("postgres")
