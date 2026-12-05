@@ -1,6 +1,6 @@
 # Utility box: design
 
-Date: 2026-12-05 · Status: ready for approval · Branch: `claude/project-thread-pm30oa`
+Date: 2026-12-05 · Status: approved · Branch: `claude/project-thread-pm30oa`
 
 ## Intent
 
@@ -23,7 +23,8 @@ mode. Scope is not limited to data engineering.
 - A small shared block for utilities, `toolkit/template/kit_util.py`, so every utility has the
   same flags, output, exit codes and secret scrubbing, without the login-step flow of
   `kit_common.py`.
-- First batch: `listener`, `oracleunwrap`, `tlsinspect`, `peek`, `jwtdecode`, `sysinfo`.
+- First batch: `listener`, `oracleunwrap`, `tlsinspect`, `peek`, `jwtdecode`, `sysinfo`,
+  `uuidulid`, `certgen`.
   Later batches follow the order in the list doc, one PR each.
 
 ## Non-goals
@@ -98,16 +99,16 @@ tags = ["network", "utility"]
 - `catalog.Tool` gains `kind` (`"tool"` or `"utility"`) and `shape` (`None` for tools). Kind
   is read from `[tool.kit] kind`, never from the folder, so any folder works the same way. A
   utility under `tools/`, or a tool under `utils/`, is a `BAD_TOOL` problem.
-- `ToolsSource` holds a list of folders: `[tools, utils]` for a checkout or an install, or the
-  one folder given with `--tools-dir`. A name present twice is a `BAD_TOOL` problem. The debox
+- `ToolsSource` keeps `path` (the tools folder) and gains `utils`, the sibling `utils/` for a
+  checkout or an install (none with `--tools-dir`, which reads one folder). A name present twice is a `BAD_TOOL` problem. The debox
   `tools_dir` param keeps its meaning (one folder).
-- `kit list` shows a Kind column. `list`, `fetch --all` and `doctor` take `--kind tool|utility`;
+- `kit list` shows a Kind column. `list` and `fetch --all` take `--kind tool|utility`;
   without it they cover both, so `fetch --all` now also builds utilities. `kit show` prints kind
   and shape. `verify` needs no flag.
 - The wheel force-includes `utils` as `debox_kit/utils`, like `tools`.
 - `bundle.py` needs no change: a utility zips like a tool.
-- debox: `toolkit.list`, `toolkit.fetch` (with `all`) and `toolkit.doctor` pass an optional
-  `kind` param through. No new handler.
+- debox: `toolkit.list` and `toolkit.fetch` (with `all`) pass an optional `kind` param
+  through; `doctor` counts tools and utilities. No new handler.
 - `template/sync_common.py` and `gen_readmes.py` handle both blocks: a script carries exactly
   one of the two marker pairs, chosen by its folder.
 
@@ -183,6 +184,21 @@ copies behave the same.
   JAVA_HOME, ODBC drivers, Oracle Instant Client on the path, proxy variables (credentials
   hidden), and the effective CA bundle.
 
+**`uuidulid`** (oneshot, stdlib plus `python-ulid` if needed; v6, v7 and v8 are written in the
+script per RFC 9562 because Python 3.12's `uuid` lacks them)
+- Generate: `--v 1|3|4|5|6|7|8|nil|max|ulid`, `--count N`, `--namespace dns|url|oid|x500|<uuid>`
+  and `--name` for v3/v5, upper case or braces on request.
+- Decode: any UUID or ULID given as argument or one per line on stdin; prints version, variant,
+  timestamp in UTC and local time (v1, v6, v7, ULID), clock sequence and node (v1, v6).
+
+**`certgen`** (oneshot, `cryptography`)
+- Modes: `selfsigned` (default), `csr`, `ca` (make a local CA) and `signed` (a server cert signed
+  by that CA). Settings: `CERTGEN_CN`, `CERTGEN_SANS` (DNS names and IPs), `CERTGEN_DAYS`,
+  `CERTGEN_KEY` (`rsa2048`, `rsa4096`, `ec256`), `CERTGEN_OUT`, optional subject fields and
+  `CERTGEN_PFX_PASSWORD` for a PFX copy.
+- Writes `<name>.key` (permissions 600 on Linux), `<name>.crt` or `.csr`, optional `.pfx`, and
+  prints subject, SANs, validity and SHA-256 fingerprint. Never overwrites without `--force`.
+
 ### Tests and CI
 
 - One test file per utility in `toolkit/tests/`, using `tool_harness.py`. The listener tests
@@ -195,7 +211,7 @@ copies behave the same.
 ## Scope of the first plan
 
 The shared infrastructure (kit changes, `kit_util.py`, sync and README generators, CI) plus the
-six first-batch utilities, in one PR. Later batches get their own short plan and PR each, in the
+eight first-batch utilities, in one PR. Later batches get their own short plan and PR each, in the
 order of the list doc.
 
 ## Left to the builder
