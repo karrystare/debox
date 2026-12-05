@@ -1,0 +1,17 @@
+[project]
+name = "kit-oracleunwrap"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["oracledb>=3.4,<27"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Oracle PL/SQL unwrap"
+summary = "Turn wrapped PL/SQL (10g and later) back into source, from files or ALL_SOURCE."
+engine = "database"
+script = "oracleunwrap.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "oracle", "plsql", "database"]

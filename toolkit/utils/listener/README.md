@@ -10,7 +10,7 @@ Listens on the TCP and UDP ports you choose and answers whatever connects, so th
 
 **Shape:** server. It keeps running and prints one line per event until you press Ctrl-C (or `--duration S` passes).
 
-**Needs:** `cryptography>=43,<47`. **Tags:** utility, network, firewall, telnet.
+**Needs:** `cryptography>=43,<52`. **Tags:** utility, network, firewall, telnet.
 
 It is one of the debox toolkit's utilities: a folder with this README, `.env`, `listener.py` and `pyproject.toml`, and nothing else. It does not need debox.
 

@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.12.*"
 
 [[package]]
@@ -419,6 +419,14 @@ source = { editable = "toolkit" }
 dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.8" },
+]
+utils = [
+    { name = "cryptography", specifier = ">=43,<52" },
+    { name = "duckdb", specifier = ">=1.1,<3" },
+    { name = "openpyxl", specifier = ">=3.1,<4" },
+    { name = "oracledb", specifier = ">=3.4,<27" },
+    { name = "psutil", specifier = ">=6,<8" },
+    { name = "pyjwt", specifier = ">=2.9,<3" },
 ]
 
 [[package]]

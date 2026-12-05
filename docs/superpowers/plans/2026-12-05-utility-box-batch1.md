@@ -76,7 +76,7 @@
 
 Each: folder `toolkit/utils/<name>/` (`.env`, `<name>.py`, `pyproject.toml`, generated `README.md`), tests `toolkit/tests/test_util_<name>.py`, notes in `readme_notes.py`, row in `toolkit/README.md`. Tests call `module.main(argv, environ)` and parse `--json`. `--self-test` runs offline. Commit after each.
 
-**Task 5 `listener`** (server; `cryptography>=43,<47` for TLS). Prefix `LISTEN_`: `HOST`, `TCP` (default `8080`), `UDP`, `ALLOW`, `BANNER`, `TLS`, `LOG`, `MAX_BYTES` (4096), `IDLE` (5 s).
+**Task 5 `listener`** (server; `cryptography>=43,<52` for TLS). Prefix `LISTEN_`: `HOST`, `TCP` (default `8080`), `UDP`, `ALLOW`, `BANNER`, `TLS`, `LOG`, `MAX_BYTES` (4096), `IDLE` (5 s).
 - Tests: TCP connect gets banner containing the port; HTTP `GET /` gets `200` JSON with `"listener": "ok"`; UDP datagram echoed banner; peer outside `ALLOW` closed without banner and logged `denied`; second listener on the same port → `PORT_IN_USE` exit 1; `--json` prints JSON Lines events then summary with `connections` count; input over `MAX_BYTES` truncated in the log (200 printable chars).
 - Threads: one accept thread per port, one handler thread per connection, cap 64 concurrent (`busy` reply beyond).
 

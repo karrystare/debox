@@ -420,6 +420,21 @@ NOTES: dict[str, list[str]] = {
 
 # Notes for utilities in toolkit/utils, same rules as NOTES.
 UTIL_NOTES: dict[str, list[str]] = {
+    "oracleunwrap": [
+        "**Your code only.** Wrapping is how vendors protect their packages, and many licences "
+        "forbid reverse engineering. Use this to recover source your team wrote and lost.",
+        "**Which versions?** Code wrapped by Oracle 10g and later (including 19c, 21c and 23ai) "
+        "uses the format this tool decodes. Oracle 9i and older wrapped differently; those files "
+        "are reported as `OLD_FORMAT`.",
+        "**From the database:** `--db` reads `ALL_SOURCE`, so the account must see the object "
+        "(its owner, or `SELECT ANY DICTIONARY`/`DBA` rights for other schemas). `OWNER.*` "
+        "unwraps every wrapped object of a schema.",
+        "**Output:** each object becomes a `CREATE OR REPLACE ... /` script you can run in "
+        "SQL*Plus or SQLcl. Comments inside the original are kept; the original formatting may "
+        "differ where `wrap` normalised it.",
+        "**Encoding:** source is written as UTF-8. Text that is not valid UTF-8 is read as "
+        "Latin-1 rather than failing.",
+    ],
     "listener": [
         "**The usual test:** run it on the target machine (`./run.sh --tcp 1521`), then from the "
         "source machine `telnet <target> 1521`, `nc -vz <target> 1521` or, on Windows, "

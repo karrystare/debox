@@ -252,6 +252,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | Utility | What it does | Shape |
 |---|---|---|
 | `listener` | Answer telnet, nc, UDP and HTTP calls on chosen ports and log who connected. | server |
+| `oracleunwrap` | Turn wrapped PL/SQL (10g and later) back into source, from files or ALL_SOURCE. | oneshot |
 
 ## Adding a tool
 

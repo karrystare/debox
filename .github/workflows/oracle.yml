@@ -14,6 +14,7 @@ on:
       - "connections/oracle/**"
       - "tests/integration/oracle/**"
       - "toolkit/tools/oracle/**"
+      - "toolkit/utils/oracleunwrap/**"
       - ".github/workflows/oracle.yml"
       - "tests/integration/test_adapter_contract.py"
   pull_request:
@@ -22,6 +23,7 @@ on:
       - "connections/oracle/**"
       - "tests/integration/oracle/**"
       - "toolkit/tools/oracle/**"
+      - "toolkit/utils/oracleunwrap/**"
       - ".github/workflows/oracle.yml"
       - "tests/integration/test_adapter_contract.py"
 
@@ -74,3 +76,23 @@ jobs:
           DEBOX_TEST_ORACLE_DSN: localhost:1521/FREEPDB1
           DEBOX_TEST_ORACLE_SYSTEM_PASSWORD: debox_system
         run: uv run pytest -m oracle
+      - name: Unwrap a procedure wrapped by the database (oracleunwrap utility)
+        working-directory: toolkit
+        env:
+          UNWRAP_DSN: localhost:1521/FREEPDB1
+          UNWRAP_USER: system
+          UNWRAP_PASSWORD: debox_system
+          UNWRAP_OBJECTS: SYSTEM.DEBOX_UNWRAP_DEMO
+        run: |
+          uv sync --locked
+          uv run python - <<'PY'
+          import os, oracledb
+          conn = oracledb.connect(user="system", password=os.environ["UNWRAP_PASSWORD"], dsn=os.environ["UNWRAP_DSN"])
+          conn.cursor().callproc("dbms_ddl.create_wrapped", [
+              "create or replace procedure debox_unwrap_demo is begin dbms_output.put_line('unwrap ok 42'); end;"
+          ])
+          PY
+          out="$RUNNER_TEMP/unwrapped"
+          uv run python utils/oracleunwrap/oracleunwrap.py --db --out "$out"
+          cat "$out"/*.sql
+          grep -q "unwrap ok 42" "$out"/SYSTEM.DEBOX_UNWRAP_DEMO.procedure.sql
