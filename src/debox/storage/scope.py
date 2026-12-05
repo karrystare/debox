@@ -572,6 +572,16 @@ def restore(home: Path, trash_id: str) -> dict[str, Any]:
     except FileNotFoundError as exc:
         raise _invalid("NOT_FOUND", "No such trash item.") from exc
     scope = Scope(Path(home), item["scope"])
+    if item.get("lake_table") and scope.kind != "lake":
+        raise _invalid(
+            "LAKE_NOT_FOUND",
+            f"The table belonged to lake {item['scope']}, which is gone or no longer a lake; "
+            "restore the lake first.",
+        )
+    if not item["path"] and (sealed := project_ancestor(scope)) is not None:
+        raise _invalid(
+            "INSIDE_PROJECT", f"{sealed.name} is now a {sealed.kind}; it holds plain folders."
+        )
     if item["path"] and not item.get("lake_table"):
         scope.check_writable("restoring a path")  # a dropped table may come back; nothing else
     target = scope.path(item["path"], parents=False) if item["path"] else scope.root

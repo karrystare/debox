@@ -120,3 +120,26 @@ def test_cli_drop_and_check(run, home, monkeypatch, capsys):
     assert main(["lake", "check"]) == 0
     assert main(["lake", "drop", "sales.orders"]) == 0
     assert "trash" in capsys.readouterr().out
+
+
+def test_dropped_table_needs_its_lake_to_come_back(run, home):
+    trash_id = ok(run("lake.drop", table="sales.orders")).report["trash_id"]
+    ok(run("storage.delete", scope="work/sales"))
+    out = run("storage.restore", trash_id=trash_id)
+    assert code(out) == "LAKE_NOT_FOUND"
+    assert not (home / "files" / "work" / "sales" / "orders").exists()
+
+
+def test_restore_never_puts_a_scope_inside_a_lake(run, home):
+    ok(run("storage.create", scope="a/b"))
+    child = ok(run("storage.delete", scope="a/b")).report["trash_id"]
+    ok(run("storage.delete", scope="a"))
+    ok(run("storage.create", scope="a", kind="lake"))
+    assert code(run("storage.restore", trash_id=child)) == "INSIDE_PROJECT"
+    assert not (home / "files" / "a" / "b").exists()
+
+
+def test_check_ignores_os_litter_and_refuses_unknown_lake(run, home):
+    (home / "files" / "work" / "sales" / ".DS_Store").write_bytes(b"x")
+    assert ok(run("lake.check")).result.warnings == ()
+    assert code(run("lake.check", lake="nope")) == "LAKE_NOT_FOUND"

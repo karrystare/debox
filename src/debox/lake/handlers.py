@@ -320,10 +320,15 @@ class DropHandler(LakeHandler):
 
     def run(self, params):
         ref = core.resolve(self.home, params["table"])
+        # shortcut: no lock against another session writing the same table at that moment;
+        # add a per-table lock if concurrent writers become real
         trash_id = scopes.trash(ref.scope, ref.table, lake_table=True)
         if self.engine.home is not None:
             self.engine.refresh()  # this session stops seeing it at once
         return Outcome(report={"table": ref.name, "trash_id": trash_id})
+
+
+OS_LITTER = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})  # written by file browsers
 
 
 class CheckHandler(LakeHandler):
@@ -335,6 +340,8 @@ class CheckHandler(LakeHandler):
 
     def run(self, params):
         deltalake = core.deltalake_module()
+        if params.get("lake") is not None:
+            core.lake_scope(self.home, params["lake"])  # LAKE_NOT_FOUND for an unknown alias
         lakes, issues = [], []
         for scope in scopes.lakes(self.home):
             if params.get("lake") not in (None, scope.alias) or not scope.root.is_dir():
@@ -343,7 +350,7 @@ class CheckHandler(LakeHandler):
             tables = 0
             for entry in sorted(scope.root.iterdir()):
                 where = f"{scope.name}/{entry.name}"
-                if entry.name == LAKE_TOML:
+                if entry.name == LAKE_TOML or entry.name in OS_LITTER:
                     continue
                 if not (entry / core.DELTA_LOG).is_dir():
                     found.append(Issue("STRAY_ENTRY", f"{where} is not a Delta table."))

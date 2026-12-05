@@ -54,17 +54,19 @@ def split(ref: Any) -> tuple[str, str]:
     return alias, table
 
 
-def resolve(home: Path, ref: Any, *, must_exist: bool = True) -> TableRef:
-    alias, table = split(ref)
+def lake_scope(home: Path, alias: str) -> Scope:
     for lake in scopes.lakes(home):
         if lake.alias == alias:
-            found = TableRef(alias, table, lake)
-            if must_exist and not found.exists():
-                raise _invalid(
-                    "TABLE_NOT_FOUND", f"No table {found.name}. See `debox lake tables`."
-                )
-            return found
+            return lake
     raise _invalid("LAKE_NOT_FOUND", f"No lake named {alias!r}. See `debox lake tables`.")
+
+
+def resolve(home: Path, ref: Any, *, must_exist: bool = True) -> TableRef:
+    alias, table = split(ref)
+    found = TableRef(alias, table, lake_scope(home, alias))
+    if must_exist and not found.exists():
+        raise _invalid("TABLE_NOT_FOUND", f"No table {found.name}. See `debox lake tables`.")
+    return found
 
 
 def tables(home: Path, lake: str | None = None) -> tuple[list[TableRef], list[Issue]]:
