@@ -98,7 +98,12 @@ class LakeEngine:
             self._con.execute(f"ATTACH '{quoted}' AS {SCRATCH}" + ("" if write else " (READ_ONLY)"))
         except (duckdb.IOException, duckdb.ResourceInUseException) as exc:
             # a writer in another process (IOException: lock) or in this one (ResourceInUse)
-            if isinstance(exc, duckdb.IOException) and "lock" not in str(exc).lower():
+            text = str(
+                exc
+            ).lower()  # POSIX: "Could not set lock"; Windows: "used by another process"
+            if isinstance(exc, duckdb.IOException) and not any(
+                hint in text for hint in ("lock", "used by another process")
+            ):
                 raise
             raise HandlerError(
                 ErrorCategory.INVALID_INPUT,
