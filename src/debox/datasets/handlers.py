@@ -14,7 +14,7 @@ from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import paths
 from debox.storage.scope import parse_age
 
-from . import quality
+from . import quality, reconcile
 from .publish import STAGING_DIR, parquet_module
 from .registry import DatasetIndex
 
@@ -37,7 +37,8 @@ class DatasetHandler(Handler):
         missing = self.requires - set(params)
         if missing:
             raise _invalid("MISSING_PARAMS", f"{self.name} needs: {_names(missing)}")
-        for key in ("dataset", "tag", "text", "purpose", "classification"):
+        self.request_run_id = request.run_id
+        for key in ("dataset", "tag", "text", "purpose", "classification", "left", "right"):
             if key in params and not isinstance(params[key], str):
                 raise _invalid("INVALID_PARAMS", f"{key} must be a string")
         home = paths.home(self.context.settings)
@@ -267,6 +268,32 @@ class CheckHandler(DatasetHandler):
         return quality.check(index, params["dataset"], quality.load_rules(params))
 
 
+class ReconcileHandler(DatasetHandler):
+    """Compare two versions row by row on ``keys``; optional exact grouped sums."""
+
+    name = "dataset.reconcile"
+    requires = frozenset({"left", "right", "keys"})
+    accepts = frozenset({"group_by", "measures", "exclude", "float_tolerance", "dataset"})
+
+    def run(self, index, params):
+        lists = {k: params.get(k, []) for k in ("keys", "group_by", "measures", "exclude")}
+        for key, value in lists.items():
+            if not isinstance(value, list | tuple) or not all(isinstance(v, str) for v in value):
+                raise _invalid("INVALID_PARAMS", f"{key} must be a list of column names")
+        tolerance = params.get("float_tolerance", 1e-9)
+        if isinstance(tolerance, bool) or not isinstance(tolerance, int | float) or tolerance < 0:
+            raise _invalid("INVALID_PARAMS", "float_tolerance must be a non-negative number")
+        return reconcile.reconcile(
+            index,
+            params["left"],
+            params["right"],
+            **lists,
+            float_tolerance=float(tolerance),
+            dataset=params.get("dataset"),
+            run_id=self.request_run_id,
+        )
+
+
 HANDLERS = (
     ListHandler,
     SearchHandler,
@@ -279,6 +306,7 @@ HANDLERS = (
     CleanStagingHandler,
     ProfileHandler,
     CheckHandler,
+    ReconcileHandler,
 )
 
 

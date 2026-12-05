@@ -83,6 +83,9 @@ returns the newest identical, intact version instead of extracting again. When i
 `debox dataset profile NAME` summarizes every column of a version; `debox dataset check NAME
 --rules rules.toml` runs quality rules (`not_null`, `unique`, `accepted_values`, `range`,
 `relationship`, `freshness`, `sql`) and exits 5 when any fails.
+`debox dataset reconcile A B --key id [--group-by branch,currency --measure balance]`
+compares two versions (for example the same table from two engines) after normalizing
+types, and reports each differing key, column and group.
 
 `debox ws create|attach|sql|materialize|load-file|export` is a DuckDB workbench. A
 workspace pins exact dataset versions and scope files in `workspace.toml`; `ws sql` is

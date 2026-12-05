@@ -78,6 +78,31 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         build=lambda a: ("dataset.check", {"dataset": a.dataset, "rules_file": a.rules})
     )
 
+    rec = _command(commands, "reconcile", "compare two versions row by row (exit 5 on differences)")
+    rec.add_argument("left", help=REF_HELP)
+    rec.add_argument("right", help=REF_HELP)
+    rec.add_argument("--key", action="append", dest="keys", required=True, help="key column")
+    rec.add_argument("--group-by", help="comma-separated group columns, with --measure")
+    rec.add_argument("--measure", action="append", dest="measures", help="decimal to sum")
+    rec.add_argument("--exclude", action="append", help="column to leave out (repeatable)")
+    rec.add_argument("--float-tolerance", type=float, help="absolute (default 1e-9)")
+    rec.add_argument("--dataset", help="report name (default reconcile.<left>.<right>)")
+    rec.set_defaults(
+        build=lambda a: (
+            "dataset.reconcile",
+            _drop_none(
+                left=a.left,
+                right=a.right,
+                keys=a.keys,
+                group_by=a.group_by.split(",") if a.group_by else None,
+                measures=a.measures,
+                exclude=a.exclude,
+                float_tolerance=a.float_tolerance,
+                dataset=a.dataset,
+            ),
+        )
+    )
+
     rebuild = _command(commands, "rebuild", "re-index every published version from its manifest")
     rebuild.set_defaults(build=lambda a: ("dataset.rebuild", {}))
 

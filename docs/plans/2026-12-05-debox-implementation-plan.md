@@ -671,10 +671,17 @@ CREATE TABLE artifacts (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, bytes INTEG
 
 ### Task 3.5: Reconciliation (`dataset.reconcile`, S0)
 
-- [ ] Steps: counts; duplicate keys per side (reported and excluded); key coverage; a canonical row hash (NULL marker ≠ `''`, decimals at the wider scale, UTC ISO timestamps, NFC strings; floats compared by tolerance only); a column-level mismatch extract; **financial groups** with `--group-by branch,currency --measure balance` and exact `decimal(38,s)` sums at tolerance 0.
-- [ ] Output: a `report` version (`summary`, `mismatches`, `groups` Parquet) whose inputs are both versions.
-- [ ] Tests: `test_canonical_hash`; a one-cent change is localized to its key, column and group. Integration: Oracle vs Postgres `customers` → full match; change one Postgres balance → exactly one mismatch.
-- [ ] Commit: `feat: canonical and grouped reconciliation`.
+- [x] Steps: counts; duplicate keys per side (reported and excluded); key coverage; a canonical row hash (NULL marker ≠ `''`, decimals at the wider scale, UTC ISO timestamps, NFC strings; floats compared by tolerance only); a column-level mismatch extract; **financial groups** with `--group-by branch,currency --measure balance` and exact `decimal(38,s)` sums at tolerance 0.
+- [x] Output: a `report` version (`summary`, `mismatches`, `groups` Parquet) whose inputs are both versions.
+- [x] Tests: `test_canonical_hash`; a one-cent change is localized to its key, column and group. Integration: Oracle vs Postgres `customers` → full match; change one Postgres balance → exactly one mismatch.
+- [x] Commit: `feat: canonical and grouped reconciliation`.
+
+  *As built:* `debox dataset reconcile LEFT RIGHT --key K [--group-by a,b --measure m] [--exclude c] [--float-tolerance x]`.
+  - **Canonical values:** columns match by name case-insensitively. NULL stays JSON `null` (≠ `''`). Integers and decimals become `DECIMAL(38, wider scale)`, tz timestamps UTC ISO, dates and naive timestamps ISO, strings NFC, binary hex. The row hash is md5 of the JSON array, so separators cannot collide. Floats stay out of the hash and compare by tolerance.
+  - **Output:** a `report`-format version with `summary`, `mismatches` (key JSON, column, left, right; missing keys appear as column `<row>`) and `groups` (exact `DECIMAL(38,s)` sums, equality decided in SQL), inputs = both versions. Any difference → `failed`, category `quality`, exit 5.
+  - **Added `exclude`:** the fixture's `created_at` defaults to each database's clock at load time, so a full Oracle-vs-PostgreSQL match needs `--exclude created_at`.
+  - `tests/integration/test_reconcile_engines.py` needs both databases, so no single CI workflow runs it; it runs locally.
+
 
 ### Task 3.6: Query registry (`query.*`)
 
