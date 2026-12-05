@@ -241,8 +241,9 @@
   - `DEBOX_HOME` is that folder;
   - `TEMP`, `TMP` and `TMPDIR` are its `temp/` sub-folder, created if missing;
   - they then run `uv run --project <repo> --extra data --extra notebook debox notebook --wait`.
-- [x] `debox notebook --wait` keeps JupyterLab in the foreground until Ctrl-C, killing its process tree when interrupted.
+- [x] `debox notebook --wait` keeps JupyterLab in the foreground. The server shares the terminal's process group, so Ctrl-C (with `answer_yes`, no y/n prompt) and closing the window stop it and its kernels directly. debox waits for it, then kills the tree if it is still running.
 - [x] Line endings are pinned in `.gitattributes` (`*.sh` LF, `*.bat` CRLF).
 - [x] Tests run each script against a fake `uv` on its own OS and check the environment it received.
 - [x] Manual check: `run.sh` from a scratch folder starts JupyterLab on `files/workspace`; a notebook saved through the API loses its outputs.
+- [x] Manual check, with a kernel running: Ctrl-C (SIGINT to the group) and closing the window (SIGHUP) each leave no server or kernel behind, in about 3 s.
 

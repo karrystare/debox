@@ -23,6 +23,7 @@ from debox.storage import scope as scopes
 STRIP_FROM = "internal"
 LEVELS = ("public", "internal", "confidential", "restricted")
 CONFIG_DIR = "state/notebook"
+STOP_GRACE = 30  # seconds: kernels and the server shut down on Ctrl-C
 
 
 def strip_if_classified(model: dict[str, Any], **_: Any) -> None:
@@ -68,7 +69,7 @@ class OpenHandler(Handler):
         config.write_text(
             json.dumps(
                 {
-                    "ServerApp": {"root_dir": str(workspace.root)},
+                    "ServerApp": {"root_dir": str(workspace.root), "answer_yes": True},
                     "FileContentsManager": {
                         "pre_save_hook": "debox.lake.notebook.strip_if_classified"
                     },
@@ -89,20 +90,14 @@ class OpenHandler(Handler):
         argv = [sys.executable, "-m", "jupyterlab", f"--config={config}"]
         env = {**os.environ, "DEBOX_HOME": str(home)}  # the save hook reads the workspace
         if params.get("wait"):  # run.sh / run.bat: the server lives in this window
-            # own process group: Ctrl-C reaches debox only, which then stops the whole tree
-            # (SIGTERM first, so kernels shut down) instead of Jupyter's y/n prompt
-            group = (
-                {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}  # type: ignore[attr-defined]
-                if sys.platform == "win32"
-                else {"start_new_session": True}
-            )
-            process = subprocess.Popen(argv, cwd=workspace.root, env=env, **group)
+            # Same process group as the terminal: Ctrl-C reaches the server, which stops cleanly
+            # without asking (answer_yes), and closing the window hangs it up directly, even if
+            # debox (or uv above it) dies first.
+            process = subprocess.Popen(argv, cwd=workspace.root, env=env)
             try:
                 report["exit_code"] = process.wait()
             except BaseException:
-                from debox.storage.project import kill_tree
-
-                kill_tree(process)
+                _stop(process)
                 raise
             return Outcome(report=report)
         log = home / "logs" / "runs" / f"{request.run_id}.log"
@@ -119,6 +114,16 @@ class OpenHandler(Handler):
             )
         report.update(pid=process.pid, log=str(log))
         return Outcome(report=report)
+
+
+def _stop(process: subprocess.Popen) -> None:
+    """After Ctrl-C: the server got it too and is shutting down; give it time, then kill."""
+    from debox.storage import project
+
+    try:
+        process.wait(timeout=STOP_GRACE)
+    except BaseException:  # still running, or a second Ctrl-C: stop waiting
+        project.kill_tree(process)
 
 
 def _detached() -> dict[str, Any]:

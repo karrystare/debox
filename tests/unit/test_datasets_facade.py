@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 
 import pytest
 
@@ -93,25 +94,29 @@ def test_strip_hook_threshold(home, monkeypatch):
     assert model["content"]["cells"][0]["execution_count"] is None
 
 
-def test_wait_ctrl_c_stops_the_server_group(home, monkeypatch):
-    """--wait: the server gets its own process group, so Ctrl-C reaches debox only, which
-    then stops the whole tree (SIGTERM first: kernels shut down cleanly)."""
+def test_wait_ctrl_c_lets_the_server_stop(home, monkeypatch):
+    """--wait: the server shares the terminal's process group, so Ctrl-C and closing the window
+    reach it directly; debox waits for it to stop, and kills it only if it does not."""
     import importlib.util
 
     from debox.lake import notebook
     from debox.storage import project
 
-    seen, killed = {}, []
+    seen, killed, waits = {}, [], []
 
     class Server:
         pid = 4242
 
-        def wait(self):
-            raise KeyboardInterrupt
+        def __init__(self, stops: bool):
+            self.stops = stops
 
-    def popen(argv, **kwargs):
-        seen.update(kwargs)
-        return Server()
+        def wait(self, timeout=None):
+            waits.append(timeout)
+            if timeout is None:
+                raise KeyboardInterrupt
+            if not self.stops:
+                raise subprocess.TimeoutExpired("jupyter", timeout)
+            return 0
 
     real_find_spec = importlib.util.find_spec
     monkeypatch.setattr(
@@ -119,9 +124,19 @@ def test_wait_ctrl_c_stops_the_server_group(home, monkeypatch):
         "find_spec",
         lambda n, *a: object() if n == "jupyterlab" else real_find_spec(n, *a),
     )
-    monkeypatch.setattr(notebook.subprocess, "Popen", popen)
     monkeypatch.setattr(project, "kill_tree", killed.append)
-    with pytest.raises(KeyboardInterrupt):
-        debox.run("notebook.open", {"wait": True}, settings={"home": str(home)})
-    assert len(killed) == 1 and isinstance(killed[0], Server)
-    assert seen.get("start_new_session") or seen.get("creationflags")
+    for stops in (True, False):
+        server = Server(stops)
+
+        def popen(argv, server=server, **kwargs):
+            seen.update(kwargs)
+            return server
+
+        monkeypatch.setattr(notebook.subprocess, "Popen", popen)
+        with pytest.raises(KeyboardInterrupt):
+            debox.run("notebook.open", {"wait": True}, settings={"home": str(home)})
+        assert killed == ([] if stops else [server])
+    assert waits == [None, notebook.STOP_GRACE, None, notebook.STOP_GRACE]
+    assert "start_new_session" not in seen and "creationflags" not in seen
+    config = json.loads((home / "state/notebook/jupyter_server_config.json").read_text("utf-8"))
+    assert config["ServerApp"]["answer_yes"] is True
