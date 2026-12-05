@@ -34,6 +34,7 @@ utils = [
     "fastavro>=1.9,<2",
     "paramiko>=3.4,<6",
     "websockets>=16,<17",
+    "pyarrow>=17,<27",
 ]
 
 [build-system]

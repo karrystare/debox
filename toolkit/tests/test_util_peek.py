@@ -106,3 +106,17 @@ def test_human_output_has_table(tmp_path, capsys, monkeypatch):
 
 def test_self_test(capsys):
     assert pk.main(["--self-test"], {}) == 0
+
+
+def test_excel_row_with_empty_last_cell(tmp_path, capsys, monkeypatch):
+    import openpyxl
+
+    book = openpyxl.Workbook(write_only=True)
+    sheet = book.create_sheet("data")
+    for row in (["id", "name", "amount"], [1, "An", 10.5], [2, "Bình", 20], [3, "Chi", None]):
+        sheet.append(row)
+    path = tmp_path / "short.xlsx"
+    book.save(path)
+    code, data = _run([str(path)], capsys, monkeypatch, tmp_path)
+    assert code == 0
+    assert [c["name"] for c in data["result"]["columns"]] == ["id", "name", "amount"]

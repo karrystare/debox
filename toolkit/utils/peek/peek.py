@@ -571,8 +571,11 @@ def excel_to_csv(path: Path, sheet: str | None, folder: Path) -> tuple[Path, str
         target = folder / "sheet.csv"
         with target.open("w", newline="", encoding="utf-8") as handle:
             writer = csv.writer(handle)
+            width = 0
             for row in book[chosen].iter_rows(values_only=True):
-                writer.writerow(["" if v is None else v for v in row])
+                width = width or len(row)  # read-only mode drops empty trailing cells: pad back
+                cells = ["" if v is None else v for v in row]
+                writer.writerow(cells + [""] * (width - len(cells)))
         return target, chosen, names
     finally:
         book.close()

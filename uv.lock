@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.12.*"
 
 [[package]]
@@ -455,6 +455,7 @@ utils = [
     { name = "paramiko", specifier = ">=3.4,<6" },
     { name = "psutil", specifier = ">=6,<8" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
+    { name = "pyarrow", specifier = ">=17,<27" },
     { name = "pyjwt", specifier = ">=2.9,<3" },
     { name = "pymssql", specifier = ">=2.3,<3" },
     { name = "pymysql", specifier = ">=1.1,<2" },

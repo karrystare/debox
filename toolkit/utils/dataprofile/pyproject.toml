@@ -1,0 +1,17 @@
+[project]
+name = "kit-dataprofile"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["duckdb>=1.1,<3", "openpyxl>=3.1,<4"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Data profile"
+summary = "Per-column statistics for CSV, Parquet, JSON or Excel: nulls, distinct counts, min/max, top values and pattern shapes like 999-AAA."
+engine = "files"
+script = "dataprofile.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "data", "duckdb", "profile"]
