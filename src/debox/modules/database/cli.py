@@ -178,6 +178,48 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     extract.set_defaults(build=_extract_request)
 
+    dump = commands.add_parser(
+        "dump",
+        allow_abbrev=False,
+        help="every table of a schema into a storage scope (dumps/...), with dump.json",
+        description="Extract each table of a schema to dumps/<profile>/<date>-<run8>/<SCHEMA>/"
+        "<TABLE>/part-0000.parquet with the extract type rules and limits. A failed table "
+        "makes the run partial; --resume RUN_ID skips tables whose files verify.",
+    )
+    _connection_arguments(dump)
+    dump.add_argument("--schema", required=True)
+    dump.add_argument("--include", action="append", default=[], help="table glob (repeatable)")
+    dump.add_argument("--exclude", action="append", default=[], help="table glob (repeatable)")
+    dump.add_argument("--with-ddl", action="store_true", help="add ddl.sql per table")
+    dump.add_argument("--jobs", type=int, help="tables at once, one connection each (default 2)")
+    dump.add_argument("--resume", metavar="RUN_ID", help="continue an earlier dump")
+    dump.add_argument("--publish", action="store_true", help="also publish each table")
+    dump.add_argument("--max-rows", type=int, help="row limit per table (default 1,000,000)")
+    dump.add_argument("--max-bytes", type=int, help="in-memory limit per table (default 2 GiB)")
+    dump.set_defaults(
+        build=lambda a: (
+            "db.dump",
+            {
+                **_connection_params(a),
+                "schema": a.schema,
+                **{
+                    k: v
+                    for k, v in {
+                        "include": a.include,
+                        "exclude": a.exclude,
+                        "with_ddl": a.with_ddl,
+                        "jobs": a.jobs,
+                        "resume": a.resume,
+                        "publish": a.publish,
+                        "max_rows": a.max_rows,
+                        "max_bytes": a.max_bytes,
+                    }.items()
+                    if v
+                },
+            },
+        )
+    )
+
     diff = commands.add_parser(
         "catalog-diff",
         help="compare two catalog snapshots (local; coverage-aware)",
@@ -292,6 +334,7 @@ def _connection_arguments(parser: argparse.ArgumentParser) -> None:
     group.add_argument("--service", dest="service_name", help="Oracle service name (with --host)")
     group.add_argument("--database", help="PostgreSQL database name (with --host)")
     group.add_argument("--user", help="database user")
+    group.add_argument("--path", help="SQLite: a database file, or scope:<scope>/<file>")
     group.add_argument(
         "--password-env",
         metavar="VAR",
@@ -321,6 +364,7 @@ def _connection_params(args: argparse.Namespace) -> dict[str, Any]:
         "service_name": args.service_name,
         "database": args.database,
         "user": args.user,
+        "path": args.path,
         "password_env": args.password_env,
         "timeout": args.timeout,
         "profile": args.profile,

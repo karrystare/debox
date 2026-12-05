@@ -41,6 +41,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     source.add_argument("--all", action="store_true", help="re-create every view from the pins")
     attach.add_argument("--pattern", help="glob inside the scope, e.g. '**/*.csv'")
     attach.add_argument("--as", dest="view", help="view name (default from the source)")
+    attach.add_argument(
+        "--as-schema", dest="as_schema", help="a db dump scope: one view per table in this schema"
+    )
     attach.set_defaults(
         build=lambda a: (
             "ws.attach",
@@ -49,6 +52,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
                 dataset=a.dataset,
                 scope=a.scope,
                 pattern=a.pattern,
+                as_schema=a.as_schema,
                 all=a.all or None,
                 **{"as": a.view},
             ),

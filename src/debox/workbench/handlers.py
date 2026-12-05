@@ -131,7 +131,7 @@ class AttachHandler(WorkbenchHandler):
     """
 
     name = "ws.attach"
-    accepts = frozenset({"dataset", "scope", "pattern", "as", "all"})
+    accepts = frozenset({"dataset", "scope", "pattern", "as", "as_schema", "all"})
 
     def run(self, ws, params, request):
         sources = [k for k in ("dataset", "scope", "all") if params.get(k)]
@@ -150,6 +150,8 @@ class AttachHandler(WorkbenchHandler):
                 con.close()
             spec = {"dataset": version["dataset"], "version_id": version["version_id"]}
             default = version["dataset"]
+        elif "as_schema" in params:
+            return self._dump(ws, definition, params)
         else:
             if "pattern" not in params:
                 raise _invalid("MISSING_PARAMS", "A scope input needs a pattern (a glob).")
@@ -174,6 +176,30 @@ class AttachHandler(WorkbenchHandler):
         definition["inputs"][view] = spec
         ws.save(definition)
         return Outcome(report={"view": view, "input": spec})
+
+    def _dump(self, ws, definition, params):
+        """One view per finished table of a ``db.dump`` scope, in DuckDB schema ``as_schema``."""
+        schema = check_view_name(params["as_schema"])
+        scope = open_scope(self.home, params["scope"])
+        try:
+            dump = json.loads(scope.path("dump.json", parents=False).read_text(encoding="utf-8"))
+        except FileNotFoundError as exc:
+            raise _invalid("NOT_A_DUMP", f"{scope.name} has no dump.json.") from exc
+        views = {}
+        for table in dump.get("tables", []):
+            if table.get("status") in ("ok", "truncated") and table.get("files"):
+                name = check_view_name(re.sub(r"[^a-z0-9_]", "_", table["table"].lower()))
+                views[f"{schema}.{name}"] = {
+                    "scope": scope.name,
+                    "format": "parquet",
+                    "files": [{"path": f["path"], "sha256": f["sha256"]} for f in table["files"]],
+                }
+        if not views:
+            raise _invalid("NO_FILES", f"{scope.name} has no finished tables.")
+        self.attach(ws, views, verify=True)
+        definition["inputs"].update(views)
+        ws.save(definition)
+        return Outcome(metrics={"views": len(views)}, report={"views": sorted(views)})
 
 
 class SqlHandler(WorkbenchHandler):

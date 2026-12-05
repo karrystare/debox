@@ -930,11 +930,21 @@ Fetches land in a run scope that stays `open` until marked done, so nothing is d
 
 ### Task 3.17: Database dump to a scope (`db.dump`, S2)
 
-- [ ] `db.dump --profile P --schema S [--include 'CUST*'] [--exclude …] [--with-ddl] [--jobs 2]` writes `dumps/<profile>/<date>-<run8>/<SCHEMA>/<TABLE>/part-*.parquet` plus `dump.json` (per table: status, rows, columns with native types, files, sha256, warnings). It uses each table's `extract` capability with the same type rules and budgets as `db.extract`, and `--with-ddl` adds DDL via the `ddl` capability.
-- [ ] A failed table makes the run `partial` and the others still complete. `--resume RUN_ID` skips tables whose files verify. `--jobs` is bounded by a connection semaphore (default 2) and cancels cleanly on Ctrl-C.
-- [ ] Unlike a dataset, a dump is a scope; `--publish` turns each table into a dataset version. `ws.attach scope:dumps/<…> --as-schema S` creates one DuckDB view per table from `dump.json`, so a dump is queryable immediately.
-- [ ] Integration (Oracle): dump `DEBOX_OWNER` → attach → per-table counts equal the source; the reader-only role yields `partial` with the denied tables named.
-- [ ] Commit: `feat: database dump to storage scope`.
+- [x] `db.dump --profile P --schema S [--include 'CUST*'] [--exclude …] [--with-ddl] [--jobs 2]` writes `dumps/<profile>/<date>-<run8>/<SCHEMA>/<TABLE>/part-*.parquet` plus `dump.json` (per table: status, rows, columns with native types, files, sha256, warnings). It uses each table's `extract` capability with the same type rules and budgets as `db.extract`, and `--with-ddl` adds DDL via the `ddl` capability.
+- [x] A failed table makes the run `partial` and the others still complete. `--resume RUN_ID` skips tables whose files verify. `--jobs` is bounded by a connection semaphore (default 2) and cancels cleanly on Ctrl-C.
+- [x] Unlike a dataset, a dump is a scope; `--publish` turns each table into a dataset version. `ws.attach scope:dumps/<…> --as-schema S` creates one DuckDB view per table from `dump.json`, so a dump is queryable immediately.
+- [x] Integration (Oracle): dump `DEBOX_OWNER` → attach → per-table counts equal the source; the reader-only role yields `partial` with the denied tables named.
+- [x] Commit: `feat: database dump to storage scope`.
+
+  *As built:* `modules/database/dump.py` (`db.dump`, `debox db dump`) and `ws.attach --as-schema` (views `S.table`; `workspace.toml` keys are quoted).
+  - Tables come from the adapter's `catalog` capability (objects of type `table`); `--include` / `--exclude` are case-insensitive globs.
+  - One `part-0000.parquet` per table, written to `.<TABLE>.partial` then renamed. Limits are per table (`--max-rows`, `--max-bytes`, as in `db.extract`).
+  - `--jobs` is a thread pool with one connection per table. Ctrl-C cancels pending tables, and the handler's shutdown closes open connections.
+  - A catalog that only shows accessible objects cannot name tables the account cannot see. An exact `--include` name that is not visible becomes a failed `TABLE_NOT_VISIBLE` entry; without `--include`, the run warns `VISIBILITY_REDUCED`.
+  - Oracle hides ungranted tables from `ALL_OBJECTS`, so the integration test names them in `--include`. PostgreSQL lists them and they fail with `42501`.
+  - `--publish` makes datasets named `<schema>.<table>`, lower case, hard-linked from the scope.
+  - `db.dump` also needs the `catalog` capability, so every built-in adapter (Oracle, PostgreSQL, SQLite) supports it.
+
 
 ### Task 3.18: SFTP transport
 

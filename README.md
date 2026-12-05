@@ -112,6 +112,12 @@ silently. Archives are listed by `file inspect`, read in place with a
 member path (`--path 'batch.zip!/data/a.csv'`) or extracted with `debox file unpack inbox
 batch.zip`; unsafe paths, links, bombs and oversized archives are refused.
 
+`debox db dump --profile P --schema S [--include 'CUST*'] [--with-ddl] [--publish]` copies
+every table of a schema into a `dumps/...` storage scope with a `dump.json`; a failed table
+makes the run partial, `--resume RUN_ID` finishes it, and `debox ws attach W --scope
+dumps/... --as-schema legacy` queries it at once. SQLite files work as a platform too:
+`--platform sqlite --path scope:inbox/legacy.db`.
+
 `debox ws create|attach|sql|materialize|load-file|export` is a DuckDB workbench. A
 workspace pins exact dataset versions and scope files in `workspace.toml`; `ws sql` is
 read-only and can only see files in DEBOX_HOME. Deleting `workspace.duckdb` loses nothing:

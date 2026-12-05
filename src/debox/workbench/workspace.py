@@ -125,8 +125,12 @@ class Workspace:
     def view_sql(self, view: str, spec: Mapping[str, Any]) -> str:
         reader = READERS[spec.get("format", "parquet")]
         files = self.input_files(spec)
+        schema, _, name = view.rpartition(".")  # "s.t" from ws.attach --as-schema
+        create = f"CREATE SCHEMA IF NOT EXISTS {_ident(schema)}; " if schema else ""
+        qualified = f"{_ident(schema)}.{_ident(name)}" if schema else _ident(view)
         return (
-            f"CREATE OR REPLACE VIEW {_ident(view)} AS SELECT * FROM {reader}({_sql_list(files)})"
+            f"{create}CREATE OR REPLACE VIEW {qualified} AS SELECT * FROM {reader}"
+            f"({_sql_list(files)})"
         )
 
     def input_files(self, spec: Mapping[str, Any], *, verify: bool = False) -> list[str]:
@@ -172,8 +176,12 @@ def to_toml(document: Mapping[str, Any]) -> str:
     for key, table in document.items():
         if isinstance(table, Mapping):
             lines += ["", f"[{key}]"]
-            lines += [f"{k} = {_value(v)}" for k, v in sorted(table.items()) if v is not None]
+            lines += [f"{_key(k)} = {_value(v)}" for k, v in sorted(table.items()) if v is not None]
     return "\n".join(lines) + "\n"
+
+
+def _key(key: str) -> str:
+    return key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else json.dumps(key, ensure_ascii=False)
 
 
 def _value(value: Any) -> str:

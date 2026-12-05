@@ -90,7 +90,10 @@ def register(
             lambda cls=cls: cls(adapters, profiles, datasets),
             safety_tier=cls.safety_tier,
         )
+    from . import dump
     from .catalog_diff import CatalogDiffHandler
+
+    dump.register(dispatcher, adapters, profiles, datasets)
 
     dispatcher.register(
         CatalogDiffHandler.name,
