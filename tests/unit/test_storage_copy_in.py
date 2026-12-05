@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import shutil
+import stat
 import subprocess
 import uuid
 
@@ -91,7 +93,8 @@ def test_copy_in_creates_exclude_when_info_dir_missing(run, home, project):
 
 def test_copy_in_warns_without_git_repo(run, home, project):
     publish(home)
-    shutil.rmtree(project / ".git")
+    # git's object files are read-only, which Windows won't delete without a chmod
+    shutil.rmtree(project / ".git", onexc=lambda f, p, e: (os.chmod(p, stat.S_IWRITE), f(p)))
     out = run("storage.copy_in", scope="p", source="rates")
     assert out.result.status is Status.SUCCESS
     assert [w.code for w in out.result.warnings] == ["NOT_EXCLUDED"]
