@@ -67,6 +67,15 @@ class Datasets:
     def history(self, table: str, *, limit: int | None = None) -> Rows:
         return Rows(self._call("lake.history", table=table, limit=limit).report["commits"])
 
+    def drop(self, table: str) -> Item:
+        """Move a table to the storage trash; ``storage restore TRASH_ID`` brings it back."""
+        return Item({"kind": "table", "name": table, **self._call("lake.drop", table=table).report})
+
+    def check(self, *, lake: str | None = None) -> Rows:
+        """Problems found in the lakes, one row each (empty: every lake is healthy)."""
+        out = self._call("lake.check", lake=lake)
+        return Rows({"code": w.code, "message": w.message} for w in out.result.warnings)
+
     def refresh(self) -> list[str]:
         return list(self._call("lake.refresh").report["tables"])
 

@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from debox.contracts import ErrorCategory, Issue
 from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import paths
+from debox.storage import scope as scopes
+from debox.storage.config import LAKE_TOML, read_lake_toml
 
 from . import core
 from .engine import SCRATCH, LakeEngine
@@ -309,6 +311,77 @@ class RefreshHandler(LakeHandler):
         )
 
 
+class DropHandler(LakeHandler):
+    """Move a table to the storage trash (``storage restore`` brings it back)."""
+
+    name = "lake.drop"
+    safety_tier = "S1"  # changes local files
+    requires = frozenset({"table"})
+
+    def run(self, params):
+        ref = core.resolve(self.home, params["table"])
+        trash_id = scopes.trash(ref.scope, ref.table, lake_table=True)
+        if self.engine.home is not None:
+            self.engine.refresh()  # this session stops seeing it at once
+        return Outcome(report={"table": ref.name, "trash_id": trash_id})
+
+
+class CheckHandler(LakeHandler):
+    """Read-only health check: what in a lake is not a readable, well-named Delta table, and
+    whether ``lake.toml`` still matches the scope record."""
+
+    name = "lake.check"
+    accepts = frozenset({"lake"})
+
+    def run(self, params):
+        deltalake = core.deltalake_module()
+        lakes, issues = [], []
+        for scope in scopes.lakes(self.home):
+            if params.get("lake") not in (None, scope.alias) or not scope.root.is_dir():
+                continue
+            found: list[Issue] = []
+            tables = 0
+            for entry in sorted(scope.root.iterdir()):
+                where = f"{scope.name}/{entry.name}"
+                if entry.name == LAKE_TOML:
+                    continue
+                if not (entry / core.DELTA_LOG).is_dir():
+                    found.append(Issue("STRAY_ENTRY", f"{where} is not a Delta table."))
+                elif not core.LAKE_NAME.match(entry.name):
+                    found.append(
+                        Issue("BAD_TABLE_NAME", f"{where}: table names are a-z, 0-9, '_' or '-'.")
+                    )
+                else:
+                    try:
+                        deltalake.DeltaTable(str(entry))
+                        tables += 1
+                    except Exception as exc:  # any deltalake error: the table can't be read
+                        found.append(
+                            Issue("BAD_TABLE", f"{where} can't be read ({type(exc).__name__}).")
+                        )
+            record = scope.record()
+            mirror = read_lake_toml(scope.root)
+            if mirror is None or any(
+                mirror.get(key) != record.get(key) for key in ("alias", "classification")
+            ):
+                found.append(
+                    Issue(
+                        "LAKE_TOML_DRIFT",
+                        f"{scope.name}/{LAKE_TOML} is missing or doesn't match the scope; "
+                        "storage mark --alias rewrites it.",
+                    )
+                )
+            lakes.append(
+                {"lake": scope.alias, "scope": scope.name, "tables": tables, "issues": len(found)}
+            )
+            issues += found
+        return Outcome(
+            metrics={"lakes": len(lakes), "issues": len(issues)},
+            warnings=tuple(issues),
+            report={"lakes": lakes},
+        )
+
+
 HANDLERS = (
     TablesHandler,
     DescribeHandler,
@@ -317,6 +390,8 @@ HANDLERS = (
     HistoryHandler,
     SqlHandler,
     RefreshHandler,
+    DropHandler,
+    CheckHandler,
 )
 
 

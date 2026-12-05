@@ -21,6 +21,6 @@
 - [x] Update the README and the existing tests that used `mark --kind`.
 
 ### Task B: lake write guard, `lake.drop`, `lake.check`
-- [ ] Tests: each write path → `LAKE_READ_ONLY` (mkdir, a fetch-style `Scope.path`, move in and out, path delete, a SQLite `scope:` path into a lake); whole-lake delete still works; `lake.drop` then restore; each `lake.check` finding; `ds.drop` and `ds.check`.
-- [ ] Implement the guard in `Scope.path`/`Scope` and at the move, delete and SQLite call sites, plus `lake.drop` and `lake.check` handlers, CLI and facade.
-- [ ] README.
+- [x] Tests: each write path → `LAKE_READ_ONLY` (mkdir, a fetch-style `Scope.path`, move in and out, path delete, a SQLite `scope:` path into a lake); whole-lake delete still works; `lake.drop` then restore; each `lake.check` finding; `ds.drop` and `ds.check`.
+- [x] Implement the guard in `Scope.path`/`Scope` and at the move, delete and SQLite call sites, plus `lake.drop` and `lake.check` handlers, CLI and facade.
+- [x] README.

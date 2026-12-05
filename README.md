@@ -99,7 +99,14 @@ the project folder.
 
 A scope can also be a **lake** (`storage create lake SCOPE [--alias A] [--classification C]`):
 a folder whose direct sub-folders are Delta tables, plus a `lake.toml` debox writes so the
-folder describes itself (alias, classification, purpose; rewritten when they change). Each lake has an alias,
+folder describes itself (alias, classification, purpose; rewritten when they change). A lake
+changes only through Datasets (`ds.write`, `ds.drop`): storage commands that would write into
+one (`mkdir`, `move` in or out, deleting or restoring a path, fetch/api/load outputs,
+`file.unpack`, a SQLite `scope:` path) fail with `LAKE_READ_ONLY`. Deleting or renaming the
+whole lake still works. `debox lake drop sales.orders` moves a table to the storage trash
+(`storage restore TRASH_ID` brings it back), and `debox lake check [--lake ALIAS]` reports
+anything that isn't a healthy table: stray files or folders (`STRAY_ENTRY`), unreadable tables
+(`BAD_TABLE`), bad names (`BAD_TABLE_NAME`) and a `lake.toml` out of step (`LAKE_TOML_DRIFT`). Each lake has an alias,
 its schema name in DuckDB, which defaults to the last segment of the scope name (`work/2026.q3`
 becomes `2026_q3`); `storage mark SCOPE --alias NAME` changes it, and two lakes can't share
 one. Like projects, lakes hold plain folders only. Deleting the scope deletes its tables;

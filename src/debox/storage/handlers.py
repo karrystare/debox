@@ -266,7 +266,9 @@ class MoveHandler(StorageHandler):
     accepts = frozenset({"to_scope"})
 
     def run(self, params):
-        source = self._scope(params["scope"]).path(params["path"], parents=False)
+        origin = self._scope(params["scope"])
+        origin.check_writable("moving files out")
+        source = origin.path(params["path"], parents=False)
         if not source.exists():
             raise _invalid("NOT_FOUND", f"No {params['path']!r} in scope {params['scope']}.")
         target_scope = self._scope(params.get("to_scope", params["scope"]))

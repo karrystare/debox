@@ -206,6 +206,7 @@ def scope_file(settings: Mapping[str, Any] | None, uri: str) -> Path:
             scope = open_scope(home, "/".join(parts[:cut]))
         except HandlerError:
             continue
+        scope.check_writable("opening a database file")  # SQLite creates and writes files
         return scope.path("/".join(parts[cut:]), parents=False)
     raise HandlerError(
         ErrorCategory.INVALID_INPUT,

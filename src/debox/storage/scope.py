@@ -109,13 +109,26 @@ class Scope:
     # -- for code ---------------------------------------------------------------------
 
     def path(self, relative: str, *, parents: bool = True) -> Path:
-        """A plain ``Path`` inside the scope; parent folders are created by default."""
+        """A plain ``Path`` inside the scope; parent folders are created by default. Creating
+        parents means writing, which a lake refuses (its tables change through Datasets)."""
+        if parents:
+            self.check_writable("writing files")
         target = self.root.joinpath(*check_relative(relative).parts)
         self._check_inside(target)
         if parents:
             target.parent.mkdir(parents=True, exist_ok=True)
             self._check_inside(target)  # a parent may have been a link
         return target
+
+    def check_writable(self, action: str) -> None:
+        """Refuse a storage write into a lake: only ``lake.*`` (Datasets) changes its tables."""
+        if self.kind == "lake":
+            raise _invalid(
+                "LAKE_READ_ONLY",
+                f"{self.name} is a lake: its tables change only through Datasets (ds.write, "
+                f"ds.drop), so {action} here is refused. Delete or rename the whole lake with "
+                "storage commands.",
+            )
 
     def child(self, name: str, **record: Any) -> Scope:
         return open_scope(self.home, f"{self.name}/{name}", create=True, **record)
@@ -518,8 +531,11 @@ def rename(scope: Scope, new_name: str) -> Scope:
 # -- trash ----------------------------------------------------------------------------
 
 
-def trash(scope: Scope, relative: str | None) -> str:
-    """Move a file or folder (or the whole scope with its children) to the trash."""
+def trash(scope: Scope, relative: str | None, *, lake_table: bool = False) -> str:
+    """Move a file or folder (or the whole scope with its children) to the trash. Inside a
+    lake only ``lake.drop`` may move something, a whole table (``lake_table``)."""
+    if relative and not lake_table:
+        scope.check_writable("deleting a path")
     if relative:
         source = scope.path(relative, parents=False)
         if not source.exists():
@@ -534,6 +550,8 @@ def trash(scope: Scope, relative: str | None) -> str:
         for s in [scope, *children(scope)]:
             records[s.name] = s.record()
     item = {"scope": scope.name, "path": relative, "deleted_at": _now(), "records": records}
+    if lake_table:
+        item["lake_table"] = True
     (slot / "item.json").write_text(json.dumps(item, ensure_ascii=False), encoding="utf-8")
     if source.exists():
         shutil.move(source, slot / "data")
@@ -554,7 +572,9 @@ def restore(home: Path, trash_id: str) -> dict[str, Any]:
     except FileNotFoundError as exc:
         raise _invalid("NOT_FOUND", "No such trash item.") from exc
     scope = Scope(Path(home), item["scope"])
-    target = scope.path(item["path"]) if item["path"] else scope.root
+    if item["path"] and not item.get("lake_table"):
+        scope.check_writable("restoring a path")  # a dropped table may come back; nothing else
+    target = scope.path(item["path"], parents=False) if item["path"] else scope.root
     if target.exists() and (item["path"] or any(target.iterdir())):
         raise _invalid("FILE_EXISTS", f"{item['scope']}/{item['path'] or ''} exists again.")
     state = Path(home) / PROJECTS_DIR / item["scope"]

@@ -56,6 +56,14 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     history.add_argument("--limit", type=int)
     history.set_defaults(build=lambda a: ("lake.history", _drop_none(table=a.table, limit=a.limit)))
 
+    drop = _command(commands, "drop", "move a table to the storage trash (storage restore undoes)")
+    drop.add_argument("table", help="LAKE.TABLE")
+    drop.set_defaults(build=lambda a: ("lake.drop", {"table": a.table}))
+
+    check = _command(commands, "check", "report what in a lake is not a healthy Delta table")
+    check.add_argument("--lake", help="only this lake (its alias)")
+    check.set_defaults(build=lambda a: ("lake.check", _drop_none(lake=a.lake)))
+
 
 def register_notebook(subparsers: argparse._SubParsersAction) -> None:
     notebook = subparsers.add_parser(

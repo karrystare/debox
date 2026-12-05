@@ -295,5 +295,6 @@ class UnpackHandler(FileHandler):
             purpose=self.name,
             created_by=f"{self.name} {self.request_run_id}",
         )
+        target.check_writable("unpacking")
         files = archive.unpack(path, target.root, _max_unpack(scope.home), depth)
         return Outcome(metrics={"files": len(files)}, report={"scope": target.name, "files": files})
