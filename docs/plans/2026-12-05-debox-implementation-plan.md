@@ -649,10 +649,13 @@ CREATE TABLE artifacts (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, bytes INTEG
 
 ### Task 3.3: Catalog diff (`db.catalog_diff`, S0)
 
-- [ ] Two snapshot dirs (`CatalogSnapshot.load` + `verify`), read with DuckDB `read_json`. Match on `(schema, name, object_type)` case-insensitively and show the native case. Statuses: `added|removed|changed|uncertain_removal`. A removal is uncertain when the newer snapshot's coverage for that dataset is `partial`/`denied` or its visibility is `accessible`.
-- [ ] A cross-engine diff compares normalized types and lists native pairs as documented differences.
-- [ ] Output: a `DatasetWriter` version named `catalog-diff.<a>.<b>`.
-- [ ] Commit: `feat: coverage-aware catalog diff`.
+- [x] Two snapshot dirs (`CatalogSnapshot.load` + `verify`), read with DuckDB `read_json`. Match on `(schema, name, object_type)` case-insensitively and show the native case. Statuses: `added|removed|changed|uncertain_removal`. A removal is uncertain when the newer snapshot's coverage for that dataset is `partial`/`denied` or its visibility is `accessible`.
+- [x] A cross-engine diff compares normalized types and lists native pairs as documented differences.
+- [x] Output: a `DatasetWriter` version named `catalog-diff.<a>.<b>`.
+- [x] Commit: `feat: coverage-aware catalog diff`.
+
+  *As built:* `debox db catalog-diff A B` (`db.catalog_diff`, S0). Rows are read with `CatalogSnapshot.read_rows` (the contract's reader; no DuckDB needed) after `verify` (`INTEGRITY_FAILED` otherwise). Objects and columns are diffed; an object is `changed` when its columns changed, and a column when its type or nullability changed. Uncertainty uses the newer snapshot's coverage of `objects`/`columns` (`partial`, `denied`, or visibility `accessible`). Across engines columns compare by `logical_type`; equal logical types with different native types are listed in `report.type_pairs`. Output dataset `catalog-diff.<a[:8]>.<b[:8]>` (or `--dataset`), indexed like extracts.
+
 
 ### Task 3.4: Profiling and quality (`dataset.profile`, `dataset.check`)
 

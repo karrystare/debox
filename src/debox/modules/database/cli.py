@@ -178,6 +178,29 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     extract.set_defaults(build=_extract_request)
 
+    diff = commands.add_parser(
+        "catalog-diff",
+        help="compare two catalog snapshots (local; coverage-aware)",
+        description="Compare two catalog snapshots. A is the older, B the newer. The result "
+        "is published as a dataset version; removals the newer snapshot could not see are "
+        "reported as uncertain_removal.",
+    )
+    diff.add_argument("a", help="older snapshot directory")
+    diff.add_argument("b", help="newer snapshot directory")
+    diff.add_argument("--dataset", help="dataset name (default catalog-diff.<a>.<b>)")
+    diff.add_argument(
+        "--json",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="print the structured execution result on stdout",
+    )
+    diff.set_defaults(
+        build=lambda args: (
+            "db.catalog_diff",
+            {"a": args.a, "b": args.b, **({"dataset": args.dataset} if args.dataset else {})},
+        )
+    )
+
     ddl = commands.add_parser(
         "ddl",
         allow_abbrev=False,

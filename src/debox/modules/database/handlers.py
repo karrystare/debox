@@ -113,6 +113,13 @@ def register(
             lambda cls=cls: cls(adapters, profiles, datasets),
             safety_tier=cls.safety_tier,
         )
+    from .catalog_diff import CatalogDiffHandler
+
+    dispatcher.register(
+        CatalogDiffHandler.name,
+        lambda: CatalogDiffHandler(datasets),
+        safety_tier=CatalogDiffHandler.safety_tier,
+    )
 
 
 class DatabaseHandler(Handler):
