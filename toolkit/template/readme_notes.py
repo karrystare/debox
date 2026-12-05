@@ -744,6 +744,46 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**Results:** `--out` writes one CSV per result set (`003.csv`, or `003_1.csv` and "
         "`003_2.csv` when a statement returns several), at most `--max-rows` rows each.",
     ],
+    "kafkalag": [
+        "**Rights:** Describe on the consumer groups and on their topics. Nothing joins a group "
+        "or commits, so running it cannot move a consumer.",
+        "**No commit** means the group reads the partition but never committed an offset there; "
+        "the whole partition counts as lag, as it would after a restart from the beginning.",
+        "**In a scheduler:** `--warn 1000` exits 1 when any partition is 1000 or more behind.",
+    ],
+    "kafkatopics": [
+        "**Health checks:** a partition with no leader (offline) or with fewer in-sync replicas "
+        "than `min.insync.replicas` exits 1, because producers with `acks=all` fail there. "
+        "Replicas out of sync, leaders off their preferred broker and leader skew are warnings.",
+        "**Configs:** a `*` marks a value set on the topic rather than inherited. Reading configs "
+        "needs DescribeConfigs; without it the configs are skipped with a warning.",
+    ],
+    "kafkaproduce": [
+        "**The one Kafka tool that writes.** Topics are never created, every line is checked "
+        "before the first message is sent, and `--dry-run` sends nothing.",
+        "**File formats:** `lines` (one message per line), `jsonl` (each line a JSON value, "
+        'sent compact) or `envelope` (`{"key": ..., "value": ..., "headers": {...}, '
+        '"partition": n}` per line). `.jsonl` and `.ndjson` files default to `jsonl`.',
+        "**Delivery:** `acks=all`; the run waits for every confirmation and lists the errors of "
+        "any message that was not confirmed.",
+    ],
+    "schemaregistry": [
+        "**Before you register:** `--check new.avsc` asks the registry itself whether the "
+        "schema is compatible with the latest version under the subject's rule (BACKWARD, "
+        "FULL, ...), and prints its reasons when it is not. Nothing is registered.",
+        "**Works with** Confluent Platform and Cloud, Redpanda, Karapace and other registries "
+        "that speak the Confluent API. `.proto` and `.json` files are sent as Protobuf and "
+        "JSON Schema.",
+    ],
+    "avrodecode": [
+        "**Input:** a file with the raw bytes, `--hex` or `--base64` (kafkatail shows values it "
+        "cannot decode as hex). Avro container files (`Obj` header) carry their own schema.",
+        "**Protobuf** is decoded without the `.proto` file: fields are listed by number with "
+        "their wire type, nested messages and text are recognised. Compare the numbers with "
+        "the schema the registry shows (`schemaregistry <subject>`).",
+        "**Leftover bytes** after an Avro record mean the schema is not the one the producer "
+        "used; check the schema id in the message.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

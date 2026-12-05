@@ -878,6 +878,73 @@ jobs:
             bash "$RUNNER_TEMP/live.sh" kafkatail 0 orders --from beginning
           bash "$RUNNER_TEMP/live.sh" kafkatail 2 never-made
           KAFKATAIL_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" kafkatail 3 orders
+      - name: Kafka utilities (kafkaproduce, kafkalag, kafkatopics, schemaregistry, avrodecode)
+        env:
+          BOOT: 127.0.0.1:9094
+          ADMIN_PW: "kitAdmin-pw1"
+        run: |
+          live="$RUNNER_TEMP/live.sh"
+          for prefix in KAFKAPRODUCE KAFKALAG KAFKATOPICS; do
+            export ${prefix}_BOOTSTRAP=$BOOT ${prefix}_SECURITY=sasl_plaintext
+            export ${prefix}_USER=admin ${prefix}_PASSWORD=$ADMIN_PW
+          done
+          # Produce: envelopes with keys and headers; unknown topic; a login without Write.
+          printf '%s\n' '{"key": "1", "value": {"id": 1}, "headers": {"source": "kit"}}' \
+            '{"key": "2", "value": {"id": 2}}' '{"key": "3", "value": {"id": 3}, "partition": 2}' \
+            > "$RUNNER_TEMP/orders.jsonl"
+          bash "$live" kafkaproduce 0 "$RUNNER_TEMP/orders.jsonl" --topic orders --format envelope
+          bash "$live" kafkaproduce 2 --topic never-made --value x
+          KAFKAPRODUCE_USER=kit KAFKAPRODUCE_PASSWORD="kitKafka-pw1" \
+            bash "$live" kafkaproduce 3 --topic orders --value x
+          # Read one message as group kit-lag, so the group has lag on the rest.
+          docker exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server $BOOT \
+            --consumer.config /tmp/a.p --topic orders --group kit-lag --from-beginning \
+            --max-messages 1 --timeout-ms 20000
+          bash "$live" kafkalag 0 kit-lag
+          bash "$live" kafkalag 1 kit-lag --warn 1
+          bash "$live" kafkalag 0
+          bash "$live" kafkalag 2 ghost-group
+          bash "$live" kafkatopics 0
+          bash "$live" kafkatopics 0 "__*" --internal
+          bash "$live" kafkatopics 2 "nothing*"
+          # A Schema Registry on the same broker, one registered schema.
+          docker run -d --network host --name registry \
+            -e SCHEMA_REGISTRY_HOST_NAME=localhost \
+            -e SCHEMA_REGISTRY_LISTENERS=http://0.0.0.0:8081 \
+            -e SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS=SASL_PLAINTEXT://$BOOT \
+            -e SCHEMA_REGISTRY_KAFKASTORE_SECURITY_PROTOCOL=SASL_PLAINTEXT \
+            -e SCHEMA_REGISTRY_KAFKASTORE_SASL_MECHANISM=PLAIN \
+            -e SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR=1 \
+            -e "SCHEMA_REGISTRY_KAFKASTORE_SASL_JAAS_CONFIG=org.apache.kafka.common.security.plain.PlainLoginModule required username=\"admin\" password=\"$ADMIN_PW\";" \
+            confluentinc/cp-schema-registry:7.7.1
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8081/subjects > /dev/null && break; sleep 2; done
+          v1='{"type":"record","name":"Order","fields":[{"name":"id","type":"long"},{"name":"customer","type":"string"}]}'
+          id=$(python3 -c 'import json,sys; print(json.dumps({"schema": sys.argv[1]}))' "$v1" \
+            | curl -sf -X POST -H 'Content-Type: application/vnd.schemaregistry.v1+json' \
+              --data @- http://127.0.0.1:8081/subjects/orders-value/versions \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          export SCHEMAREGISTRY_URL=http://127.0.0.1:8081
+          bash "$live" schemaregistry 0
+          bash "$live" schemaregistry 0 orders-value
+          bash "$live" schemaregistry 2 ghost-value
+          echo '{"type":"record","name":"Order","fields":[{"name":"id","type":"long"},{"name":"customer","type":"string"},{"name":"note","type":["null","string"],"default":null}]}' \
+            > "$RUNNER_TEMP/order_ok.avsc"
+          echo '{"type":"record","name":"Order","fields":[{"name":"id","type":"long"},{"name":"customer","type":"string"},{"name":"total","type":"double"}]}' \
+            > "$RUNNER_TEMP/order_bad.avsc"
+          bash "$live" schemaregistry 0 orders-value --check "$RUNNER_TEMP/order_ok.avsc"
+          bash "$live" schemaregistry 1 orders-value --check "$RUNNER_TEMP/order_bad.avsc"
+          # Decode a Confluent-framed record with the schema from the registry.
+          (cd "$RUNNER_TEMP" && uv run -q --with fastavro python - "$id" "$v1" <<'PY'
+          import io, json, struct, sys
+          import fastavro
+          out = io.BytesIO()
+          fastavro.schemaless_writer(out, fastavro.parse_schema(json.loads(sys.argv[2])),
+                                     {"id": 7, "customer": "Trần Bình"})
+          open("msg.bin", "wb").write(b"\0" + struct.pack(">I", int(sys.argv[1])) + out.getvalue())
+          PY
+          )
+          AVRODECODE_REGISTRY_URL=$SCHEMAREGISTRY_URL bash "$live" avrodecode 0 "$RUNNER_TEMP/msg.bin"
+          bash "$live" avrodecode 2 "$RUNNER_TEMP/msg.bin"
       - name: RabbitMQ
         env:
           RABBITMQ_HOST: 127.0.0.1

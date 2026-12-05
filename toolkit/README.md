@@ -294,6 +294,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 
 | Utility | What it does | Shape |
 |---|---|---|
+| `avrodecode` | Decode Confluent-framed Avro or Protobuf bytes, or an Avro container file, to JSON with a schema file or the registry. | oneshot |
 | `certexpiry` | List the certificates of TLS endpoints and certificate files or folders that expire within N days, or already have. | check |
 | `certgen` | Make a key plus a self-signed certificate, a CSR, a local CA or a certificate signed by it. | oneshot |
 | `charsetcheck` | Database and client character sets, and a Vietnamese text round trip to catch mojibake. | check |
@@ -316,7 +317,10 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `invalidobjects` | Oracle invalid objects with their compile errors, and a recompile script. | check |
 | `jsonflatten` | Flatten nested JSON or JSON Lines into a CSV table, with arrays exploded into rows. | oneshot |
 | `jwtdecode` | Decode a JWT: header, claims, expiry in local time, and the signature when a key is given. | oneshot |
+| `kafkalag` | Consumer group lag per partition, who owns each partition, and a threshold to fail on. Read-only. | check |
+| `kafkaproduce` | Send test messages from a file or the command line, with keys, headers and partition, confirmed by the brokers. | check |
 | `kafkatail` | Print messages from a Kafka topic from an offset, a time or the last N, filtered, with JSON and Schema Registry Avro decoded. Read-only. | check |
+| `kafkatopics` | Topic partitions, replication, retention and key configs, with offline, under-replicated and leader-skew checks. Read-only. | check |
 | `kerberoscheck` | Find the realm's KDCs, check port 88, kinit with a keytab into a private cache, show ticket expiry and look up SPNs. | check |
 | `keystore` | Inspect and convert PEM, DER, PFX/P12 and Java JKS keystores: list aliases and expiry, convert between formats, and build a truststore from a chain. | oneshot |
 | `listener` | Answer telnet, nc, UDP and HTTP calls on chosen ports and log who connected. | server |
@@ -335,6 +339,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `sample` | Random or stratified sample of a big CSV, Parquet, JSON or Excel file, repeatable with a seed. | oneshot |
 | `schemadiff` | Compare two database schemas: missing tables and columns, type and nullability differences. | check |
 | `schemainfer` | CREATE TABLE for Oracle, PostgreSQL, SQL Server, MySQL or Spark from a sample CSV, Parquet, JSON or Excel file. | oneshot |
+| `schemaregistry` | Subjects, versions and ids in a Confluent-compatible Schema Registry, and a compatibility check before you register. Read-only. | check |
 | `secretscan` | Find keys, passwords and tokens in a folder or its git history, masked in the report. | oneshot |
 | `seqcheck` | Sequences, identity and auto-increment columns close to their maximum value. | check |
 | `sessiontop` | Active sessions, blockers and waiters, and the longest-running queries of a database. | check |

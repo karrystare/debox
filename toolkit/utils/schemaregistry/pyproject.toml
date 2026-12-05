@@ -1,0 +1,17 @@
+[project]
+name = "kit-schemaregistry"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Schema registry"
+summary = "Subjects, versions and ids in a Confluent-compatible Schema Registry, and a compatibility check before you register. Read-only."
+engine = "kafka"
+script = "schemaregistry.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "messaging", "kafka", "avro"]

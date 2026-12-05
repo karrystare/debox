@@ -1,0 +1,17 @@
+[project]
+name = "kit-avrodecode"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["fastavro>=1.9,<2"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Avro decode"
+summary = "Decode Confluent-framed Avro or Protobuf bytes, or an Avro container file, to JSON with a schema file or the registry."
+engine = "kafka"
+script = "avrodecode.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "messaging", "kafka", "avro"]
