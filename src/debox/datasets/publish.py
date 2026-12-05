@@ -70,6 +70,7 @@ class DatasetWriter:
         tool: str | None = None,
         tool_version: str | None = None,
         extracted_at: dt.datetime | None = None,
+        recipe: dict[str, str] | None = None,
     ) -> tuple[DatasetManifest, Path]:
         """Validate the staged files and make them a published version."""
         staging = self._staging()
@@ -97,6 +98,7 @@ class DatasetWriter:
             source=source or SourceReference(),
             tool=tool,
             tool_version=tool_version,
+            recipe=recipe,
         )
         manifest.write(staging)
         _fsync_tree(staging)  # files and manifest are durable before they become visible

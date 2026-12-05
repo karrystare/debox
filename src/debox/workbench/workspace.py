@@ -162,11 +162,17 @@ class Workspace:
         return max(known, key=LEVELS.index) if known else "internal"
 
 
-def to_toml(definition: Mapping[str, Any]) -> str:
-    """The workspace definition as TOML: top-level scalars and an ``[inputs]`` table."""
-    lines = [f"{k} = {_value(v)}" for k, v in definition.items() if k != "inputs" and v is not None]
-    lines += ["", "[inputs]"]
-    lines += [f"{k} = {_value(v)}" for k, v in sorted(definition.get("inputs", {}).items())]
+def to_toml(document: Mapping[str, Any]) -> str:
+    """Top-level values, then one ``[table]`` per mapping value (inline tables inside)."""
+    lines = [
+        f"{k} = {_value(v)}"
+        for k, v in document.items()
+        if v is not None and not isinstance(v, Mapping)
+    ]
+    for key, table in document.items():
+        if isinstance(table, Mapping):
+            lines += ["", f"[{key}]"]
+            lines += [f"{k} = {_value(v)}" for k, v in sorted(table.items()) if v is not None]
     return "\n".join(lines) + "\n"
 
 

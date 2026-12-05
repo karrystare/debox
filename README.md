@@ -76,6 +76,11 @@ read-only and can only see files in DEBOX_HOME. Deleting `workspace.duckdb` lose
 From Python, `debox.Workspace("name")` wraps the same operations (`extract`, `load_file`,
 `materialize`, `sql`, `export`); every call still goes through the Dispatcher.
 
+`debox ws notebook NAME` copies a notebook template into the workspace and starts
+JupyterLab (`notebook` extra). `debox recipe save NAME --from DATASET` turns a materialized
+result into steps; `debox recipe run NAME --param run_date=2026-12-04` re-runs them
+headless. `debox nb reproduce PATH` re-runs a notebook in a fresh kernel.
+
 ## Layout
 
 | Path | Contents |

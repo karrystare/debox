@@ -18,6 +18,11 @@ data = [
 vault = [
     "keyring>=25",  # OS keyring for profile secrets
 ]
+notebook = [
+    "jupyterlab>=4",  # ws.notebook
+    "nbconvert>=7",   # nb.reproduce
+    "ipykernel>=6",
+]
 
 [project.scripts]
 debox = "debox.cli:main"

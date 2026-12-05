@@ -150,6 +150,7 @@ class DatasetManifest:
     source: SourceReference = field(default_factory=SourceReference)
     tool: str | None = None
     tool_version: str | None = None
+    recipe: dict[str, str] | None = None  # additive: {name, sha256} of the recipe that ran
     schema_version: int = MANIFEST_SCHEMA_VERSION
 
     def __post_init__(self) -> None:
@@ -178,6 +179,8 @@ class DatasetManifest:
             out["tool"] = self.tool
         if self.tool_version is not None:
             out["tool_version"] = self.tool_version
+        if self.recipe is not None:
+            out["recipe"] = dict(self.recipe)
         out.update(
             {
                 "source": self.source.to_dict(),
@@ -211,6 +214,7 @@ class DatasetManifest:
             run_id=require(data, "run_id", str, where),
             tool=optional(data, "tool", str, where),
             tool_version=optional(data, "tool_version", str, where),
+            recipe=optional(data, "recipe", dict, where),
             source=SourceReference.from_dict(optional(data, "source", dict, where, default={})),
             format=require(data, "format", str, where),
             row_count=require(data, "row_count", int, where),

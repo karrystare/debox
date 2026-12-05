@@ -59,10 +59,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     sql.add_argument("workspace")
     sql.add_argument("sql", help="the query, or - to read it from stdin")
     sql.add_argument("--limit", type=int, default=100, help="rows (default 100, max 10000)")
+    _param_option(sql)
     sql.set_defaults(
         build=lambda a: (
             "ws.sql",
-            {"workspace": a.workspace, "sql": _text(a.sql), "limit": a.limit},
+            _drop_none(
+                workspace=a.workspace, sql=_text(a.sql), limit=a.limit, params=_params(a.param)
+            ),
         )
     )
 
@@ -71,11 +74,16 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     mat.add_argument("dataset")
     mat.add_argument("sql", help="the query, or - to read it from stdin")
     mat.add_argument("--as", dest="view")
+    _param_option(mat)
     mat.set_defaults(
         build=lambda a: (
             "ws.materialize",
             _drop_none(
-                workspace=a.workspace, dataset=a.dataset, sql=_text(a.sql), **{"as": a.view}
+                workspace=a.workspace,
+                dataset=a.dataset,
+                sql=_text(a.sql),
+                params=_params(a.param),
+                **{"as": a.view},
             ),
         )
     )
@@ -113,6 +121,92 @@ def register(subparsers: argparse._SubParsersAction) -> None:
             ),
         )
     )
+
+    nb = _command(commands, "notebook", "copy the notebook template in and start JupyterLab")
+    nb.add_argument("workspace")
+    nb.add_argument("--name", help="notebook file name (default: the workspace name)")
+    nb.add_argument("--no-start", action="store_true", help="only create the notebook")
+    nb.set_defaults(
+        build=lambda a: (
+            "ws.notebook",
+            _drop_none(workspace=a.workspace, name=a.name, start=False if a.no_start else None),
+        )
+    )
+
+    _register_nb(subparsers)
+    _register_recipe(subparsers)
+
+
+def _register_nb(subparsers: argparse._SubParsersAction) -> None:
+    nb = subparsers.add_parser("nb", help="notebooks: reproduce a run")
+    commands = nb.add_subparsers(dest="nb_command", metavar="COMMAND")
+    rep = _command(commands, "reproduce", "re-run a notebook in a fresh kernel")
+    rep.add_argument("path")
+    rep.set_defaults(build=lambda a: ("nb.reproduce", {"path": a.path}))
+
+
+def _register_recipe(subparsers: argparse._SubParsersAction) -> None:
+    recipe = subparsers.add_parser("recipe", help="saved, re-runnable workspace results")
+    commands = recipe.add_subparsers(dest="recipe_command", metavar="COMMAND")
+
+    save = _command(commands, "save", "save how a materialized dataset was made")
+    save.add_argument("name")
+    save.add_argument("--from", dest="source", required=True, help="DATASET, DATASET@N or id")
+    save.add_argument(
+        "--latest",
+        action="append",
+        metavar="VIEW",
+        help="use the newest version of this input on each run (repeatable; '*' for all)",
+    )
+    save.add_argument("--replace", action="store_true")
+    _param_option(save)
+    save.set_defaults(
+        build=lambda a: (
+            "recipe.save",
+            _drop_none(
+                name=a.name,
+                latest=a.latest,
+                params=_params(a.param),
+                replace=a.replace or None,
+                **{"from": a.source},
+            ),
+        )
+    )
+
+    run = _command(commands, "run", "re-run a recipe headless")
+    run.add_argument("name")
+    _param_option(run)
+    run.set_defaults(
+        build=lambda a: ("recipe.run", _drop_none(name=a.name, params=_params(a.param)))
+    )
+
+    ls = _command(commands, "list", "list recipes")
+    ls.set_defaults(build=lambda a: ("recipe.list", {}))
+
+    show = _command(commands, "show", "a recipe's inputs and steps")
+    show.add_argument("name")
+    show.set_defaults(build=lambda a: ("recipe.show", {"name": a.name}))
+
+
+def _param_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--param",
+        action="append",
+        metavar="NAME=VALUE",
+        help="DuckDB variable, read with getvariable('NAME') (repeatable)",
+    )
+
+
+def _params(values: list[str] | None) -> dict[str, str] | None:
+    if not values:
+        return None
+    out = {}
+    for item in values:
+        key, sep, value = item.partition("=")
+        if not sep:
+            raise SystemExit(f"--param needs NAME=VALUE, got {item!r}")
+        out[key] = value
+    return out
 
 
 def _command(commands: argparse._SubParsersAction, name: str, help_text: str):

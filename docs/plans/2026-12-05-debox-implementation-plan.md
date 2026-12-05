@@ -565,10 +565,20 @@ CREATE TABLE artifacts (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, bytes INTEG
 
 ### Task 2.11: Notebook template and recipes
 
-- [ ] The pristine template (no outputs, `execution_count: null`) lives in `src/debox/templates/notebook/`. `ws.notebook NAME` copies it into the workspace (user state) and starts JupyterLab (`notebook` extra).
-- [ ] `recipe.save NAME --from DATASET@N` writes `recipes/NAME.toml` (primary state): inputs `pinned:<version_id>|latest`, an ordered SQL list, params, outputs, and an optional quality rules file. `recipe.run` executes headless through `ws.materialize` and records the additive manifest field `recipe = {name, sha256}`.
-- [ ] `nb.reproduce PATH` runs `nbconvert --execute` with a fresh kernel.
-- [ ] Commit: `feat: notebook template and recipes`.
+- [x] The pristine template (no outputs, `execution_count: null`) lives in `src/debox/templates/notebook/`. `ws.notebook NAME` copies it into the workspace (user state) and starts JupyterLab (`notebook` extra).
+- [x] `recipe.save NAME --from DATASET@N` writes `recipes/NAME.toml` (primary state): inputs `pinned:<version_id>|latest`, an ordered SQL list, params, outputs, and an optional quality rules file. `recipe.run` executes headless through `ws.materialize` and records the additive manifest field `recipe = {name, sha256}`.
+- [x] `nb.reproduce PATH` runs `nbconvert --execute` with a fresh kernel.
+- [x] Commit: `feat: notebook template and recipes`.
+
+  *As built:*
+  - **Template:** `debox/templates/notebook/workspace.ipynb` (parameters cell tagged `parameters`, uses `debox.Workspace`). `ws.notebook W [--name N] [--no-start]` copies it to `workspaces/W/notebooks/` once, then starts `python -m jupyterlab` detached with `DEBOX_HOME` set. New extra `notebook` (jupyterlab, nbconvert, ipykernel).
+  - **SQL kept by hash:** `ws.materialize` now saves its SQL to `workspaces/W/queries/<sha256>.sql` and records `source.query_hash`, so `recipe.save` can rebuild the steps.
+  - **Params** are DuckDB variables (`SET VARIABLE`, read with `getvariable('name')`), accepted by `ws.sql`, `ws.materialize` and recipes; no text substitution into SQL.
+  - **`recipe.save NAME --from REF`** walks the version's lineage within its workspace: inputs made by `ws.materialize` there become earlier steps; others become inputs `pinned:<version_id>` (default) or `latest` (`--latest VIEW`, `'*'` for all). Recipe TOML: `workspace`, `from`, `outputs`, `steps` (dataset, view, sql), `[inputs]`, `[params]`.
+  - **`recipe.run NAME [--param k=v]`** re-pins inputs, re-materializes each step through the same code as `ws.materialize`, and adds the additive manifest field `recipe = {name, sha256}`. `recipe.list`/`show` added.
+  - **`nb.reproduce PATH`** runs `nbconvert --execute` (600 s per cell) and writes `<stem>.reproduced.ipynb` beside the source; a failing cell gives `REPRODUCE_FAILED` with its last error line.
+  - Quality rules are not part of recipes yet (D15). Scope-file views are not recipe inputs: they stay as pinned in the workspace.
+
 
 ### Task 2.12: Staging cleanup
 
@@ -1034,6 +1044,7 @@ Gaps found while building, kept here so none is lost. Tick an item when it is do
 | D12 | 1.4 | Extract progress was deferred to 2.7 and is now done (rows and bytes per batch). | Done in 2.7 |
 | D13 | 3.19 | Verify the current status of EWS for Exchange Online before building the `owa` transport. | 3.19 |
 | D14 | 2.9 | `ws.load_file` and `ws.export` do not handle `.xlsx` yet (`UNSUPPORTED_FORMAT` with a hint). Needs `openpyxl`. | 3.15 (excel format) |
+| D15 | 2.11 | Recipes have no optional quality rules file yet (no rule engine exists). Scope-file views are not recipe inputs. Starting JupyterLab from `ws.notebook` is not covered by a test. | Quality task (Phase 4/5) |
 
 ## R. Review log
 

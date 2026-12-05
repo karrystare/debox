@@ -7,6 +7,7 @@ in ``exports/`` (``ws.export``); neither lives only in the DuckDB file.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -42,6 +43,7 @@ EXPORT_FORMATS = {
     "json": "(FORMAT json)",
 }
 GUARDED = ("confidential", "restricted")
+VARIABLE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
 
 class WorkbenchHandler(Handler):
@@ -77,20 +79,7 @@ class WorkbenchHandler(Handler):
         return con, DatasetIndex(con, self.home)
 
     def attach(self, ws: Workspace, views: Mapping[str, Mapping[str, Any]], *, verify: bool):
-        con = ws.connect()
-        try:
-            for view, spec in views.items():
-                ws.input_files(spec, verify=verify)
-                try:
-                    con.execute(ws.view_sql(view, spec))
-                except _duckdb().Error as exc:
-                    raise HandlerError(
-                        ErrorCategory.INVALID_INPUT,
-                        "INPUT_UNREADABLE",
-                        f"{view}: {str(exc).splitlines()[0][:300]}",
-                    ) from exc
-        finally:
-            con.close()
+        attach_views(ws, views, verify=verify)
 
 
 class CreateHandler(WorkbenchHandler):
@@ -192,12 +181,15 @@ class SqlHandler(WorkbenchHandler):
 
     name = "ws.sql"
     requires = frozenset({"workspace", "sql"})
-    accepts = frozenset({"limit"})
+    accepts = frozenset({"limit", "params"})
 
     def run(self, ws, params, request):
         limit = _limit(params.get("limit", SQL_ROWS_DEFAULT), SQL_ROWS_MAX)
+        variables = check_variables(params.get("params", {}))
         con = ws.connect(read_only=True)
         try:
+            for key, value in variables.items():
+                con.execute(f"SET VARIABLE {key} = ?", [value])
             cursor = con.execute(params["sql"])
             names = [d[0] for d in cursor.description or ()]
             rows = cursor.fetchmany(limit + 1)
@@ -217,63 +209,130 @@ class SqlHandler(WorkbenchHandler):
 
 
 class MaterializeHandler(WorkbenchHandler):
-    """Publish a query's result as a dataset version, then attach it."""
+    """Publish a query's result as a dataset version, then attach it.
+
+    ``params`` become DuckDB variables: ``SET VARIABLE run_date = ...``, read in the SQL
+    with ``getvariable('run_date')``.
+    """
 
     name = "ws.materialize"
     requires = frozenset({"workspace", "sql", "dataset"})
-    accepts = frozenset({"as"})
+    accepts = frozenset({"as", "params"})
 
     def run(self, ws, params, request):
-        check_dataset_name(params["dataset"])
-        pq = parquet_module()
-        definition = ws.load()
-        writer = DatasetWriter(self.home, params["dataset"], request.run_id)
+        return materialize(
+            ws,
+            sql=params["sql"],
+            dataset=params["dataset"],
+            view=params.get("as"),
+            run_id=request.run_id,
+            variables=check_variables(params.get("params", {})),
+        )
+
+
+def materialize(
+    ws: Workspace,
+    *,
+    sql: str,
+    dataset: str,
+    view: str | None,
+    run_id: str,
+    variables: Mapping[str, Any],
+    recipe: dict[str, str] | None = None,
+) -> Outcome:
+    """``COPY (sql)`` to staging → published, indexed version → attached as ``view``.
+
+    The SQL is kept in ``queries/<sha256>.sql`` (the manifest holds the hash), so
+    ``recipe.save`` can find it again.
+    """
+    check_dataset_name(dataset)
+    view = check_view_name(view or re.sub(r"[^a-z0-9_]", "_", dataset))
+    pq = parquet_module()
+    definition = ws.load()
+    writer = DatasetWriter(ws.home, dataset, run_id)
+    try:
+        target = writer.staging / "part-0000.parquet"
+        con = ws.connect(read_only=True)
         try:
-            target = writer.staging / "part-0000.parquet"
-            con = ws.connect(read_only=True)
-            try:
-                con.execute(f"COPY ({params['sql']}) TO {literal(str(target))} (FORMAT parquet)")
-            except _duckdb().Error as exc:
-                raise _sql_error(exc) from exc
-            finally:
-                con.close()
-            with pq.ParquetFile(target) as meta:  # closed before publish renames (Windows)
-                columns = [ColumnSchema(f.name, str(f.type)) for f in meta.schema_arrow]
-                row_count = meta.metadata.num_rows
-            inputs = tuple(
-                spec["version_id"]
-                for view, spec in sorted(definition["inputs"].items())
-                # shortcut: a word match on view names, not a SQL parse; may over-declare
-                if "version_id" in spec and re.search(rf"\b{view}\b", params["sql"], re.I)
-            )
-            manifest, final = writer.publish(
-                row_count=row_count,
-                columns=columns,
-                source=SourceReference(connection=f"workspace:{ws.name}", input_version_ids=inputs),
-                tool=self.name,
-            )
-        except BaseException:
-            writer.discard()
-            raise
-        con, index = self.index()
-        try:
-            index.index(final)
+            for key, value in variables.items():
+                con.execute(f"SET VARIABLE {key} = ?", [value])
+            con.execute(f"COPY ({sql}) TO {literal(str(target))} (FORMAT parquet)")
+        except _duckdb().Error as exc:
+            raise _sql_error(exc) from exc
         finally:
             con.close()
-        view = check_view_name(params.get("as") or re.sub(r"[^a-z0-9_]", "_", manifest.dataset))
-        spec = {"dataset": manifest.dataset, "version_id": manifest.version_id}
-        self.attach(ws, {view: spec}, verify=False)
-        definition["inputs"][view] = spec
-        ws.save(definition)
-        return Outcome(
-            metrics={"rows": manifest.row_count},
-            report={
-                "version_id": manifest.version_id,
-                "view": view,
-                "inputs": list(inputs),
-                "row_count": manifest.row_count,
-            },
+        with pq.ParquetFile(target) as meta:  # closed before publish renames (Windows)
+            columns = [ColumnSchema(f.name, str(f.type)) for f in meta.schema_arrow]
+            row_count = meta.metadata.num_rows
+        inputs = tuple(
+            spec["version_id"]
+            for name, spec in sorted(definition["inputs"].items())
+            # shortcut: a word match on view names, not a SQL parse; may over-declare
+            if "version_id" in spec and re.search(rf"\b{name}\b", sql, re.I)
         )
+        query_hash = hashlib.sha256(sql.encode()).hexdigest()
+        saved = ws.dir / "queries" / f"{query_hash}.sql"
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        if not saved.exists():
+            saved.write_text(sql, encoding="utf-8")
+        manifest, final = writer.publish(
+            row_count=row_count,
+            columns=columns,
+            source=SourceReference(
+                connection=f"workspace:{ws.name}", query_hash=query_hash, input_version_ids=inputs
+            ),
+            tool=MaterializeHandler.name,
+            recipe=recipe,
+        )
+    except BaseException:
+        writer.discard()
+        raise
+    con = open_registry(ws.home)
+    try:
+        DatasetIndex(con, ws.home).index(final)
+    finally:
+        con.close()
+    spec = {"dataset": manifest.dataset, "version_id": manifest.version_id}
+    attach_views(ws, {view: spec}, verify=False)
+    definition["inputs"][view] = spec
+    ws.save(definition)
+    return Outcome(
+        metrics={"rows": manifest.row_count},
+        report={
+            "version_id": manifest.version_id,
+            "view": view,
+            "inputs": list(inputs),
+            "row_count": manifest.row_count,
+        },
+    )
+
+
+def attach_views(ws: Workspace, views: Mapping[str, Mapping[str, Any]], *, verify: bool) -> None:
+    con = ws.connect()
+    try:
+        for view, spec in views.items():
+            ws.input_files(spec, verify=verify)
+            try:
+                con.execute(ws.view_sql(view, spec))
+            except _duckdb().Error as exc:
+                raise HandlerError(
+                    ErrorCategory.INVALID_INPUT,
+                    "INPUT_UNREADABLE",
+                    f"{view}: {str(exc).splitlines()[0][:300]}",
+                ) from exc
+    finally:
+        con.close()
+
+
+def check_variables(values: Any) -> dict[str, Any]:
+    if not isinstance(values, Mapping) or not all(
+        isinstance(k, str) and VARIABLE.match(k) for k in values
+    ):
+        raise _invalid("INVALID_PARAMS", "params must map names (a-z, 0-9, _) to values")
+    for key, value in values.items():
+        if not isinstance(value, str | int | float | bool) and value is not None:
+            raise _invalid("INVALID_PARAMS", f"params.{key} must be a string, number or bool")
+    return dict(values)
 
 
 class LoadFileHandler(WorkbenchHandler):
@@ -424,7 +483,10 @@ HANDLERS = (
 
 
 def register(dispatcher: Dispatcher) -> None:
-    for cls in HANDLERS:
+    from .notebook import HANDLERS as notebook_handlers
+    from .recipes import HANDLERS as recipe_handlers
+
+    for cls in HANDLERS + recipe_handlers + notebook_handlers:
         dispatcher.register(cls.name, cls, safety_tier=cls.safety_tier)
 
 
