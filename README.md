@@ -117,6 +117,29 @@ by the data (a failed cast, a duplicate key) keeps only its type, since DuckDB q
 values. Scratch queries may not change the lake views themselves (`LAKE_VIEWS_CHANGED`). A session sees other
 sessions' new commits after `lake refresh`.
 
+**Notebook.** `run.sh` (Linux, macOS) or `run.bat` (Windows) opens debox in a notebook with
+the folder you start it from as the debox home: run it from your work folder, for example
+`cd ~/work && ~/src/debox/run.sh`. It sets `DEBOX_HOME` to that folder, points `TEMP`, `TMP`
+and `TMPDIR` at its `temp/` sub-folder, and runs `debox notebook --wait`, which starts
+JupyterLab on the built-in `workspace` scope until you press Ctrl-C (a folder inside the debox
+source tree is refused). Without `--wait`, `debox notebook` starts the server in the background
+and logs to `logs/runs/`. The notebook is blank and runs in debox's own environment; reach
+your data as you need it:
+
+```python
+from debox import Datasets
+
+ds = Datasets()
+ds.tables()                                   # every lake table, as a table in Jupyter
+t = ds.sql("SELECT * FROM sales.orders o JOIN crm.customer c USING (id)")   # pyarrow.Table
+ds.write("sales.orders_clean", t, mode="overwrite")
+ds.history("sales.orders_clean")
+ds.read("sales.orders", version=3)
+```
+
+Notebooks are saved without outputs while the workspace scope is classified `internal` or
+above (its default); execution counts are always cleared.
+
 `storage run SCOPE [--task NAME] [--timeout S] [--in SUBDIR] [--secrets PROFILE...] -- CMD...`
 runs a command in the project's own uv runtime as a separate process: no `DEBOX_*`
 variables and nothing of debox's environment reach it. Tasks come from `[tool.debox.tasks]`

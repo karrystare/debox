@@ -321,6 +321,9 @@ def register(dispatcher: Dispatcher) -> None:
     engine = LakeEngine()  # one DuckDB connection per Dispatcher session, shared by lake.*
     for cls in HANDLERS:
         dispatcher.register(cls.name, lambda cls=cls: cls(engine), safety_tier=cls.safety_tier)
+    from .notebook import OpenHandler
+
+    dispatcher.register(OpenHandler.name, OpenHandler, safety_tier=OpenHandler.safety_tier)
 
 
 # errors about the SQL text and the schema, never about row values: their message is kept

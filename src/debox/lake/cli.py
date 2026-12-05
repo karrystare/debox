@@ -57,6 +57,23 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     history.set_defaults(build=lambda a: ("lake.history", _drop_none(table=a.table, limit=a.limit)))
 
 
+def register_notebook(subparsers: argparse._SubParsersAction) -> None:
+    notebook = subparsers.add_parser(
+        "notebook", help="open JupyterLab on the workspace scope (a blank notebook into debox)"
+    )
+    notebook.add_argument("--no-start", action="store_true", help="only write the config")
+    notebook.add_argument(
+        "--wait", action="store_true", help="run the server in this window until Ctrl-C"
+    )
+    notebook.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    notebook.set_defaults(
+        build=lambda a: (
+            "notebook.open",
+            {"start": not a.no_start} | ({"wait": True} if a.wait else {}),
+        )
+    )
+
+
 def _command(commands: argparse._SubParsersAction, name: str, help_text: str):
     parser = commands.add_parser(name, help=help_text, description=help_text.capitalize() + ".")
     parser.add_argument(

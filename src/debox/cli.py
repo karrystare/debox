@@ -66,6 +66,7 @@ def build_parser() -> argparse.ArgumentParser:
     storage_cli.register(sub)
     items_cli.register(sub)
     lake_cli.register(sub)
+    lake_cli.register_notebook(sub)
     toolkit_cli.register(sub)
     runs_cli.register(sub)
     query_cli.register(sub)
