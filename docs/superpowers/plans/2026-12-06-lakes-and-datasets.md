@@ -222,7 +222,7 @@
     - starts `sys.executable -m jupyterlab --config=...` detached, logging to `logs/runs/<run_id>.log`, the same way as `storage.notebook`.
   - CLI: `debox notebook [--no-start]`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - Facade:
     - `test_datasets_round_trip`: `write` → `read` → `sql` → `history`, all through the facade; the types are exact.
     - `test_datasets_display_escapes`: a table description containing `<script>` renders escaped in `tables()._repr_html_()`.
@@ -230,10 +230,10 @@
   - Notebook:
     - `test_notebook_config_no_start`: `notebook.open` with `start=False` writes a config whose root is `files/workspace`; the `workspace` scope is a system scope.
     - `test_strip_hook_threshold`: a `public` workspace keeps outputs but clears counts; an `internal` one strips outputs.
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement** per the interfaces.
-- [ ] **Step 4: Run** the full suite and lint. Then manual check: `debox notebook` in a temp home; JupyterLab opens a blank notebook; in a cell, `from debox import Datasets; Datasets().tables()` renders.
-- [ ] **Step 5: README and commit.** Add a notebook section with the `Datasets` example from the spec, and tick this plan. Then PR, merge on green. Message: "Add debox.Datasets and debox notebook".
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement** per the interfaces.
+- [x] **Step 4: Run** the full suite and lint. Then manual check: `debox notebook` in a temp home; JupyterLab opens a blank notebook; in a cell, `from debox import Datasets; Datasets().tables()` renders.
+- [x] **Step 5: README and commit.** Add a notebook section with the `Datasets` example from the spec, and tick this plan. Then PR, merge on green. Message: "Add debox.Datasets and debox notebook".
 
 ### Task 5b: `run.sh` / `run.bat` (owner request, 2026-12-06)
 
