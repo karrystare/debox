@@ -419,4 +419,21 @@ NOTES: dict[str, list[str]] = {
 }
 
 # Notes for utilities in toolkit/utils, same rules as NOTES.
-UTIL_NOTES: dict[str, list[str]] = {}
+UTIL_NOTES: dict[str, list[str]] = {
+    "listener": [
+        "**The usual test:** run it on the target machine (`./run.sh --tcp 1521`), then from the "
+        "source machine `telnet <target> 1521`, `nc -vz <target> 1521` or, on Windows, "
+        "`Test-NetConnection <target> -Port 1521`. A banner or `TcpTestSucceeded: True` means the "
+        "path is open; the listener's log shows the caller's address as the target sees it (NAT "
+        "and proxies show up here).",
+        "**Nothing arrives?** Check the host firewall on the listener's side first: Windows asks "
+        "once to allow Python or uv through the firewall; on Linux check `firewall-cmd` or "
+        "`iptables`. A cloud security group or a network firewall can drop it too.",
+        "**Testing the real port while the service is down:** stop the service first, because "
+        "two programs cannot hold one port (`PORT_IN_USE`). Ports below 1024 need admin rights.",
+        "**UDP has no handshake:** a UDP test only proves something if the listener logs the "
+        "datagram, or the sender gets the banner back. `nc -u <target> 514` then type a line.",
+        "**TLS:** `LISTEN_TLS=1` makes a throwaway self-signed certificate for the machine's "
+        "names and addresses; use `curl -k` or `openssl s_client -connect <target>:8443` to test.",
+    ],
+}

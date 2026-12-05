@@ -1,0 +1,17 @@
+[project]
+name = "kit-listener"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["cryptography>=43,<47"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Port listener"
+summary = "Answer telnet, nc, UDP and HTTP calls on chosen ports and log who connected."
+engine = "network"
+script = "listener.py"
+kind = "utility"
+shape = "server"
+tags = ["utility", "network", "firewall", "telnet"]

@@ -9,10 +9,21 @@ dependencies = []
 [project.scripts]
 kit = "debox_kit.cli:main"
 
+[tool.uv]
+default-groups = ["dev", "utils"]
+
 [dependency-groups]
 dev = [
     "pytest>=8",
     "ruff>=0.8",
+]
+# What the utilities in utils/ import, so their tests run against the real libraries.
+utils = [
+    "cryptography>=43,<47",
+    "duckdb>=1.1,<2",
+    "openpyxl>=3.1,<4",
+    "pyjwt>=2.9,<3",
+    "psutil>=6,<8",
 ]
 
 [build-system]

@@ -251,6 +251,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 
 | Utility | What it does | Shape |
 |---|---|---|
+| `listener` | Answer telnet, nc, UDP and HTTP calls on chosen ports and log who connected. | server |
 
 ## Adding a tool
 
