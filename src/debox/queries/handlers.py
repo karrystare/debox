@@ -55,6 +55,43 @@ class QueryHandler(Handler):
         return find(con, name)
 
 
+class RenameHandler(QueryHandler):
+    """Rename a saved query with every revision, tag and description. Revision files keep
+    their paths (each revision row stores its own)."""
+
+    name = "query.rename"
+
+    def on_handle(self, request: Request) -> Outcome:
+        from debox.items import core as items
+
+        params = _only(request.params, {"name", "new_name"}, set())
+        old, new = params["name"], params["new_name"]
+        if not isinstance(new, str) or not DATASET_NAME.match(new):
+            raise _invalid(
+                "BAD_QUERY_NAME", "Query names are 1-100 characters of a-z, 0-9, '_', '.' or '-'."
+            )
+        _, con = self._open()
+        try:
+            if not isinstance(old, str) or "@" in old:
+                raise _invalid("INVALID_PARAMS", "name must be a query name without a revision")
+            self._query(con, old)  # QUERY_NOT_FOUND
+            if con.execute("SELECT 1 FROM queries WHERE name = ?", (new,)).fetchone():
+                raise _invalid("QUERY_EXISTS", f"A saved query {new!r} already exists.")
+            with transaction(con):  # new row first: query_revisions references queries(name)
+                con.execute(
+                    "INSERT INTO queries SELECT ?, engine, description, tags_json, revision, "
+                    "updated_at FROM queries WHERE name = ?",
+                    (new, old),
+                )
+                con.execute("UPDATE query_revisions SET name = ? WHERE name = ?", (new, old))
+                con.execute("DELETE FROM queries WHERE name = ?", (old,))
+                con.execute("UPDATE queries_fts SET name = ? WHERE name = ?", (new, old))
+                items.record_rename(con, "query", old, new)
+            return Outcome(report={**self._query(con, new), "renamed_from": old})
+        finally:
+            con.close()
+
+
 def find(con, name: Any) -> dict[str, Any]:
     """A saved query (``NAME`` or ``NAME@REV``) with its revision row."""
     if not isinstance(name, str):
@@ -264,7 +301,7 @@ class RunHandler(QueryHandler):
 
 
 def register(dispatcher: Dispatcher) -> None:
-    for cls in (SaveHandler, ListHandler, ShowHandler):
+    for cls in (SaveHandler, ListHandler, ShowHandler, RenameHandler):
         dispatcher.register(cls.name, cls, safety_tier="S0")
     # Like runs.retry: the extract it dispatches carries its own tier.
     dispatcher.register(RunHandler.name, lambda: RunHandler(dispatcher))

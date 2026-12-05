@@ -108,6 +108,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     restore.add_argument("trash_id", nargs="?")
     restore.set_defaults(build=lambda a: ("storage.restore", _drop_none(trash_id=a.trash_id)))
 
+    rename = _command(commands, "rename", "move a scope (children, records, history) to a new name")
+    rename.add_argument("scope")
+    rename.add_argument("new_name")
+    rename.set_defaults(
+        build=lambda a: ("storage.rename", {"scope": a.scope, "new_name": a.new_name})
+    )
+
     mark = _command(commands, "mark", "set a scope's status or kind")
     mark.add_argument("scope")
     mark.add_argument("status", nargs="?", choices=("open", "done", "archived"))

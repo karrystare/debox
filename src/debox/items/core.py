@@ -80,19 +80,22 @@ def _runs(con: sqlite3.Connection) -> list[sqlite3.Row]:
 
 
 def recent(
-    home: Path, *, kind: str | None = None, scope: str | None = None, limit: int = 20
+    home: Path,
+    *,
+    kind: str | None = None,
+    scope: str | None = None,
+    limit: int = 20,
+    archived: bool = False,
 ) -> list[dict[str, Any]]:
-    """Items by last use, newest first, with use counts; ``scope``: only runs naming it."""
-    canonical = _profile_names(home)
+    """Items by last use, newest first, with use counts; ``scope``: only runs naming it.
+    Old names count toward the current one; archived items only with ``archived``."""
     seen: dict[tuple[str, str], dict[str, Any]] = {}
     with _registry(home) as con:
         if con is None:
             return []
+        resolve = _resolver(home, con)
         for row in _runs(con):
-            items = [
-                (k, canonical.get(n, n) if k == "profile" else n)
-                for k, n in refs(row["operation"], json.loads(row["params_json"]))
-            ]
+            items = _items(row, resolve)
             if scope is not None:
                 if ("scope", scope) not in items:
                     continue
@@ -112,24 +115,23 @@ def recent(
                 )
                 entry["uses"] += 1
         marks = _all_marks(con)
-    out = list(seen.values())[:limit]
-    for entry in out:
+    out = []
+    for entry in seen.values():
         entry.update(_mark_view(marks.get((entry["kind"], entry["name"]))))
-    return out
+        if archived or not entry["archived_at"]:
+            out.append(entry)
+    return out[:limit]
 
 
 def used_with(home: Path, kind: str, name: str, limit: int = 20) -> list[dict[str, Any]]:
     """Other items named by the same runs as this one, most shared runs first."""
-    canonical = _profile_names(home)
     counts: dict[tuple[str, str], int] = {}
     with _registry(home) as con:
         if con is None:
             return []
+        resolve = _resolver(home, con)
         for row in _runs(con):
-            items = [
-                (k, canonical.get(n, n) if k == "profile" else n)
-                for k, n in refs(row["operation"], json.loads(row["params_json"]))
-            ]
+            items = _items(row, resolve)
             if (kind, name) in items:
                 for item in items:
                     if item != (kind, name):
@@ -139,10 +141,89 @@ def used_with(home: Path, kind: str, name: str, limit: int = 20) -> list[dict[st
 
 
 def last_use(home: Path, kind: str, name: str) -> dict[str, Any]:
-    for entry in recent(home, kind=kind, limit=10**9):
+    for entry in recent(home, kind=kind, limit=10**9, archived=True):
         if entry["name"] == name:
             return {"last_used": entry["last_used"], "uses": entry["uses"]}
     return {"last_used": None, "uses": 0}
+
+
+def _items(row: sqlite3.Row, resolve) -> list[tuple[str, str]]:
+    when = row["started_at"]
+    found = [
+        (k, resolve(k, n, when)) for k, n in refs(row["operation"], json.loads(row["params_json"]))
+    ]
+    return list(dict.fromkeys(found))
+
+
+def _resolver(home: Path, con: sqlite3.Connection):
+    """(kind, name, when) -> the current name: profile aliases, then the renames made after
+    ``when`` (chains followed; a renamed scope renames its children too). Only later renames
+    apply, so a new item that reuses an old name keeps its own runs."""
+    profiles = _profile_names(home)
+    renames: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for r in con.execute("SELECT kind, old, new, at FROM item_renames ORDER BY at, rowid"):
+        renames.setdefault((r["kind"], r["old"]), []).append((r["at"], r["new"]))
+
+    def step(kind: str, name: str, when: str) -> tuple[str, str] | None:
+        for at, new in renames.get((kind, name), []):
+            if at >= when:
+                return at, new
+        return None
+
+    def resolve(kind: str, name: str, when: str) -> str:
+        if kind == "profile":
+            name = profiles.get(name, name)
+        for _ in range(len(renames) + 1):  # bounded, though `at` only grows along a chain
+            found = step(kind, name, when)
+            if found is None and kind == "scope":
+                parts = name.split("/")
+                for depth in range(len(parts) - 1, 0, -1):
+                    head = step(kind, "/".join(parts[:depth]), when)
+                    if head is not None:
+                        found = (head[0], "/".join([head[1], *parts[depth:]]))
+                        break
+            if found is None:
+                return name
+            when, name = found
+        return name
+
+    return resolve
+
+
+def record_rename(con: sqlite3.Connection, kind: str, old: str, new: str) -> None:
+    """Move marks to the new name (a scope's children too) and remember the rename so run
+    history under the old name still counts. Call inside the caller's transaction."""
+    rows = con.execute(
+        "SELECT name FROM item_marks WHERE kind = ?1 AND (name = ?2 OR "
+        "(?1 = 'scope' AND substr(name, 1, length(?2) + 1) = ?2 || '/'))",
+        (kind, old),
+    ).fetchall()
+    for (name,) in rows:
+        con.execute(
+            "UPDATE item_marks SET name = ? WHERE kind = ? AND name = ?",
+            (new + name[len(old) :], kind, name),
+        )
+    con.execute(
+        "UPDATE item_marks SET superseded_by = ? WHERE kind = ? AND superseded_by = ?",
+        (new, kind, old),
+    )
+    con.execute(
+        "INSERT INTO item_renames (kind, old, new, at) VALUES (?, ?, ?, ?)",
+        (kind, old, new, datetime.now(UTC).isoformat(timespec="microseconds")),
+    )
+
+
+def renamed_from(home: Path, kind: str, name: str) -> list[str]:
+    with _registry(home) as con:
+        if con is None:
+            return []
+        return [
+            r[0]
+            for r in con.execute(
+                "SELECT old FROM item_renames WHERE kind = ? AND new = ? ORDER BY at DESC",
+                (kind, name),
+            )
+        ]
 
 
 def _profile_names(home: Path) -> dict[str, str]:
@@ -170,8 +251,10 @@ def set_mark(
     pinned: bool | None = None,
     category: str | None = None,
     note: str | None = None,
+    archived: bool | None = None,
+    superseded_by: str | None = None,
 ) -> dict[str, Any]:
-    """Change only what is given; an empty string clears category or note."""
+    """Change only what is given; an empty string clears category, note or superseded_by."""
     check_kind(kind)
     describe(home, kind, name)  # ITEM_NOT_FOUND before anything is written
     if category is not None:
@@ -183,22 +266,68 @@ def set_mark(
     con = open_registry(home)
     try:
         old = _all_marks(con).get((kind, name)) or {}
+        archived_at = old.get("archived_at")
+        if archived is not None:
+            archived_at = (archived_at or _now()) if archived else None
         row = {
             "pinned": int(pinned) if pinned is not None else old.get("pinned", 0),
             "category": (category or None) if category is not None else old.get("category"),
             "note": (note or None) if note is not None else old.get("note"),
+            "archived_at": archived_at,
+            "superseded_by": (superseded_by or None)
+            if superseded_by is not None
+            else old.get("superseded_by"),
         }
         with con:
             con.execute(
-                "INSERT INTO item_marks (kind, name, pinned, category, note, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (kind, name) DO UPDATE SET "
-                "pinned = excluded.pinned, category = excluded.category, note = excluded.note, "
+                "INSERT INTO item_marks (kind, name, pinned, category, note, archived_at, "
+                "superseded_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (kind, name) DO UPDATE SET pinned = excluded.pinned, "
+                "category = excluded.category, note = excluded.note, "
+                "archived_at = excluded.archived_at, superseded_by = excluded.superseded_by, "
                 "updated_at = excluded.updated_at",
-                (kind, name, row["pinned"], row["category"], row["note"], _now()),
+                (kind, name, *row.values(), _now()),
             )
     finally:
         con.close()
     return _mark_view(row)
+
+
+def archive(home: Path, kind: str, name: str, *, undo: bool = False) -> dict[str, Any]:
+    """Hide an item from recents and search; scopes and profiles are archived natively too.
+    Undo also forgets what superseded it."""
+    describe(home, kind, name)
+    _native_archive(Path(home), kind, name, undo=undo)
+    if undo:
+        return set_mark(home, kind, name, archived=False, superseded_by="")
+    return set_mark(home, kind, name, archived=True)
+
+
+def supersede(home: Path, kind: str, old: str, new: str) -> dict[str, Any]:
+    """Record that ``new`` replaces ``old``, and archive ``old``."""
+    if old == new:
+        raise _invalid("INVALID_PARAMS", "An item cannot supersede itself.")
+    describe(home, kind, new)  # ITEM_NOT_FOUND for the replacement too
+    mark = archive(home, kind, old)
+    return {**mark, **set_mark(home, kind, old, superseded_by=new)}
+
+
+def supersedes(home: Path, kind: str, name: str) -> list[str]:
+    return sorted(
+        n for (k, n), m in marks(home).items() if k == kind and m.get("superseded_by") == name
+    )
+
+
+def _native_archive(home: Path, kind: str, name: str, *, undo: bool) -> None:
+    if kind == "scope":
+        from debox.storage.scope import Scope
+
+        Scope(home, name).mark("open" if undo else "archived")
+    elif kind == "profile":
+        from debox.vault.profiles import ProfileStore
+
+        with ProfileStore.open(home, create=False) as store:
+            (store.unarchive if undo else store.archive)(name)
 
 
 def marks(home: Path) -> dict[tuple[str, str], dict[str, Any]]:
@@ -219,6 +348,8 @@ def _mark_view(row: Mapping[str, Any] | None) -> dict[str, Any]:
         "pinned": bool(row.get("pinned")),
         "category": row.get("category"),
         "note": row.get("note"),
+        "archived_at": row.get("archived_at"),
+        "superseded_by": row.get("superseded_by"),
     }
 
 
@@ -297,7 +428,9 @@ def describe(home: Path, kind: str, name: str) -> dict[str, Any]:
     return {"kind": kind, "name": name, **found}
 
 
-def find(home: Path, text: str, *, limit: int = 200) -> list[dict[str, Any]]:
+def find(
+    home: Path, text: str, *, limit: int = 200, archived: bool = False
+) -> list[dict[str, Any]]:
     """Every item whose own record, note or category matches every word of ``text``."""
     words = [w.lower() for w in text.split()]
     if not words:
@@ -343,6 +476,7 @@ def find(home: Path, text: str, *, limit: int = 200) -> list[dict[str, Any]]:
         {"kind": k, "name": n, "summary": s, **_mark_view(all_marks.get((k, n)))}
         for (k, n), s in hits.items()
     ]
+    rows = [r for r in rows if archived or not r["archived_at"]]
     rows.sort(key=lambda r: (not r["pinned"], KINDS.index(r["kind"]), r["name"]))
     return rows[:limit]
 

@@ -272,6 +272,16 @@ class ProfileStore:
                 self._touch(profile.id)
         return self.get(profile.id)
 
+    def unarchive(self, ref: str) -> Profile:
+        with self.transaction():
+            profile = self.get(ref)
+            if profile.archived_at is not None:
+                self.con.execute(
+                    "UPDATE profiles SET archived_at = NULL WHERE id = ?", (profile.id,)
+                )
+                self._touch(profile.id)
+        return self.get(profile.id)
+
     def lookup(self, ref: str) -> Profile | None:
         try:
             return self.get(ref)

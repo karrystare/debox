@@ -9,7 +9,9 @@ from debox.modules.database.cli import _bind, _connection_arguments, _connection
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    query = subparsers.add_parser("query", help="saved, revisioned SQL: save, list, show, run")
+    query = subparsers.add_parser(
+        "query", help="saved, revisioned SQL: save, list, show, rename, run"
+    )
     commands = query.add_subparsers(dest="query_command", metavar="COMMAND")
 
     save = _command(commands, "save", "save SQL as a new revision of NAME")
@@ -27,6 +29,11 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     show = _command(commands, "show", "a query (NAME or NAME@REV) with its SQL and revisions")
     show.add_argument("name")
     show.set_defaults(build=lambda a: ("query.show", {"name": a.name}))
+
+    rename = _command(commands, "rename", "rename a saved query, keeping every revision")
+    rename.add_argument("name")
+    rename.add_argument("new_name")
+    rename.set_defaults(build=lambda a: ("query.rename", {"name": a.name, "new_name": a.new_name}))
 
     run = commands.add_parser(
         "run",

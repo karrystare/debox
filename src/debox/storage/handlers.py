@@ -13,10 +13,12 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from debox.contracts import ErrorCategory, Issue, Status
 from debox.datasets.registry import DatasetIndex
+from debox.items import core as items
 from debox.registry.db import open_registry
 from debox.runs.store import redact_argv
 from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import settings as settings_file
+from debox.state.sqlite import transaction
 
 from . import jupyter
 from . import project as projects
@@ -254,6 +256,40 @@ class DeleteHandler(StorageHandler):
                 )
         trash_id = scopes.trash(scope, params.get("path"))
         return Outcome(report={"trash_id": trash_id})
+
+
+class RenameHandler(StorageHandler):
+    """Move a scope (with its children, records, project state and item marks) to a new name.
+    Run history keeps the old name; ``items`` counts it toward the new one."""
+
+    name = "storage.rename"
+    requires = frozenset({"scope", "new_name"})
+
+    def run(self, params):
+        scope = self._scope(params["scope"])
+        moving = [scope, *scopes.children(scope)]
+        for project in (s for s in moving if s.kind == "project"):
+            if projects.busy(project):
+                raise _invalid("PROJECT_BUSY", f"{project.name} is running something.")
+        target = scopes.rename(scope, params["new_name"])
+        con = open_registry(self.home)
+        try:
+            with transaction(con):
+                items.record_rename(con, "scope", scope.name, target.name)
+        finally:
+            con.close()
+        warnings = [
+            Issue(
+                "VENV_MOVED",
+                f"{s.name}: the .venv holds absolute paths; run storage sync to rebuild it.",
+            )
+            for s in scopes.all_scopes(self.home)
+            if s.name == target.name or s.name.startswith(target.name + "/")
+            if s.kind == "project" and (s.root / ".venv").exists()
+        ]
+        return Outcome(
+            report={"renamed": {"from": scope.name, "to": target.name}}, warnings=warnings
+        )
 
 
 class RestoreHandler(StorageHandler):
@@ -725,6 +761,7 @@ HANDLERS = (
     MoveHandler,
     DeleteHandler,
     RestoreHandler,
+    RenameHandler,
     MarkHandler,
     GcHandler,
     RunHandler,

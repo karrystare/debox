@@ -326,6 +326,43 @@ def project_ancestor(scope: Scope) -> Scope | None:
     return None
 
 
+# -- rename ---------------------------------------------------------------------------
+
+
+def rename(scope: Scope, new_name: str) -> Scope:
+    """Move a scope with its children, records and project state to ``new_name``."""
+    home = scope.home
+    target = Scope(home, check_scope_name(new_name))
+    if target.name == scope.name or target.name.startswith(scope.name + "/"):
+        raise _invalid("INVALID_PARAMS", "A scope cannot move to itself or inside itself.")
+    if target.record_path.exists() or target.root.exists():
+        raise _invalid("FILE_EXISTS", f"{target.name} already exists.")
+    moving = [scope, *children(scope)]
+    if (project := project_ancestor(target)) is not None:
+        raise _invalid("INSIDE_PROJECT", f"{project.name} is a project; it holds plain folders.")
+    records = {s.name: s.record() for s in moving}
+    parts = target.name.split("/")
+    for depth in range(1, len(parts)):  # parents exist as scopes too, as in open_scope
+        parent = Scope(home, "/".join(parts[:depth]))
+        if not parent.record_path.exists():
+            parent._write_record({"status": "open", "created_at": _now()})
+    target.root.parent.mkdir(parents=True, exist_ok=True)
+    if scope.root.exists():
+        shutil.move(scope.root, target.root)  # os.rename, or copy and delete across devices
+    else:
+        target.root.mkdir()
+    state = home / PROJECTS_DIR / scope.name
+    if state.exists():
+        (home / PROJECTS_DIR / target.name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(state, home / PROJECTS_DIR / target.name)
+    for name, record in records.items():
+        Scope(home, target.name + name[len(scope.name) :])._write_record(
+            {**record, "updated_at": _now()}
+        )
+        Scope(home, name).record_path.unlink()
+    return target
+
+
 # -- trash ----------------------------------------------------------------------------
 
 

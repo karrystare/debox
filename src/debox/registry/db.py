@@ -83,6 +83,14 @@ MIGRATIONS = (
       PRIMARY KEY (kind, name));
     CREATE INDEX item_marks_category ON item_marks (category);
     """,
+    # 7: evolution. Renames are applied when reading run history, which is never rewritten.
+    """
+    ALTER TABLE item_marks ADD COLUMN archived_at TEXT;
+    ALTER TABLE item_marks ADD COLUMN superseded_by TEXT;
+    CREATE TABLE item_renames (kind TEXT NOT NULL, old TEXT NOT NULL, new TEXT NOT NULL,
+      at TEXT NOT NULL);
+    CREATE INDEX item_renames_new ON item_renames (kind, new);
+    """,
 )
 
 

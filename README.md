@@ -113,6 +113,14 @@ KIND NAME` shows one item: its record, last use, use count and what it was used 
 `items set KIND NAME [--pin|--unpin] [--category C] [--note N]` is the setter, and `items
 list [--pinned] [--category C]` browses what you marked.
 
+Things change shape without losing their links. `storage rename SCOPE NEW` moves a scope
+with its children, records, project state and marks (a running project is refused; a moved
+`.venv` needs `storage sync`). `query rename NAME NEW` keeps every revision. Runs recorded
+under an old name still count toward the new one in `items`. `items archive KIND NAME
+[--undo]` hides an item from `items recent` and `items find` (add `--all` to see it);
+nothing is deleted and it still works by name. `items supersede KIND OLD NEW` records that
+NEW replaces OLD and archives OLD; `items get` shows `superseded_by` and `supersedes`.
+
 Once `DEBOX_HOME` exists, every operation is recorded in the run history with its params
 (bind values and secrets stored only as hashes), progress and result. `debox runs list
 [--failed]`, `debox runs show RUN_ID` and `debox runs retry RUN_ID [--bind NAME=VALUE]` read

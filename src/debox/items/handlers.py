@@ -34,7 +34,7 @@ class ItemsHandler(Handler):
             if key == "limit":
                 if isinstance(value, bool) or not isinstance(value, int) or not value >= 1:
                     raise _invalid("INVALID_PARAMS", "limit must be a positive integer")
-            elif key in ("pinned", "pin"):
+            elif key in ("pinned", "pin", "all", "undo"):
                 if not isinstance(value, bool):
                     raise _invalid("INVALID_PARAMS", f"{key} must be true or false")
             elif not isinstance(value, str):
@@ -52,7 +52,7 @@ class RecentHandler(ItemsHandler):
     """Items by last use (from run history), newest first."""
 
     name = "items.recent"
-    accepts = frozenset({"kind", "scope", "limit"})
+    accepts = frozenset({"kind", "scope", "limit", "all"})
 
     def run(self, params):
         rows = core.recent(
@@ -60,6 +60,7 @@ class RecentHandler(ItemsHandler):
             kind=params.get("kind"),
             scope=params.get("scope"),
             limit=min(params.get("limit", 20), LIMIT_MAX),
+            archived=params.get("all", False),
         )
         return Outcome(metrics={"items": len(rows)}, report={"items": rows})
 
@@ -67,10 +68,15 @@ class RecentHandler(ItemsHandler):
 class FindHandler(ItemsHandler):
     name = "items.find"
     requires = frozenset({"text"})
-    accepts = frozenset({"limit"})
+    accepts = frozenset({"limit", "all"})
 
     def run(self, params):
-        rows = core.find(self.home, params["text"], limit=min(params.get("limit", 50), LIMIT_MAX))
+        rows = core.find(
+            self.home,
+            params["text"],
+            limit=min(params.get("limit", 50), LIMIT_MAX),
+            archived=params.get("all", False),
+        )
         return Outcome(metrics={"items": len(rows)}, report={"items": rows})
 
 
@@ -86,6 +92,8 @@ class GetHandler(ItemsHandler):
             **core.describe(self.home, kind, name),
             **core._mark_view(core.marks(self.home).get((kind, name))),
             **core.last_use(self.home, kind, name),
+            "renamed_from": core.renamed_from(self.home, kind, name),
+            "supersedes": core.supersedes(self.home, kind, name),
             "used_with": core.used_with(self.home, kind, name),
         }
         return Outcome(report=report)
@@ -131,7 +139,40 @@ class ListHandler(ItemsHandler):
         )
 
 
-HANDLERS = (RecentHandler, FindHandler, GetHandler, SetHandler, ListHandler)
+class ArchiveHandler(ItemsHandler):
+    """Hide an item from recents and search (``undo`` brings it back). Nothing is deleted."""
+
+    name = "items.archive"
+    requires = frozenset({"kind", "name"})
+    accepts = frozenset({"undo"})
+
+    def run(self, params):
+        mark = core.archive(
+            self.home, params["kind"], params["name"], undo=params.get("undo", False)
+        )
+        return Outcome(report={"kind": params["kind"], "name": params["name"], **mark})
+
+
+class SupersedeHandler(ItemsHandler):
+    """Record that ``new`` replaces ``name``, and archive ``name``."""
+
+    name = "items.supersede"
+    requires = frozenset({"kind", "name", "new"})
+
+    def run(self, params):
+        mark = core.supersede(self.home, params["kind"], params["name"], params["new"])
+        return Outcome(report={"kind": params["kind"], "name": params["name"], **mark})
+
+
+HANDLERS = (
+    RecentHandler,
+    FindHandler,
+    GetHandler,
+    SetHandler,
+    ListHandler,
+    ArchiveHandler,
+    SupersedeHandler,
+)
 
 
 def register(dispatcher: Dispatcher) -> None:
