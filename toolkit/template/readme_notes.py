@@ -420,6 +420,20 @@ NOTES: dict[str, list[str]] = {
 
 # Notes for utilities in toolkit/utils, same rules as NOTES.
 UTIL_NOTES: dict[str, list[str]] = {
+    "certgen": [
+        "**Self-signed or a local CA?** A self-signed certificate must be trusted one by one. "
+        "For a team, make one CA (`--mode ca`), trust its `.crt` once on each machine, and sign "
+        "every server with `--mode signed`; servers then send `*.fullchain.crt`.",
+        "**Trusting the CA:** Windows `certutil -addstore Root team-dev-ca.crt` (admin); macOS "
+        "Keychain Access, System, Always Trust; Linux copy to `/usr/local/share/ca-certificates/` "
+        "and run `update-ca-certificates`; Java `keytool -importcert -cacerts -file ...`.",
+        "**For a real CA:** `--mode csr` writes the key and the CSR; send only the `.csr`. The "
+        "key never leaves this machine and is written readable by you only.",
+        "**Windows, IIS and Java** take the `.pfx` (`--pfx`). Set `CERTGEN_PFX_PASSWORD` in the "
+        "environment; without one the PFX is unprotected.",
+        "**Browsers** refuse server certificates valid for more than 397 days and always check "
+        "the names in CERTGEN_SANS, not the common name.",
+    ],
     "uuidulid": [
         "**Which version for database keys?** v7 (or a ULID): random enough to be unguessable, "
         "but ordered by time, so B-tree indexes stay compact. v4 is fully random; v1 and v6 "
