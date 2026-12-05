@@ -299,7 +299,9 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `csvdoctor` | Detect a CSV's encoding, BOM, delimiter and quoting, list broken rows, and write a repaired UTF-8 copy. | oneshot |
 | `diffdata` | Compare two CSV, Parquet or JSON files by key: added, removed and changed rows, with the changed columns named. | oneshot |
 | `dnscheck` | Look up A, AAAA, CNAME, MX, TXT, SRV and PTR records and compare this machine's resolver with named DNS servers to spot split-horizon DNS. | check |
+| `filecrypt` | Encrypt or decrypt a file with a passphrase (AES-256-GCM, scrypt) to send it over chat or email. | oneshot |
 | `firewallmatrix` | Test every host and port row of a firewall request CSV from this machine and write a pass/fail CSV for the network team. | check |
+| `hashverify` | Write a SHA-256 (or MD5, SHA-1, SHA-512) manifest for a folder, check files against one, or hash a single file. | oneshot |
 | `httptrace` | Make one HTTP(S) request and time each step (DNS, connect, proxy, TLS, first byte, download), following redirects, with headers shown and proxies honoured. | check |
 | `jwtdecode` | Decode a JWT: header, claims, expiry in local time, and the signature when a key is given. | oneshot |
 | `kafkatail` | Print messages from a Kafka topic from an offset, a time or the last N, filtered, with JSON and Schema Registry Avro decoded. Read-only. | check |
@@ -310,9 +312,12 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `ntpcheck` | Clock skew of this box against NTP servers; warns before Kerberos and TLS start failing. | check |
 | `oauthtoken` | Get a token by client credentials, password or device flow and show its claims and expiry (never the token unless asked). | check |
 | `oracleunwrap` | Turn wrapped PL/SQL (10g and later) back into source, from files or ALL_SOURCE. | oneshot |
+| `passgen` | Passwords, passphrases, API keys or hex secrets with chosen rules, from the system's secure random source. | oneshot |
 | `peek` | Show the schema, row count, empty values and first rows of a CSV, Parquet, JSON or Excel file. | oneshot |
 | `portscan` | Check many host:port pairs in parallel and say which are open, refused or filtered. | check |
 | `proxycheck` | Show which proxy a URL takes (HTTP_PROXY, NO_PROXY), try it direct and through the proxy, and print the egress IP of each path. | check |
+| `samldecode` | Decode a SAML request or response (POST or Redirect binding, or a whole URL) and show issuer, audience, subject, attributes and validity window. | oneshot |
+| `secretscan` | Find keys, passwords and tokens in a folder or its git history, masked in the report. | oneshot |
 | `snapshot` | Collect host facts, network checks, environment variables (secrets hidden) and log tails into one scrubbed zip to attach to a ticket. | oneshot |
 | `sshcheck` | SSH reachability, server banner, host key fingerprint, offered login methods and algorithms; optional login test. | check |
 | `sysinfo` | Print OS, CPU, memory, disks, network, Python, Java, ODBC, Oracle client, proxy and CA facts. | oneshot |

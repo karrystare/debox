@@ -529,6 +529,61 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**`--wait`** waits for the first message the server pushes, for feeds that send "
         "without being asked.",
     ],
+    "oauthtoken": [
+        "**403 from the API but a token is issued?** Compare `aud` and `roles` / `scp` in the "
+        "claims with what the API expects; a wrong scope gives a valid token for another API.",
+        "**Azure AD:** OAUTHTOKEN_ISSUER=https://login.microsoftonline.com/<tenant-id>/v2.0 and "
+        "OAUTHTOKEN_SCOPE=api://<app-id>/.default for client credentials.",
+        "**The token stays hidden** unless you ask for it with `--show-token`; then treat the "
+        "output like a password.",
+    ],
+    "kerberoscheck": [
+        "**Your own tickets are safe:** kinit writes to a temporary cache that is deleted at the "
+        "end, never to the default one.",
+        "**Preauthentication failed with a keytab** usually means the account's password changed "
+        "after the keytab was made: the kvno in `klist -k` no longer matches.",
+        "**Clock skew too great:** run `ntpcheck.py` against a domain controller; Kerberos "
+        "allows five minutes.",
+    ],
+    "secretscan": [
+        "**Found one?** Removing it from the file is not enough: it stays in git history and in "
+        "every clone. Rotate the secret first, then clean the history if you must.",
+        "**False alarms** (test fixtures, documented examples): add the `#fingerprint` from the "
+        "report to `.secretscan-ignore` in the scanned folder, with a comment saying why.",
+        "**The report is safe to share:** only the first four characters and the length of "
+        "each finding are shown.",
+    ],
+    "hashverify": [
+        "**Both ends:** run `write` before sending a folder, send SHA256SUMS with it (or "
+        "separately), and run `check` where it lands.",
+        "**Other tools' manifests work:** `sha256sum`, `md5sum`, BSD `shasum -a 256 --tag` and "
+        "PowerShell output saved as `hash *path` lines.",
+        "**Extra files** (in the folder but not in the manifest) are a warning, not a failure.",
+    ],
+    "passgen": [
+        "**Symbols are shell-safe:** no quotes, backslashes or spaces, so the result can go "
+        "into a .env file or a command line. Use PASSGEN_SYMBOLS when a system accepts fewer.",
+        "**Passphrases** use made-up pronounceable words; five words are about 98 bits, "
+        "stronger than a 14-character password and easier to type.",
+        "**Nothing is stored or logged;** the values are only printed.",
+    ],
+    "filecrypt": [
+        "**Send the passphrase another way** than the file: a call, an SMS, a different chat. "
+        "Make one with `passgen.py --kind passphrase`.",
+        "**The other side needs this script** (or the zip from `kit fetch`) to decrypt; the "
+        "format is AES-256-GCM in 1 MiB segments with an scrypt key.",
+        "**Wrong passphrase or damaged file** are told apart: exit 3 for the passphrase, exit 1 "
+        "when the file was changed or cut short.",
+    ],
+    "samldecode": [
+        "**Where to get the value:** the browser's developer tools, Network tab, the POST to "
+        "the app's ACS URL (form field SAMLResponse), or the IdP URL with SAMLRequest=.",
+        "**Common causes it shows:** the audience is not the app's entity ID, the Recipient "
+        "is another URL, the assertion expired because a clock is off, or the status is not "
+        "Success.",
+        "**Signatures are not verified;** it shows whether one is present. Real assertions "
+        "contain personal data: do not paste them into public tools.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

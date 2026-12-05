@@ -56,53 +56,53 @@ batches 1 to 4. No change to `debox_kit`, the block or debox.
 
 ### Task 1: oauthtoken (check, stdlib)
 
-- [ ] Tests (local fake token server): client credentials (basic and post auth), password
+- [x] Tests (local fake token server): client credentials (basic and post auth), password
   grant, OIDC discovery from an issuer, device flow with pending then success, claims of a JWT
   access token shown, opaque token handled, `--show-token`, 401 → 3, `invalid_scope` → 1,
   secret and token scrubbed.
-- [ ] Implement `oauthtoken.py`.
+- [x] Implement `oauthtoken.py`.
 
 ### Task 2: kerberoscheck (check, system commands)
 
-- [ ] Tests (fake commands and DNS): realm and KDCs from krb5.conf, SRV fallback, KDC TCP 88
+- [x] Tests (fake commands and DNS): realm and KDCs from krb5.conf, SRV fallback, KDC TCP 88
   check, kinit with keytab into a temporary cache, klist expiry parsed (MIT and Heimdal), SPN
   lookups via kvno, missing commands → warnings, kinit failure → exit 3.
-- [ ] Implement `kerberoscheck.py`.
+- [x] Implement `kerberoscheck.py`.
 
 ### Task 3: secretscan (oneshot, stdlib)
 
-- [ ] Tests: each rule finds its sample; masking; binary and large files skipped; `.git`
+- [x] Tests: each rule finds its sample; masking; binary and large files skipped; `.git`
   skipped; `--history` reads `git log -p` (real git in tmp_path); ignore file by fingerprint;
   exit 1 `FOUND`, 0 when clean.
-- [ ] Implement `secretscan.py`.
+- [x] Implement `secretscan.py`.
 
 ### Task 4: hashverify (oneshot, stdlib)
 
-- [ ] Tests: write a manifest for a folder; check passes; changed, missing and extra files
+- [x] Tests: write a manifest for a folder; check passes; changed, missing and extra files
   reported; algorithm guessed from hash length; Windows-style manifest read; `--expect` for one
   file; exit 1 `MISMATCH`.
-- [ ] Implement `hashverify.py`.
+- [x] Implement `hashverify.py`.
 
 ### Task 5: passgen (oneshot, stdlib)
 
-- [ ] Tests: lengths and classes honoured, every class present, ambiguous characters excluded,
+- [x] Tests: lengths and classes honoured, every class present, ambiguous characters excluded,
   passphrase word count and separator, API key prefix, hex and base64url sizes, entropy
   reported, bad length → 2.
-- [ ] Implement `passgen.py`.
+- [x] Implement `passgen.py`.
 
 ### Task 6: filecrypt (oneshot, cryptography)
 
-- [ ] Tests: round trip small and multi-segment files; wrong passphrase → 3; truncated, edited
+- [x] Tests: round trip small and multi-segment files; wrong passphrase → 3; truncated, edited
   and reordered files → 1 `DAMAGED`; no overwrite without `--force`; passphrase never printed.
-- [ ] Implement `filecrypt.py`.
+- [x] Implement `filecrypt.py`.
 
 ### Task 7: samldecode (oneshot, stdlib)
 
-- [ ] Tests: POST binding (base64), Redirect binding (deflate + URL), full URL input, file
+- [x] Tests: POST binding (base64), Redirect binding (deflate + URL), full URL input, file
   input; issuer, audience, NameID, validity window and attributes shown; expired → warning;
   `DOCTYPE` refused; encrypted assertion reported.
-- [ ] Implement `samldecode.py`.
+- [x] Implement `samldecode.py`.
 
 ### Task 8: docs and checks
 
-- [ ] `UTIL_NOTES`, README rows, regenerate READMEs, run all checks.
+- [x] `UTIL_NOTES`, README rows, regenerate READMEs, run all checks.

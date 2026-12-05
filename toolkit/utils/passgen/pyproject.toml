@@ -1,0 +1,17 @@
+[project]
+name = "kit-passgen"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Password generator"
+summary = "Passwords, passphrases, API keys or hex secrets with chosen rules, from the system's secure random source."
+engine = "local"
+script = "passgen.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "security", "password", "secret"]

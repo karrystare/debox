@@ -1,0 +1,17 @@
+[project]
+name = "kit-hashverify"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Hash verify"
+summary = "Write a SHA-256 (or MD5, SHA-1, SHA-512) manifest for a folder, check files against one, or hash a single file."
+engine = "files"
+script = "hashverify.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "files", "checksum", "sha256"]

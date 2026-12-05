@@ -1,0 +1,17 @@
+[project]
+name = "kit-samldecode"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "SAML decode"
+summary = "Decode a SAML request or response (POST or Redirect binding, or a whole URL) and show issuer, audience, subject, attributes and validity window."
+engine = "local"
+script = "samldecode.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "security", "saml", "sso"]

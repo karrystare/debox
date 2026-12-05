@@ -1,0 +1,17 @@
+[project]
+name = "kit-filecrypt"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["cryptography>=43,<52"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "File encrypt"
+summary = "Encrypt or decrypt a file with a passphrase (AES-256-GCM, scrypt) to send it over chat or email."
+engine = "files"
+script = "filecrypt.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "security", "encryption", "files"]
