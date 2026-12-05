@@ -304,6 +304,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `filecrypt` | Encrypt or decrypt a file with a passphrase (AES-256-GCM, scrypt) to send it over chat or email. | oneshot |
 | `fileql` | Run a SQL query over the CSV, Parquet, JSON and Excel files in a folder (each file is a view) and print or save the result. | oneshot |
 | `firewallmatrix` | Test every host and port row of a firewall request CSV from this machine and write a pass/fail CSV for the network team. | check |
+| `fixedwidth` | Turn a fixed-width mainframe or core-banking extract into CSV or Parquet from a layout file, with a rejects file. | oneshot |
 | `hashverify` | Write a SHA-256 (or MD5, SHA-1, SHA-512) manifest for a folder, check files against one, or hash a single file. | oneshot |
 | `httptrace` | Make one HTTP(S) request and time each step (DNS, connect, proxy, TLS, first byte, download), following redirects, with headers shown and proxies honoured. | check |
 | `jwtdecode` | Decode a JWT: header, claims, expiry in local time, and the signature when a key is given. | oneshot |

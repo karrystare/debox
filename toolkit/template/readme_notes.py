@@ -584,6 +584,42 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**Signatures are not verified;** it shows whether one is present. Real assertions "
         "contain personal data: do not paste them into public tools.",
     ],
+    "dataprofile": [
+        "**One pass per file:** counts, nulls, distinct values, min and max, mean, the most "
+        "common values and the value shapes (`999-AAA`), so odd formats stand out.",
+        "**Old encodings:** `--encoding cp1258` (or latin-1) for exports from older systems.",
+    ],
+    "convert": [
+        "**Formats come from the file names:** CSV, TSV, Parquet, JSON, JSON Lines, Excel and "
+        "Arrow/Feather. Globs read many files as one table.",
+        "**Safe by default:** an existing output needs `--force`, outputs are written to a "
+        "staged file first, and Excel output over 1,048,575 rows is refused before writing.",
+    ],
+    "fileql": [
+        "**Every file becomes a view** named after the file (odd names cleaned up), so a "
+        "folder of extracts can be joined with SQL without loading anything.",
+        "**Results go to the screen or to `--out`** as CSV, Parquet or Excel.",
+    ],
+    "schemainfer": [
+        "**Reads a sample and writes CREATE TABLE** for Oracle, PostgreSQL, SQL Server, MySQL "
+        "or Spark. Lengths are rounded up, and NOT NULL is only added when no null was seen.",
+        "**Check the DDL before running it:** a sample can miss rare long values or nulls.",
+    ],
+    "piiscan": [
+        "**What it looks for:** e-mails, Vietnamese mobile numbers, CCCD and CMND numbers, "
+        "tax codes (MST, check digit tested), card numbers (Luhn tested), and column names "
+        "such as ho_ten, dia_chi or ngay_sinh.",
+        "**Examples are masked** (`a***@corp.vn`), so the report can go into a ticket. Exit 1 "
+        "means something was found, which suits a pre-share check in a script.",
+    ],
+    "fixedwidth": [
+        "**Layout CSV:** a header `name,start,length,type,scale,format`; `end` may replace "
+        "`length`. Start is 1-based. Types: text, int, decimal (implied decimals with `scale`), "
+        "date (`YYYYMMDD` unless `format` says otherwise; all-zero dates become empty).",
+        "**Rejects:** lines that are too short, too long or hold a bad value go to "
+        "`<out>.rejects.txt` with their line number and reason, and the run exits 1. `--pad` "
+        "accepts lines whose trailing spaces were trimmed.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

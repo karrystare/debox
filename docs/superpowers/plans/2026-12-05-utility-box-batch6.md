@@ -52,44 +52,44 @@ import another), copied from `peek`'s shape.
 
 ### Task 1: dataprofile (oneshot, duckdb)
 
-- [ ] Tests: numeric, text and date columns; distinct, nulls, min/max, mean; top values; pattern
+- [x] Tests: numeric, text and date columns; distinct, nulls, min/max, mean; top values; pattern
   shapes (`999-AAA`, Vietnamese letters as `A`/`a`); `--columns` subset; cp1258 input; Excel input.
-- [ ] Implement `dataprofile.py`.
+- [x] Implement `dataprofile.py`.
 
 ### Task 2: convert (oneshot, duckdb, openpyxl, pyarrow)
 
-- [ ] Tests: CSV to Parquet, JSON, JSONL, Excel and Arrow and back, row counts equal; delimiter
+- [x] Tests: CSV to Parquet, JSON, JSONL, Excel and Arrow and back, row counts equal; delimiter
   option; overwrite refused without `--force`; xlsx row limit refused; same input and output
   refused.
-- [ ] Implement `convert.py`.
+- [x] Implement `convert.py`.
 
 ### Task 3: fileql (oneshot, duckdb)
 
-- [ ] Tests: views from every file in a folder, odd names sanitised; query printed as a table;
+- [x] Tests: views from every file in a folder, odd names sanitised; query printed as a table;
   `--out` to CSV, Parquet and Excel; SQL error → exit 2 `BAD_SQL` with DuckDB's message; no
   files → 2.
-- [ ] Implement `fileql.py`.
+- [x] Implement `fileql.py`.
 
 ### Task 4: schemainfer (oneshot, duckdb)
 
-- [ ] Tests: DDL for Oracle, PostgreSQL, SQL Server, MySQL and Spark from the same sample;
+- [x] Tests: DDL for Oracle, PostgreSQL, SQL Server, MySQL and Spark from the same sample;
   varchar lengths rounded up; decimals keep precision and scale; NOT NULL only when no null
   seen; empty-only column; table and column names quoted when needed.
-- [ ] Implement `schemainfer.py`.
+- [x] Implement `schemainfer.py`.
 
 ### Task 5: piiscan (oneshot, duckdb)
 
-- [ ] Tests: email, VN phone, CCCD, CMND, card (Luhn), tax code, column-name hints; examples
+- [x] Tests: email, VN phone, CCCD, CMND, card (Luhn), tax code, column-name hints; examples
   masked; threshold; clean file → 0; findings → 1 `FOUND`.
-- [ ] Implement `piiscan.py`.
+- [x] Implement `piiscan.py`.
 
 ### Task 6: fixedwidth (oneshot, stdlib, duckdb for Parquet)
 
-- [ ] Tests: layout CSV read (1-based start, or `end` instead of length); text trimmed,
+- [x] Tests: layout CSV read (1-based start, or `end` instead of length); text trimmed,
   integers, implied decimals, YYYYMMDD dates; rejects with line numbers; cp1258 input; CSV and
   Parquet output; overlapping layout → 2.
-- [ ] Implement `fixedwidth.py`.
+- [x] Implement `fixedwidth.py`.
 
 ### Task 7: docs and checks
 
-- [ ] `UTIL_NOTES`, README rows, regenerate READMEs, run all checks.
+- [x] `UTIL_NOTES`, README rows, regenerate READMEs, run all checks.
