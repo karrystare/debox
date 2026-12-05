@@ -107,9 +107,16 @@ from debox import LakeConfig, ProjectConfig, Storage
 
 st = Storage()
 st.create_lake("work/sales", LakeConfig(alias="sales", classification="confidential"))
-st.create_project("jobs/fx", ProjectConfig(dependencies=("httpx",), tasks={"run": "python -m fx"},
-                                           env={"FX_BASE": "EUR"}, secrets={"API": "fx-api"}))
-st.show("jobs/fx")    # git state, runtime, disk use and the settings storage run will use
+st.create_project(
+    "jobs/fx",
+    ProjectConfig(
+        dependencies=("httpx",),
+        tasks={"run": "python -m fx"},
+        env={"FX_BASE": "EUR"},
+        secrets={"API": "fx-api"},
+    ),
+)
+st.show("jobs/fx")  # git state, runtime, disk use and the settings storage run will use
 ```
 
 Two built-in scopes are created the first time debox needs them: `duckdb` (the DuckDB scratch
