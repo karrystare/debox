@@ -60,7 +60,7 @@ def test_file_in_and_out(tmp_path, capsys):
 
 def test_mojibake_inside_utf8_file(tmp_path, capsys):
     source = tmp_path / "excel.csv"
-    source.write_text("ten\nVieät Nam\n", encoding="utf-8")
+    source.write_bytes("ten\nVieät Nam\n".encode())  # bytes: no newline translation on Windows
     code, data, _ = run_util(vn, ["--file", str(source)], capsys=capsys)
     assert code == 0 and data["result"]["text"] == "ten\nViệt Nam\n"
 
