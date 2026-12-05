@@ -91,3 +91,37 @@ def test_strip_hook_threshold(home, monkeypatch):
     strip_if_classified(model)
     assert model["content"]["cells"][0]["outputs"] == [{"x": 1}]
     assert model["content"]["cells"][0]["execution_count"] is None
+
+
+def test_wait_ctrl_c_stops_the_server_group(home, monkeypatch):
+    """--wait: the server gets its own process group, so Ctrl-C reaches debox only, which
+    then stops the whole tree (SIGTERM first: kernels shut down cleanly)."""
+    import importlib.util
+
+    from debox.lake import notebook
+    from debox.storage import project
+
+    seen, killed = {}, []
+
+    class Server:
+        pid = 4242
+
+        def wait(self):
+            raise KeyboardInterrupt
+
+    def popen(argv, **kwargs):
+        seen.update(kwargs)
+        return Server()
+
+    real_find_spec = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util,
+        "find_spec",
+        lambda n, *a: object() if n == "jupyterlab" else real_find_spec(n, *a),
+    )
+    monkeypatch.setattr(notebook.subprocess, "Popen", popen)
+    monkeypatch.setattr(project, "kill_tree", killed.append)
+    with pytest.raises(KeyboardInterrupt):
+        debox.run("notebook.open", {"wait": True}, settings={"home": str(home)})
+    assert len(killed) == 1 and isinstance(killed[0], Server)
+    assert seen.get("start_new_session") or seen.get("creationflags")

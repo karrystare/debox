@@ -123,15 +123,16 @@ the folder you start it from as the debox home: run it from your work folder, fo
 and `TMPDIR` at its `temp/` sub-folder, and runs `debox notebook --wait`, which starts
 JupyterLab on the built-in `workspace` scope until you press Ctrl-C (a folder inside the debox
 source tree is refused). Without `--wait`, `debox notebook` starts the server in the background
-and logs to `logs/runs/`. The notebook is blank and runs in debox's own environment; reach
+and logs to `logs/runs/` (the log holds the server's login URL with its token; it stays in
+your debox home). The notebook is blank and runs in debox's own environment; reach
 your data as you need it:
 
 ```python
 from debox import Datasets
 
 ds = Datasets()
-ds.tables()                                   # every lake table, as a table in Jupyter
-t = ds.sql("SELECT * FROM sales.orders o JOIN crm.customer c USING (id)")   # pyarrow.Table
+ds.tables()  # every lake table, as a table in Jupyter
+t = ds.sql("SELECT * FROM sales.orders o JOIN crm.customer c USING (id)")  # pyarrow.Table
 ds.write("sales.orders_clean", t, mode="overwrite")
 ds.history("sales.orders_clean")
 ds.read("sales.orders", version=3)

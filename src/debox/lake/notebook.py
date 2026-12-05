@@ -89,7 +89,14 @@ class OpenHandler(Handler):
         argv = [sys.executable, "-m", "jupyterlab", f"--config={config}"]
         env = {**os.environ, "DEBOX_HOME": str(home)}  # the save hook reads the workspace
         if params.get("wait"):  # run.sh / run.bat: the server lives in this window
-            process = subprocess.Popen(argv, cwd=workspace.root, env=env)
+            # own process group: Ctrl-C reaches debox only, which then stops the whole tree
+            # (SIGTERM first, so kernels shut down) instead of Jupyter's y/n prompt
+            group = (
+                {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}  # type: ignore[attr-defined]
+                if sys.platform == "win32"
+                else {"start_new_session": True}
+            )
+            process = subprocess.Popen(argv, cwd=workspace.root, env=env, **group)
             try:
                 report["exit_code"] = process.wait()
             except BaseException:
