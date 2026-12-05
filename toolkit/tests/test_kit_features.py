@@ -11,6 +11,7 @@ import pytest
 from debox_kit import api
 from debox_kit.cli import main
 from debox_kit.errors import InvalidInput
+from tool_harness import load_script
 
 
 def _fetch(make_tool, tmp_path, **files):
@@ -135,3 +136,14 @@ def test_doctor_offline(monkeypatch, tmp_path, capsys):
     assert names["cache"]["status"] == "ok" and "pw123" not in names["proxy"]["detail"]
     main(["doctor", "--offline"])
     assert "[ok] cache" in capsys.readouterr().out
+
+
+def test_self_test_imports_only_the_drivers_the_check_uses(capsys):
+    sqlite = load_script("sqlite")
+    assert sqlite._driver_imports(set()) == ["sqlite3"]
+    httpapi = load_script("httpapi")
+    used = httpapi._driver_imports({"requests", "requests_ntlm", "botocore"})
+    assert "requests" in used and "botocore.session" in used
+    assert "requests_gssapi" not in used  # optional, installed with --with
+    assert sqlite.main(["--self-test"], environ={}) == 0
+    assert "sqlite3 loads" in capsys.readouterr().out

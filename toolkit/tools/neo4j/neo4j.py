@@ -749,8 +749,21 @@ def _dependency_names() -> list[str]:
     return names
 
 
+def _driver_imports(tops: set[str]) -> list[str]:
+    """The modules this script loads with require_driver("..."), when a dependency or the
+    standard library provides them. Optional extras (installed with --with) are left out."""
+    try:
+        source = Path(__file__).read_text(encoding="utf-8")
+    except OSError:
+        return []
+    found = re.findall(r"""require_driver\(\s*["']([\w.]+)["']""", source)
+    keep = [m for m in found if m.split(".")[0] in tops | set(sys.stdlib_module_names)]
+    return list(dict.fromkeys(keep))
+
+
 def self_test(report: Report) -> None:
-    """--self-test: import every dependency, so a bundle proves it is complete offline."""
+    """--self-test: check every dependency is installed and import the modules the check
+    uses, so a bundle proves offline that its drivers and native libraries load."""
     from importlib import metadata  # noqa: PLC0415 - only here
 
     modules: dict[str, list[str]] = {}
@@ -758,6 +771,7 @@ def self_test(report: Report) -> None:
         for dist in dists:
             modules.setdefault(re.sub(r"[-_.]+", "-", dist).lower(), []).append(module)
     report.step("python", f"{sys.version.split()[0]} at {sys.executable}")
+    tops: dict[str, str] = {}
     for name in _dependency_names():
         try:
             version = metadata.version(name)
@@ -768,10 +782,18 @@ def self_test(report: Report) -> None:
                 f"{name} is not installed.",
                 f"Run with `uv run {SCRIPT_NAME}.py`.",
             ) from None
-        tops = sorted(m for m in modules.get(name, []) if not m.startswith("_") and m != "tests")
-        for module in tops:
-            require_driver(module, f"{SCRIPT_NAME}.py")
-        report.step("driver", f"{name} {version} ({', '.join(tops) or 'no modules'})")
+        for module in modules.get(name, []):
+            tops.setdefault(module, name)
+        report.step("package", f"{name} {version}")
+    imports = _driver_imports(set(tops))
+    if not imports:  # the script names its driver indirectly: import each dependency's own
+        for name in _dependency_names():
+            own = name.replace("-", "_")
+            if own in tops:
+                imports.append(own)
+    for module in imports:
+        require_driver(module, f"{SCRIPT_NAME}.py")
+        report.step("driver", f"{module} loads")
 
 
 def run(
