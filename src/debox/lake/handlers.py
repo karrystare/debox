@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from debox.contracts import ErrorCategory
+from debox.contracts import ErrorCategory, Issue
 from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import paths
 
@@ -24,6 +24,9 @@ if TYPE_CHECKING:
 MODES = ("append", "overwrite")
 HISTORY_LIMIT = 50
 MAX_ROWS = 1_000_000
+SCRATCH_STATEMENTS = frozenset(
+    {"SELECT", "CREATE", "INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "EXPLAIN"}
+)
 
 
 class LakeHandler(Handler):
@@ -76,7 +79,14 @@ class TablesHandler(LakeHandler):
 
     def run(self, params):
         refs, issues = core.tables(self.home, params.get("lake"))
-        rows = [_summary(ref) for ref in refs]
+        rows = []
+        for ref in refs:
+            try:
+                rows.append(_summary(ref))
+            except Exception as exc:  # one unreadable table must not hide the rest
+                issues.append(
+                    Issue("BAD_TABLE", f"{ref.name} can't be read ({type(exc).__name__}).")
+                )
         return Outcome(
             metrics={"tables": len(rows)}, warnings=tuple(issues), report={"tables": rows}
         )
@@ -204,26 +214,35 @@ class SqlHandler(LakeHandler):
         import duckdb
 
         con = self.engine.connection(self.home)
-        statements = con.extract_statements(params["sql"])
+        try:
+            statements = con.extract_statements(params["sql"])
+        except duckdb.Error as exc:
+            raise _sql_error(exc) from exc
         if not statements:
             raise _invalid("INVALID_PARAMS", "sql is empty")
         scratch = params.get("scratch", False)
-        if not scratch and any(s.type != duckdb.StatementType.SELECT for s in statements):
+        allowed = SCRATCH_STATEMENTS if scratch else {"SELECT"}
+        refused = sorted({s.type.name for s in statements} - allowed)
+        if refused:
             raise _invalid(
                 "READ_ONLY_SQL",
-                "Only SELECT queries run here; pass scratch to create tables in the scratch "
-                "database. Lake tables change only through lake.write.",
+                f"Not allowed here: {', '.join(refused)}. Plain queries are SELECT only; "
+                "scratch queries may also create and change tables in the scratch database. "
+                "Lake tables change only through lake.write.",
             )
         limit = params.get("max_rows", MAX_ROWS) or MAX_ROWS
-        used = self.engine.referenced(params["sql"])
-        classification = None
-        for name in used:
-            classification = core.stricter(classification, self.engine.classifications[name])
+        if scratch:
+            self.engine.attach_scratch(write=True)
+            # before running: a statement that commits and a later one that fails must not
+            # leave stricter data in a scratch file still marked less strict
+            _raise_scratch_classification(self.home, self.engine)
+        reading = False
+        if not scratch and re.search(rf"(?<![\w\"]){SCRATCH}\"?\s*\.", params["sql"].lower()):
+            # read-only and only for this call, so other sessions can still write scratch
+            reading = self.engine.attach_scratch(write=False)
+        classification = self.engine.classification()  # while scratch is attached
         try:
-            if not scratch and re.search(rf"(?<![\w\"]){SCRATCH}\"?\s*\.", params["sql"].lower()):
-                self.engine.attach_scratch()  # reading scratch tables needs the file
             if scratch:
-                self.engine.attach_scratch()
                 # new tables land in scratch; lake views (in memory) still resolve
                 con.execute(f"USE {SCRATCH}")
                 aliases = sorted({name.split(".")[0] for name in self.engine.versions})
@@ -240,14 +259,13 @@ class SqlHandler(LakeHandler):
                 if scratch:
                     con.execute("USE memory")
                     con.execute("RESET search_path")
+                if reading:
+                    self.engine.detach_scratch()
         except duckdb.Error as exc:
-            raise HandlerError(
-                ErrorCategory.INVALID_INPUT, "SQL_ERROR", f"{type(exc).__name__}: {exc}"
-            ) from exc
-        if scratch:
-            _raise_scratch_classification(self.home, self.engine)
+            raise _sql_error(exc) from exc
         if data is not None and data.num_rows > limit:
             raise _invalid("ROW_LIMIT", f"The query returned more than {limit} rows; narrow it.")
+        used = self.engine.referenced(params["sql"])
         report: dict[str, Any] = {
             "rows": data.num_rows if data is not None else 0,
             "columns": data.column_names if data is not None else [],
@@ -258,6 +276,7 @@ class SqlHandler(LakeHandler):
             report["preview"] = data.slice(0, params["preview"]).to_pylist()
         return Outcome(
             metrics={"rows": report["rows"], "columns": len(report["columns"])},
+            warnings=tuple(self.engine.issues),
             report=report,
             value=core.stamp(data, classification) if data is not None else None,
         )
@@ -291,13 +310,19 @@ def register(dispatcher: Dispatcher) -> None:
         dispatcher.register(cls.name, lambda cls=cls: cls(engine), safety_tier=cls.safety_tier)
 
 
+def _sql_error(exc: Exception) -> HandlerError:
+    """DuckDB's message, first line only and with quoted literals masked: errors are stored
+    in run history, and DuckDB quotes the offending values (``Could not convert '123-45'``)."""
+    first = str(exc).strip().splitlines()[0] if str(exc).strip() else ""
+    masked = re.sub(r"'(?:[^']|'')*'", "'…'", first)
+    return HandlerError(ErrorCategory.INVALID_INPUT, "SQL_ERROR", f"{type(exc).__name__}: {masked}")
+
+
 def _raise_scratch_classification(home, engine: LakeEngine) -> None:
     """The scratch file can hold copies of any lake: keep it at least as strict as they are."""
     from debox.storage import scope as scopes
 
-    strictest = None
-    for value in engine.classifications.values():
-        strictest = core.stricter(strictest, value)
+    strictest = engine.classification()
     scope = scopes.system_scope(home, "duckdb")
     current = scope.record().get("classification")
     if strictest and core.stricter(strictest, current) != current:

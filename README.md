@@ -106,8 +106,14 @@ lives for the whole session (a notebook keeps it across cells) and is opened onl
 first query. Queries are read-only; with `--scratch` (or `scratch=True` from Python) they may
 create and change tables in the scratch database, `files/duckdb/debox.duckdb`, which persists
 across sessions (`SELECT * FROM scratch.t`). Only one session at a time can write scratch
-(`SCRATCH_BUSY` otherwise), and the scratch scope's classification rises to the strictest
-lake it saw. A session sees other sessions' new commits after `lake refresh`.
+(`SCRATCH_BUSY` otherwise); a plain query reads it only for that call. Scratch queries may
+create, insert, update, delete, alter and drop tables, nothing else: DuckDB itself cannot
+read or write files outside the scratch folder or load extensions. Every result carries the
+strictest classification of any lake (and the scratch database) the session can reach, and
+the scratch scope's own classification rises to match before a scratch query runs. A table
+that can't be read is skipped with a `BAD_TABLE` warning. SQL errors keep their first line
+with quoted values masked, since errors are stored in run history. A session sees other
+sessions' new commits after `lake refresh`.
 
 `storage run SCOPE [--task NAME] [--timeout S] [--in SUBDIR] [--secrets PROFILE...] -- CMD...`
 runs a command in the project's own uv runtime as a separate process: no `DEBOX_*`

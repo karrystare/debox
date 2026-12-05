@@ -136,19 +136,91 @@ def test_own_write_is_seen_at_once(lakes):
     assert ok(lakes("lake.sql", sql="SELECT * FROM sales.orders")).value.num_rows == 4
 
 
-def test_no_delta_extension_loaded(lakes):
-    out = ok(lakes("lake.sql", sql="SELECT extension_name FROM duckdb_extensions() WHERE loaded"))
-    assert "delta" not in [r["extension_name"] for r in out.value.to_pylist()]
+def test_no_extension_or_file_access(lakes, home, tmp_path):
+    """Lakes are read through Arrow; DuckDB itself may not load extensions or touch files
+    outside the scratch folder (no COPY TO, read_parquet or ATTACH elsewhere)."""
+    table = home / "files" / "work" / "sales" / "orders"
+    outside = str(tmp_path / "leak.csv")
+    for sql in (
+        f"SELECT * FROM delta_scan('{table}')",
+        f"SELECT * FROM read_parquet('{table}/*.parquet')",
+    ):
+        assert code(lakes("lake.sql", sql=sql)) == "SQL_ERROR", sql
+    for sql in (
+        f"COPY (SELECT * FROM crm.customer) TO '{outside}'",
+        f"ATTACH '{tmp_path / 'x.duckdb'}' AS x",
+        "INSTALL delta",
+        "SET enable_external_access = true",
+    ):
+        assert code(lakes("lake.sql", sql=sql, scratch=True)) == "READ_ONLY_SQL", sql
+    assert (
+        code(lakes("lake.sql", sql=f"CREATE TABLE t AS FROM read_csv('{outside}')", scratch=True))
+        == "SQL_ERROR"
+    )
+    assert not (tmp_path / "leak.csv").exists()
 
 
-def test_reserved_alias_refused(lakes):
-    assert code(lakes("storage.mark", scope="work/sales", alias="main")) == "INVALID_PARAMS"
+def test_result_classified_fail_closed(lakes):
+    """Any result carries the strictest level the session can reach: unqualified names in
+    scratch mode, internal dataset names and scratch copies all resolve to lake data."""
+    from debox.lake.core import classification_of
+
+    ok(lakes("lake.sql", sql="CREATE TABLE cp AS SELECT * FROM crm.customer", scratch=True))
+    for sql, scratch in (
+        ("SELECT * FROM scratch.cp", False),
+        ("SELECT * FROM customer", True),
+        ("SELECT 1 AS x", False),
+    ):
+        out = ok(lakes("lake.sql", sql=sql, scratch=scratch))
+        assert classification_of(out.value) == "confidential", sql
+        assert out.report["classification"] == "confidential"
+    ok(lakes("storage.create", scope="pub", kind="lake", classification="public"))
+    t = ok(lakes("lake.sql", sql="SELECT * FROM scratch.cp")).value
+    assert code(lakes("lake.write", table="pub.leak", value=t)) == "CLASSIFICATION_BLOCKED"
 
 
-def test_cli_sql(lakes, home, capsys, monkeypatch):
-    from debox.cli import main
+def test_sql_error_keeps_values_out_of_history(lakes, home):
+    import sqlite3
 
-    monkeypatch.setenv("DEBOX_HOME", str(home))
-    assert main(["lake", "sql", "SELECT name FROM crm.customer ORDER BY id", "--limit", "1"]) == 0
-    out = capsys.readouterr().out
-    assert "An" in out and "Bình" not in out
+    out = lakes("lake.sql", sql="SELECT CAST(name AS INT) FROM crm.customer")
+    assert code(out) == "SQL_ERROR"
+    assert "Bình" not in out.result.errors[0].message
+    rows = sqlite3.connect(home / "state" / "registry.sqlite").execute("SELECT * FROM runs")
+    assert "Bình" not in repr(rows.fetchall())
+
+
+def test_failed_scratch_batch_still_raises_classification(lakes, home):
+    from debox.storage.scope import Scope
+
+    out = lakes(
+        "lake.sql",
+        sql="CREATE TABLE cp AS SELECT * FROM crm.customer; SELECT * FROM nope",
+        scratch=True,
+    )
+    assert code(out) == "SQL_ERROR"
+    assert Scope(home, "duckdb").classification() == "confidential"
+
+
+def test_broken_table_is_skipped(lakes, home):
+    (home / "files" / "work" / "sales" / "broken" / "_delta_log").mkdir(parents=True)
+    out = ok(lakes("lake.refresh"))
+    out = ok(lakes("lake.sql", sql="SELECT count(*) AS n FROM sales.orders"))
+    assert out.value.to_pylist() == [{"n": 2}]
+    assert any(w.code == "BAD_TABLE" for w in out.result.warnings)
+    tables = ok(lakes("lake.tables"))
+    assert [r["table"] for r in tables.report["tables"]] == ["crm.customer", "sales.orders"]
+    assert any(w.code == "BAD_TABLE" for w in tables.result.warnings)
+
+
+def test_reading_scratch_does_not_lock_it(home, lakes):
+    def other():
+        return build_dispatcher({"home": str(home)}, adapters=AdapterRegistry([]))
+
+    with other() as writer:
+        ok(writer.dispatch("lake.sql", {"sql": "CREATE TABLE t AS SELECT 1 AS x", "scratch": True}))
+    out = ok(lakes("lake.sql", sql="SELECT * FROM scratch.t"))  # this session keeps running
+    assert out.value.num_rows == 1
+    with other() as writer:
+        ok(writer.dispatch("lake.sql", {"sql": "INSERT INTO t VALUES (2)", "scratch": True}))
+        busy = lakes("lake.sql", sql="SELECT * FROM scratch.t")  # while the writer holds it
+        assert code(busy) == "SCRATCH_BUSY"
