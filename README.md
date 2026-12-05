@@ -80,6 +80,10 @@ annotate|expire` find and inspect them (`customers`, `customers@2` or a version 
 returns the newest identical, intact version instead of extracting again. When it cannot,
 `report.cache.reason` says why (for example `PARAMS_CHANGED:run_date` or `SCHEMA_CHANGED:AMOUNT`).
 
+`debox dataset profile NAME` summarizes every column of a version; `debox dataset check NAME
+--rules rules.toml` runs quality rules (`not_null`, `unique`, `accepted_values`, `range`,
+`relationship`, `freshness`, `sql`) and exits 5 when any fails.
+
 `debox ws create|attach|sql|materialize|load-file|export` is a DuckDB workbench. A
 workspace pins exact dataset versions and scope files in `workspace.toml`; `ws sql` is
 read-only and can only see files in DEBOX_HOME. Deleting `workspace.duckdb` loses nothing:

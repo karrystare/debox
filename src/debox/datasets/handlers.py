@@ -14,6 +14,7 @@ from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import paths
 from debox.storage.scope import parse_age
 
+from . import quality
 from .publish import STAGING_DIR, parquet_module
 from .registry import DatasetIndex
 
@@ -245,6 +246,27 @@ class CleanStagingHandler(DatasetHandler):
         )
 
 
+class ProfileHandler(DatasetHandler):
+    """Per-column statistics over every row of a version (DuckDB ``SUMMARIZE``)."""
+
+    name = "dataset.profile"
+    requires = frozenset({"dataset"})
+
+    def run(self, index, params):
+        return quality.profile(index, params["dataset"])
+
+
+class CheckHandler(DatasetHandler):
+    """Run quality rules; any failure is ``failed`` with category ``quality`` (exit 5)."""
+
+    name = "dataset.check"
+    requires = frozenset({"dataset"})
+    accepts = frozenset({"rules", "rules_file"})
+
+    def run(self, index, params):
+        return quality.check(index, params["dataset"], quality.load_rules(params))
+
+
 HANDLERS = (
     ListHandler,
     SearchHandler,
@@ -255,6 +277,8 @@ HANDLERS = (
     RebuildHandler,
     ExpireHandler,
     CleanStagingHandler,
+    ProfileHandler,
+    CheckHandler,
 )
 
 

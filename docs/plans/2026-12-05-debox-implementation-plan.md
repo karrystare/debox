@@ -659,9 +659,15 @@ CREATE TABLE artifacts (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, bytes INTEG
 
 ### Task 3.4: Profiling and quality (`dataset.profile`, `dataset.check`)
 
-- [ ] Profiling runs in DuckDB over a published version (S0). Source-side modes are `metadata` (S1) and `sampled` (S2); `exact` (S3) needs `--allow-tier S3`. Every report records its mode, filters, sample and coverage.
-- [ ] YAML rules (`not_null`, `unique`, `accepted_values`, `range`, `relationship`, `freshness`, `sql`) compile to DuckDB violation queries with samples bounded to 20 rows. Any failure → `failed`, category `quality`, exit 5.
-- [ ] Commit: `feat: profiling modes and quality rules`.
+- [x] Profiling runs in DuckDB over a published version (S0). Source-side modes are `metadata` (S1) and `sampled` (S2); `exact` (S3) needs `--allow-tier S3`. Every report records its mode, filters, sample and coverage.
+- [x] YAML rules (`not_null`, `unique`, `accepted_values`, `range`, `relationship`, `freshness`, `sql`) compile to DuckDB violation queries with samples bounded to 20 rows. Any failure → `failed`, category `quality`, exit 5.
+- [x] Commit: `feat: profiling modes and quality rules`.
+
+  *As built:*
+  - `debox dataset profile REF` is DuckDB `SUMMARIZE` over every row (mode `local`; the report records mode, filters, sample and coverage). **Source-side modes (`metadata` S1, `sampled` S2, `exact` S3) are not built** (D18): they need a new adapter capability per engine.
+  - `debox dataset check REF --rules FILE`: rules are **TOML** `[[rules]]` (stdlib `tomllib`; the project has no YAML dependency), or inline `rules` from Python. All seven rule types compile to violation queries over view `data` (`relationship` adds view `ref`); values are bound as parameters, names quoted. Samples are capped at 20 rows. A failed rule gives `RULE_FAILED`, category `quality`, exit 5; a rule that does not compile gives `INVALID_RULES`.
+  - DuckDB runs in memory with file access limited to the versions involved, so a `sql` rule cannot read other files.
+
 
 ### Task 3.5: Reconciliation (`dataset.reconcile`, S0)
 
@@ -1077,6 +1083,7 @@ Gaps found while building, kept here so none is lost. Tick an item when it is do
 | D15 | 2.11 | Recipes have no optional quality rules file yet (no rule engine exists). Scope-file views are not recipe inputs. Starting JupyterLab from `ws.notebook` is not covered by a test. | Quality task (Phase 4/5) |
 | D16 | 2.7 | Every extract logs `run history: progress failed (IntegrityError)` when the run row is missing (e.g. DEBOX_HOME created during the run). Harmless but noisy. | Small fix, any time |
 | D17 | 3.1 | PostgreSQL DDL export (`pg_dump`, version matching) is not implemented. Cancelling a running PostgreSQL extract (`cancel_safe`) is untested. | 3.2 or later |
+| D18 | 3.4 | Source-side profiling modes (`metadata` S1, `sampled` S2, `exact` S3 with `--allow-tier S3`) need a profiling capability in each adapter. Only local profiling of published versions exists. | After Phase 3 sources |
 
 ## R. Review log
 

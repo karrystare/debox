@@ -67,6 +67,17 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         )
     )
 
+    prof = _command(commands, "profile", "per-column statistics over every row")
+    prof.add_argument("dataset", help=REF_HELP)
+    prof.set_defaults(build=lambda a: ("dataset.profile", {"dataset": a.dataset}))
+
+    chk = _command(commands, "check", "run quality rules (exit 5 when any fails)")
+    chk.add_argument("dataset", help=REF_HELP)
+    chk.add_argument("--rules", required=True, metavar="FILE", help="TOML file of [[rules]]")
+    chk.set_defaults(
+        build=lambda a: ("dataset.check", {"dataset": a.dataset, "rules_file": a.rules})
+    )
+
     rebuild = _command(commands, "rebuild", "re-index every published version from its manifest")
     rebuild.set_defaults(build=lambda a: ("dataset.rebuild", {}))
 
