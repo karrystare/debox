@@ -744,7 +744,7 @@ A revision (`mappings/<project>/revisions/r0003.json`, contract `schema_version:
 
 ### Task 3.8: Validation and the approval gate
 
-- [ ] `mapping.validate PROJECT@rev` produces findings `{level: error|warning, code, where}`:
+- [x] `mapping.validate PROJECT@rev` produces findings `{level: error|warning, code, where}`:
   - `CONFLICTING_RULES`: two rules for one target column. **error**
   - `AMBIGUOUS_KEY`: one lookup source key maps to different targets. **error**
   - `DUPLICATE_KEY`: same key and same target. warning
@@ -753,9 +753,17 @@ A revision (`mappings/<project>/revisions/r0003.json`, contract `schema_version:
   - `UNMAPPED_REQUIRED_TARGET`: a NOT NULL target without a rule. **error**
   - `UNMAPPED_SOURCE`: a source column with no rule and decision `pending`. Warning in a draft, **error** at approval.
   - `UNMAPPED_VALUES`: observed distinct source values (DuckDB over the pinned source version) missing from a lookup whose `on_missing = error`, with a bounded sample. **error**
-- [ ] `mapping.submit` moves draft → in_review. `mapping.approve` re-runs validation and **refuses on any error** (`failed`, category `quality`, exit 5, findings in the report). Approval records `decided_at`, and the revision file stays byte-identical (sha check). `mapping.reject` takes a note.
-- [ ] Tests: each finding code; approve refused with `AMBIGUOUS_KEY`; approve refused while `CUSTOMER_GRP` is `pending`; approve passes after the decision `ignore` with a note.
-- [ ] Commit: `feat: mapping validation and approval gate`.
+- [x] `mapping.submit` moves draft → in_review. `mapping.approve` re-runs validation and **refuses on any error** (`failed`, category `quality`, exit 5, findings in the report). Approval records `decided_at`, and the revision file stays byte-identical (sha check). `mapping.reject` takes a note.
+- [x] Tests: each finding code; approve refused with `AMBIGUOUS_KEY`; approve refused while `CUSTOMER_GRP` is `pending`; approve passes after the decision `ignore` with a note.
+- [x] Commit: `feat: mapping validation and approval gate`.
+
+  *As built:* `src/debox/mapping/validate.py`, plus `debox mapping validate|submit|approve|reject`.
+  - **Types compare by family** (string, integer, decimal, float, date, timestamp, boolean, binary, other), so Arrow and catalog names agree. Integer widens to decimal and float, decimal to float, and date to timestamp. Anything except binary goes to string. `other` is never flagged.
+  - An expression's type comes from its outer call: `cast` gives its type, `parse_date` gives date, the string functions give string, and `coalesce`, `nullif` and `round` keep their first argument's type. A lookup's type comes from its entries' JSON values.
+  - **Column names match case-insensitively.** A source column with no `unmapped` entry counts as `pending`.
+  - `UNMAPPED_VALUES` compares the pinned version's distinct non-NULL keys as text and samples 20 of them.
+  - **Approve** requires `in_review` and an intact sha. On success it marks an earlier approved revision `superseded`. `reject` requires a non-blank note.
+
 
 ### Task 3.9: Spreadsheet review round trip
 

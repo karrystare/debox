@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -48,22 +49,72 @@ class MappingStore:
         schema, _, table = obj.partition(".")
         if not (snapshot_id and schema and table):
             raise _invalid("BAD_REF", "Use catalog:<snapshot_id>/SCHEMA.TABLE.")
+        snapshot, directory = self._snapshot(snapshot_id)
+        found = any(
+            r["schema"].lower() == schema.lower() and r["name"].lower() == table.lower()
+            for r in snapshot.read_rows(directory, "objects")
+        )
+        if not found:
+            raise _invalid("TARGET_NOT_FOUND", f"{obj} is not in snapshot {snapshot_id}.")
+        return {"ref": ref}
+
+    def _snapshot(self, snapshot_id: str) -> tuple[CatalogSnapshot, Path]:
         root = self.home / "artifacts" / "catalog"
         for path in sorted(root.glob(f"*/{SNAPSHOT_FILENAME}")) if root.is_dir() else []:
             try:
                 snapshot = CatalogSnapshot.load(path.parent)
             except (OSError, ContractError):
                 continue
-            if snapshot.snapshot_id != snapshot_id:
-                continue
-            found = any(
-                r["schema"].lower() == schema.lower() and r["name"].lower() == table.lower()
-                for r in snapshot.read_rows(path.parent, "objects")
-            )
-            if not found:
-                raise _invalid("TARGET_NOT_FOUND", f"{obj} is not in snapshot {snapshot_id}.")
-            return {"ref": ref}
+            if snapshot.snapshot_id == snapshot_id:
+                return snapshot, path.parent
         raise _invalid("SNAPSHOT_NOT_FOUND", f"No catalog snapshot {snapshot_id} under artifacts.")
+
+    def columns(self, side: Mapping[str, Any]) -> list[dict[str, Any]]:
+        """``{name, type, nullable}`` per column of a pinned source or target."""
+        ref = side["ref"]
+        if ref.startswith("catalog:"):
+            snapshot_id, _, obj = ref.removeprefix("catalog:").partition("/")
+            schema, _, table = obj.partition(".")
+            snapshot, directory = self._snapshot(snapshot_id)
+            return [
+                {
+                    "name": r["column"],
+                    "type": r.get("logical_type") or r.get("data_type"),
+                    "nullable": r.get("nullable", True),
+                }
+                for r in snapshot.read_rows(directory, "columns")
+                if r["schema"].lower() == schema.lower() and r["table"].lower() == table.lower()
+            ]
+        index = DatasetIndex(self.con, self.home)
+        manifest, _ = index.manifest(
+            index.resolve(side.get("version_id") or ref, include_expired=True)
+        )
+        return [{"name": c.name, "type": c.type, "nullable": c.nullable} for c in manifest.columns]
+
+    def source_files(self, side: Mapping[str, Any]) -> tuple[Path, list[Path]]:
+        """The pinned source version's directory and Parquet files."""
+        index = DatasetIndex(self.con, self.home)
+        manifest, directory = index.manifest(
+            index.resolve(side.get("version_id") or side["ref"], include_expired=True)
+        )
+        return directory, [
+            directory / f.path for f in manifest.files if f.path.endswith(".parquet")
+        ]
+
+    def set_status(self, project: str, rev: int, status: str, note: str | None = None) -> None:
+        decided = _now() if status in ("approved", "rejected") else None
+        with transaction(self.con):
+            if status == "approved":  # one approved revision per project
+                self.con.execute(
+                    "UPDATE mapping_revisions SET status = 'superseded' "
+                    "WHERE project = ? AND status = 'approved'",
+                    (project,),
+                )
+            self.con.execute(
+                "UPDATE mapping_revisions SET status = ?, decided_at = coalesce(?, decided_at), "
+                "note = coalesce(?, note) WHERE project = ? AND rev = ?",
+                (status, decided, note, project, rev),
+            )
 
     # -- projects and revisions ---------------------------------------------------------
 

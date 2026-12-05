@@ -96,6 +96,9 @@ starts a mapping project; `mapping edit --patch FILE` adds an immutable draft re
 field rules (direct, expression, lookup) and `mapping compare PROJECT 1 2` shows what changed.
 Expressions use a small whitelisted language (`trim`, `upper`, `substr`, `concat`,
 `coalesce`, `cast`, `parse_date`, `nullif`, `round`, ...) that compiles to DuckDB SQL and Python.
+`mapping validate` reports conflicts, ambiguous lookup keys, unknown columns, type
+mismatches and unmapped columns or values; `mapping submit` then `mapping approve` refuses
+(exit 5) while any error remains.
 
 `debox ws create|attach|sql|materialize|load-file|export` is a DuckDB workbench. A
 workspace pins exact dataset versions and scope files in `workspace.toml`; `ws sql` is

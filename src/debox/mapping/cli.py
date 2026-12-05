@@ -8,7 +8,9 @@ from pathlib import Path
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    mapping = subparsers.add_parser("mapping", help="mapping projects: create, show, edit, compare")
+    mapping = subparsers.add_parser(
+        "mapping", help="mapping projects: create, edit, compare, validate and approve"
+    )
     commands = mapping.add_subparsers(dest="mapping_command", metavar="COMMAND")
 
     create = _command(commands, "create", "start a project from a source to a target")
@@ -47,6 +49,31 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     cmp.set_defaults(
         build=lambda a: ("mapping.compare", {"project": a.project, "a": a.a, "b": a.b})
     )
+
+    val = _command(commands, "validate", "findings for a revision (exit 5 on errors)")
+    val.add_argument("project")
+    val.add_argument("--rev", type=int, help="revision (default the latest)")
+    val.set_defaults(
+        build=lambda a: (
+            "mapping.validate",
+            {"project": a.project} | ({"rev": a.rev} if a.rev else {}),
+        )
+    )
+    for name, help_text in (
+        ("submit", "send a draft for review"),
+        ("approve", "approve a revision in review (refused on any error, exit 5)"),
+        ("reject", "reject a revision, saying why"),
+    ):
+        cmd = _command(commands, name, help_text)
+        cmd.add_argument("project")
+        cmd.add_argument("rev", type=int)
+        cmd.add_argument("--note", required=name == "reject")
+        cmd.set_defaults(
+            build=lambda a, op=f"mapping.{name}": (
+                op,
+                {"project": a.project, "rev": a.rev} | ({"note": a.note} if a.note else {}),
+            )
+        )
 
 
 def _edit(args: argparse.Namespace):

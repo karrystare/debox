@@ -16,7 +16,7 @@ import copy
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from debox.contracts import ContractError, ErrorCategory
+from debox.contracts import ContractError, ErrorCategory, Issue, Status
 from debox.contracts.mapping import check_revision
 from debox.registry.db import open_registry
 from debox.runtime import Handler, HandlerError, Outcome, Request
@@ -24,6 +24,7 @@ from debox.state import paths
 
 from . import dsl
 from .store import MappingStore
+from .validate import validate
 
 if TYPE_CHECKING:
     from debox.runtime import Dispatcher
@@ -215,7 +216,106 @@ def _rev(value: Any) -> int | None:
     return value
 
 
-HANDLERS = (CreateHandler, ShowHandler, EditHandler, CompareHandler)
+class ValidateHandler(MappingHandler):
+    """Findings for a revision (default the latest). Errors make the result ``failed``."""
+
+    name = "mapping.validate"
+    required = frozenset({"project"})
+    optional = frozenset({"rev"})
+
+    def run(self, store, params):
+        revision, row = store.load(params["project"], _rev(params.get("rev")))
+        return _verdict(revision, row, validate(store, revision, strict=False))
+
+
+class SubmitHandler(MappingHandler):
+    """Draft to ``in_review``."""
+
+    name = "mapping.submit"
+    required = frozenset({"project", "rev"})
+    optional = frozenset({"note"})
+
+    def run(self, store, params):
+        revision, row = store.load(params["project"], _rev(params["rev"]))
+        _expect(row, "draft")
+        store.set_status(params["project"], revision["rev"], "in_review", params.get("note"))
+        return Outcome(
+            report={"project": params["project"], "rev": revision["rev"], "status": "in_review"}
+        )
+
+
+class ApproveHandler(MappingHandler):
+    """Re-validate (unmapped sources are errors now) and approve only with no errors."""
+
+    name = "mapping.approve"
+    required = frozenset({"project", "rev"})
+    optional = frozenset({"note"})
+
+    def run(self, store, params):
+        revision, row = store.load(params["project"], _rev(params["rev"]))
+        _expect(row, "in_review")
+        if not row["intact"]:
+            raise HandlerError(
+                ErrorCategory.EXECUTION,
+                "INTEGRITY_FAILED",
+                f"r{revision['rev']} changed on disk since it was written.",
+            )
+        findings = validate(store, revision, strict=True)
+        if not any(f["level"] == "error" for f in findings):
+            store.set_status(params["project"], revision["rev"], "approved", params.get("note"))
+            row = {**row, "status": "approved"}
+        return _verdict(revision, row, findings)
+
+
+class RejectHandler(MappingHandler):
+    name = "mapping.reject"
+    required = frozenset({"project", "rev", "note"})
+
+    def run(self, store, params):
+        revision, row = store.load(params["project"], _rev(params["rev"]))
+        _expect(row, "draft", "in_review")
+        if not params["note"].strip():
+            raise _invalid("INVALID_PARAMS", "note must say why")
+        store.set_status(params["project"], revision["rev"], "rejected", params["note"])
+        return Outcome(
+            report={"project": params["project"], "rev": revision["rev"], "status": "rejected"}
+        )
+
+
+def _verdict(revision, row, findings) -> Outcome:
+    errors = [f for f in findings if f["level"] == "error"]
+    return Outcome(
+        status=Status.FAILED if errors else Status.SUCCESS,
+        metrics={"errors": len(errors), "warnings": len(findings) - len(errors)},
+        errors=tuple(
+            Issue(f["code"], f"{f['where']}: {f['message']}", ErrorCategory.QUALITY) for f in errors
+        ),
+        report={
+            "project": revision["project"],
+            "rev": revision["rev"],
+            "status": row["status"],
+            "findings": findings,
+        },
+    )
+
+
+def _expect(row, *statuses: str) -> None:
+    if row["status"] not in statuses:
+        raise _invalid(
+            "WRONG_STATUS", f"r{row['rev']} is {row['status']}, not " + " or ".join(statuses)
+        )
+
+
+HANDLERS = (
+    CreateHandler,
+    ShowHandler,
+    EditHandler,
+    CompareHandler,
+    ValidateHandler,
+    SubmitHandler,
+    ApproveHandler,
+    RejectHandler,
+)
 
 
 def register(dispatcher: Dispatcher) -> None:
