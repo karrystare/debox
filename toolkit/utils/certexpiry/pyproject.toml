@@ -1,0 +1,17 @@
+[project]
+name = "kit-certexpiry"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["cryptography>=43,<52"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Certificate expiry"
+summary = "List the certificates of TLS endpoints and certificate files or folders that expire within N days, or already have."
+engine = "certificates"
+script = "certexpiry.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "certificates", "tls", "security"]

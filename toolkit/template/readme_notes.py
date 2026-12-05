@@ -425,6 +425,59 @@ NOTES: dict[str, list[str]] = {
 
 # Notes for utilities in toolkit/utils, same rules as NOTES.
 UTIL_NOTES: dict[str, list[str]] = {
+    "httptrace": [
+        "**Reading the timings:** a slow `dns` points at the resolver (try dnscheck), a slow "
+        "`connect` at the network path, a slow `tls` at the server or a TLS-inspecting proxy, "
+        "and a slow `first_byte` at the application itself.",
+        "**Proxies:** it uses HTTPS_PROXY, HTTP_PROXY and NO_PROXY like curl does. "
+        "`HTTPTRACE_PROXY=none` goes direct, to compare the two paths.",
+        "**Secrets:** Authorization, Cookie and token headers are sent but never shown; "
+        "response cookies show their names only.",
+    ],
+    "firewallmatrix": [
+        "**Input:** any CSV with a host column (host, target, destination, ip...) and a port "
+        "column (port, ports). Ports can be lists and ranges: `443,8080-8082`. An optional "
+        "`expect` column marks rows that should be closed (deny, block, drop).",
+        "**Run it on every source server** of the request; each result row records the "
+        "machine and IP address it ran from, so the files can be merged.",
+        "**Filtered vs refused:** refused means the firewall let the packet through but nothing "
+        "listens; filtered means it was dropped on the way.",
+    ],
+    "certexpiry": [
+        "**On a schedule:** `./run.sh --quiet` prints only `ok` or the problems and exits 1 when "
+        "something expires within CERTEXPIRY_DAYS, which suits cron or Task Scheduler.",
+        "**Endpoints** report the certificate they serve, trusted or not; to check trust and the "
+        "chain use tlsinspect.",
+        "**Java keystores** are read by keystore (`keystore.py show app.jks`).",
+    ],
+    "keystore": [
+        "**Passwords** come from KEYSTORE_PASSWORD (to read) and KEYSTORE_OUT_PASSWORD (to "
+        "write), never from the command line, so they stay out of shell history.",
+        "**PEM keys are written unencrypted** unless KEYSTORE_OUT_PASSWORD is set, because "
+        "nginx and most servers need them that way; the file is made readable by you only.",
+        "**JKS** is read and written without Java (key and trusted entries). JCEKS is refused; "
+        "convert it with `keytool -importkeystore -deststoretype pkcs12`.",
+        "**A PFX holds one key.** When a JKS has several, pick one with `--alias`.",
+    ],
+    "vntext": [
+        "**Which encoding?** Text typed with .VnTime fonts is TCVN3 (ABC); with VNI-Times fonts "
+        "it is VNI. Auto detection picks the one that yields more Vietnamese letters; name it "
+        "with `--from` when a short text is ambiguous.",
+        "**TCVN3 upper case:** TCVN3 used one code for a toned letter in both cases (the font "
+        "decided), so `TRƯỜNG` typed in .VnTimeH comes out as `TRườNG`; fix the case afterwards.",
+        "**Excel files:** save as CSV, run `--file data.csv --out fixed.csv`, open the result. "
+        "Text already in Unicode is left alone, so mixed files are safe.",
+        "**Search keys:** `--strip` turns `Đường Hồ Chí Minh` into `Duong Ho Chi Minh`.",
+    ],
+    "snapshot": [
+        "**Before sending it outside,** open the zip: secrets are hidden by variable name and by "
+        "pattern (password=, token:, Bearer, JWTs, user:password@ in URLs), but a log can hold "
+        "a secret in a shape nothing can recognise.",
+        "**More words to hide:** SNAPSHOT_HIDE=customer_id,iban hides variables and log values "
+        "with those names too.",
+        "**Logs** keep their last SNAPSHOT_LOG_LINES lines (200 by default) so the zip stays "
+        "small enough to attach.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

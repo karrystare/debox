@@ -1,0 +1,17 @@
+[project]
+name = "kit-httptrace"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "HTTP trace"
+summary = "Make one HTTP(S) request and time each step (DNS, connect, proxy, TLS, first byte, download), following redirects, with headers shown and proxies honoured."
+engine = "network"
+script = "httptrace.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "network", "http", "https", "proxy"]

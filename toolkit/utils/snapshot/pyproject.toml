@@ -1,0 +1,17 @@
+[project]
+name = "kit-snapshot"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["psutil>=6,<8"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Support snapshot"
+summary = "Collect host facts, network checks, environment variables (secrets hidden) and log tails into one scrubbed zip to attach to a ticket."
+engine = "system"
+script = "snapshot.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "system", "support", "logs"]

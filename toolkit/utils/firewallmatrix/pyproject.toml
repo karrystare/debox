@@ -1,0 +1,17 @@
+[project]
+name = "kit-firewallmatrix"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Firewall matrix"
+summary = "Test every host and port row of a firewall request CSV from this machine and write a pass/fail CSV for the network team."
+engine = "network"
+script = "firewallmatrix.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "network", "firewall", "ports", "csv"]
