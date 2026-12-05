@@ -177,7 +177,9 @@ jobs:
               continue
             fi
             set +e
-            sudo unshare --net -- "$RUNNER_TEMP/pkg/$tool/run.sh" 2> "$RUNNER_TEMP/err.txt"
+            # Placeholder settings stop the check early, so its report ("[failed] before the
+            # first step") is expected; only the exit code and the error matter here.
+            sudo unshare --net -- "$RUNNER_TEMP/pkg/$tool/run.sh" > /dev/null 2> "$RUNNER_TEMP/err.txt"
             code=$?
             set -e
             if [ "$code" -eq 2 ] && grep -q PLACEHOLDER_SETTING "$RUNNER_TEMP/err.txt"; then
@@ -210,7 +212,8 @@ jobs:
               Write-Output "${tool}: ok"
               continue
             }
-            & cmd.exe /d /c "$env:RUNNER_TEMP\pkg\$tool\run.cmd 2>$env:RUNNER_TEMP\err.txt"
+            # The expected "[failed] before the first step" report goes to NUL, as on Linux.
+            & cmd.exe /d /c "$env:RUNNER_TEMP\pkg\$tool\run.cmd >NUL 2>$env:RUNNER_TEMP\err.txt"
             $code = $LASTEXITCODE
             $placeholder = Select-String -Quiet -Path "$env:RUNNER_TEMP\err.txt" -Pattern PLACEHOLDER_SETTING
             if ($code -eq 2 -and $placeholder) { Write-Output "${tool}: ok" }
