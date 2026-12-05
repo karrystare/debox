@@ -1,0 +1,17 @@
+[project]
+name = "kit-proxycheck"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Proxy check"
+summary = "Show which proxy a URL takes (HTTP_PROXY, NO_PROXY), try it direct and through the proxy, and print the egress IP of each path."
+engine = "network"
+script = "proxycheck.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "network", "proxy", "http"]

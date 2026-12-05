@@ -1,0 +1,17 @@
+[project]
+name = "kit-ntpcheck"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "NTP check"
+summary = "Clock skew of this box against NTP servers; warns before Kerberos and TLS start failing."
+engine = "network"
+script = "ntpcheck.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "network", "ntp", "time", "kerberos"]

@@ -305,9 +305,12 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `kafkatail` | Print messages from a Kafka topic from an offset, a time or the last N, filtered, with JSON and Schema Registry Avro decoded. Read-only. | check |
 | `keystore` | Inspect and convert PEM, DER, PFX/P12 and Java JKS keystores: list aliases and expiry, convert between formats, and build a truststore from a chain. | oneshot |
 | `listener` | Answer telnet, nc, UDP and HTTP calls on chosen ports and log who connected. | server |
+| `netpath` | Ping, traceroute, path MTU, jitter and TCP connect times between this box and a target. | check |
+| `ntpcheck` | Clock skew of this box against NTP servers; warns before Kerberos and TLS start failing. | check |
 | `oracleunwrap` | Turn wrapped PL/SQL (10g and later) back into source, from files or ALL_SOURCE. | oneshot |
 | `peek` | Show the schema, row count, empty values and first rows of a CSV, Parquet, JSON or Excel file. | oneshot |
 | `portscan` | Check many host:port pairs in parallel and say which are open, refused or filtered. | check |
+| `proxycheck` | Show which proxy a URL takes (HTTP_PROXY, NO_PROXY), try it direct and through the proxy, and print the egress IP of each path. | check |
 | `snapshot` | Collect host facts, network checks, environment variables (secrets hidden) and log tails into one scrubbed zip to attach to a ticket. | oneshot |
 | `sysinfo` | Print OS, CPU, memory, disks, network, Python, Java, ODBC, Oracle client, proxy and CA facts. | oneshot |
 | `tablechecksum` | Hash tables on a source and a target database (Oracle, PostgreSQL, MySQL, SQL Server, SQLite) to prove a migration copied every row, and name the rows that differ. | check |

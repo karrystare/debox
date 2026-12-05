@@ -1,0 +1,17 @@
+[project]
+name = "kit-netpath"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Network path"
+summary = "Ping, traceroute, path MTU, jitter and TCP connect times between this box and a target."
+engine = "network"
+script = "netpath.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "network", "ping", "traceroute", "mtu"]
