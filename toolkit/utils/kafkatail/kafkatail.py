@@ -831,6 +831,7 @@ def work(ctx: Ctx) -> None:
 
     messages: list[dict[str, Any]] = []
     seen = 0
+    group_warned = False
     idle_since = time.monotonic()
     while len(messages) < limit and (pending or args.follow):
         message = consumer.poll(0.5)
@@ -842,10 +843,14 @@ def work(ctx: Ctx) -> None:
         idle_since = time.monotonic()
         if message.error() is not None:
             error = message.error()
-            if (
-                getattr(error, "code", lambda: None)()
-                == need("confluent_kafka").KafkaError._PARTITION_EOF
-            ):
+            codes = need("confluent_kafka").KafkaError
+            if error.code() == codes._PARTITION_EOF:
+                continue
+            if error.code() == codes.GROUP_AUTHORIZATION_FAILED:
+                # librdkafka looks up the group even for assigned partitions; we never use it.
+                if not group_warned:
+                    report.warn("No rights on consumer groups; reading without one.")
+                    group_warned = True
                 continue
             raise need("confluent_kafka").KafkaException(error)
         seen += 1

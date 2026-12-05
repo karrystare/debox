@@ -199,3 +199,17 @@ def test_login_failure_reported_through_error_callback(broker, capsys, monkeypat
     monkeypatch.setattr(kt, "make_consumer", lambda config: Refused({}, config))
     code, data, _ = run_util(kt, [], ENV, capsys=capsys)
     assert code == 3 and data["error"]["code"] == "LOGIN_FAILED"
+
+
+def test_group_authorization_error_is_only_a_warning(broker, capsys, monkeypatch):
+    denied = kafka.KafkaError(kafka.KafkaError.GROUP_AUTHORIZATION_FAILED)
+
+    class NoGroupRights(FakeConsumer):
+        def assign(self, tps):
+            super().assign(tps)
+            self.queue.insert(0, SimpleNamespace(error=lambda: denied))
+
+    monkeypatch.setattr(kt, "make_consumer", lambda config: NoGroupRights(broker.data, config))
+    code, data, _ = run_util(kt, ["--from", "beginning", "--partitions", "0"], ENV, capsys=capsys)
+    assert code == 0 and len(data["result"]["messages"]) == 3
+    assert any("consumer groups" in w for w in data["warnings"])
