@@ -85,7 +85,15 @@ in run history). Output goes to `$DEBOX_HOME/logs/runs/<run_id>.log`; the run re
 files it created, changed or deleted. Ctrl-C or the timeout kills the whole process tree.
 `storage runs SCOPE` lists a project's runs, `storage show SCOPE --files` says which run
 produced each file, and `storage status SCOPE` lists changes since the last run, files of
-unknown origin and git's uncommitted work.
+unknown origin, stale inputs and git's uncommitted work.
+
+Data reaches a project only by copy: `storage copy-in SCOPE rates@3` (a dataset version) or
+`storage copy-in SCOPE downloads:bank/stmt.csv` (a file or folder in a folder scope) copies
+it to `inputs/<name>` (or `--to`), checks every file's sha256, adds the destination to
+`.git/info/exclude` so it is never committed, and keeps a receipt. Confidential or
+restricted data is refused into a project with a git remote unless `--allow-classification`.
+`storage status` lists inputs whose dataset has a newer version; `storage copy-in SCOPE
+--refresh` re-copies them. Results go back with `file ingest SCOPE --glob 'outputs/*.parquet' --dataset NAME`.
 
 Once `DEBOX_HOME` exists, every operation is recorded in the run history with its params
 (bind values and secrets stored only as hashes), progress and result. `debox runs list

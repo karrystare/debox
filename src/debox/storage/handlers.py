@@ -9,6 +9,8 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from debox.contracts import ErrorCategory, Issue, Status
+from debox.datasets.registry import DatasetIndex
+from debox.registry.db import open_registry
 from debox.runs.store import redact_argv
 from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import settings as settings_file
@@ -28,7 +30,9 @@ class StorageHandler(Handler):
     requires: ClassVar[frozenset[str]] = frozenset()
     accepts: ClassVar[frozenset[str]] = frozenset()
     integers: ClassVar[tuple[str, ...]] = ("min_bytes", "max_bytes", "limit", "timeout")
-    booleans: ClassVar[tuple[str, ...]] = ("dry_run", "force", "files")
+    booleans: ClassVar[tuple[str, ...]] = (
+        "dry_run", "force", "files", "replace", "allow_classification", "refresh",
+    )  # fmt: skip
     lists: ClassVar[tuple[str, ...]] = ("command", "secrets")
 
     def __init__(self, storage: StorageProvider, profiles: Any = None) -> None:
@@ -429,7 +433,132 @@ class StatusHandler(StorageHandler):
         return Outcome(metrics={"unknown_origin": len(unknown)}, report=report)
 
     def _stale_inputs(self, scope: scopes.Scope) -> list[dict[str, Any]]:
-        return []
+        return _stale_inputs(self.home, scope)
+
+
+class CopyInHandler(StorageHandler):
+    """Copy a dataset version or a file/folder from another scope into a project.
+
+    The workspace is the only side that reaches out: the project gets verified copies, a
+    receipt in its state folder, and the destination listed in ``.git/info/exclude``.
+    """
+
+    name = "storage.copy_in"
+    requires = frozenset({"scope"})
+    accepts = frozenset({"source", "to", "replace", "allow_classification", "refresh"})
+
+    def run(self, params):
+        scope = _project(self._scope(params["scope"]))
+        if params.get("refresh"):
+            if "source" in params or "to" in params:
+                raise _invalid("INVALID_PARAMS", "refresh takes no source or to")
+            return self._refresh(scope, params)
+        if "source" not in params:
+            raise _invalid("MISSING_PARAMS", "storage.copy_in needs a source (or refresh)")
+        receipt, warnings = self._copy(scope, params["source"], params)
+        return Outcome(
+            metrics={"files": len(receipt["files"]), "bytes": receipt["bytes"]},
+            warnings=warnings,
+            report=receipt,
+        )
+
+    def _copy(self, scope, source: str, params, to: str | None = None, replace=None):
+        if ":" in source:
+            pairs, meta, default, classification = self._scope_source(source, scope)
+        else:
+            pairs, meta, default, classification = self._dataset_source(source)
+        to = to or params.get("to") or default
+        relative = scopes.check_relative(to).as_posix()
+        target = scope.path(relative)
+        if (
+            classification in ("confidential", "restricted")
+            and (projects.git_info(scope.root) or {}).get("remote")
+            and not params.get("allow_classification")
+        ):
+            raise HandlerError(
+                ErrorCategory.PERMISSION,
+                "CLASSIFICATION_BLOCKED",
+                f"{source} is {classification} and {scope.name} has a git remote; "
+                "pass allow_classification to copy it anyway.",
+            )
+        run8 = self.request.run_id[:8]
+        copied = projects.copy_verified(
+            pairs,
+            target,
+            target.with_name(f"{target.name}.partial-{run8}"),
+            replace=params.get("replace", False) if replace is None else replace,
+        )
+        warnings = ()
+        if not projects.exclude(scope.root, relative):
+            warnings = (
+                Issue("NOT_EXCLUDED", f"{scope.name} has no .git; {relative} is not excluded."),
+            )
+        names = [f"{relative}/{c['path']}" if c["path"] else relative for c in copied]
+        receipt = {
+            "run_id": self.request.run_id,
+            "at": projects.now(),
+            "source": source,
+            **meta,
+            "to": relative,
+            "files": names,
+            "bytes": sum(c["bytes"] for c in copied),
+            "sha256": {n: c["sha256"] for n, c in zip(names, copied, strict=True)},
+        }
+        projects.append_line(scope, RECEIPTS_FILE, receipt)
+        return receipt, warnings
+
+    def _dataset_source(self, ref: str):
+        con = open_registry(self.home)
+        try:
+            index = DatasetIndex(con, self.home)
+            version = index.resolve(ref)
+            manifest, directory = index.manifest(version)
+            classification = index.dataset(version["dataset"])["classification"]
+        finally:
+            con.close()
+        pairs = [(directory / f.path, f.path, f.sha256) for f in manifest.files]
+        meta = {
+            "kind": "dataset",
+            "dataset": version["dataset"],
+            "version": version["version"],
+            "version_id": version["version_id"],
+        }
+        return pairs, meta, f"inputs/{version['dataset']}", classification
+
+    def _scope_source(self, source: str, project: scopes.Scope):
+        name, _, relative = source.partition(":")
+        origin = self._scope(name)
+        if origin.kind == "project" or origin.name == project.name:
+            raise _invalid("INVALID_PARAMS", "copy from a folder scope, not from a project")
+        path = origin.path(relative, parents=False) if relative else origin.root
+        if not path.exists():
+            raise _invalid("NOT_FOUND", f"No {relative!r} in scope {origin.name}.")
+        if path.is_file():
+            pairs = [(path, "", None)]
+        else:
+            pairs = [
+                (p, p.relative_to(path).as_posix(), None)
+                for p in sorted(path.rglob("*"))
+                if p.is_file() and not p.is_symlink() and origin._inside(p)
+            ]
+        meta = {"kind": "file" if path.is_file() else "folder", "scope": origin.name}
+        return pairs, meta, f"inputs/{path.name}", origin.classification()
+
+    def _refresh(self, scope, params):
+        refreshed, warnings = [], ()
+        for stale in _stale_inputs(self.home, scope):
+            receipt, more = self._copy(
+                scope, stale["dataset"], params, to=stale["to"], replace=True
+            )
+            warnings += more
+            refreshed.append(
+                {"to": stale["to"], "from": stale["version_id"], "now": receipt["version_id"]}
+            )
+        return Outcome(
+            metrics={"refreshed": len(refreshed)},
+            warnings=warnings,
+            report={"refreshed": refreshed},
+        )
 
 
 class GcHandler(StorageHandler):
@@ -462,6 +591,7 @@ HANDLERS = (
     RunHandler,
     RunsHandler,
     StatusHandler,
+    CopyInHandler,
 )
 RUNS_FILE = "runs.jsonl"
 RECEIPTS_FILE = "receipts.jsonl"
@@ -474,6 +604,39 @@ def register(dispatcher: Dispatcher, storage: StorageProvider, profiles: Any = N
         dispatcher.register(
             cls.name, lambda cls=cls: cls(storage, profiles), safety_tier=cls.safety_tier
         )
+
+
+def _stale_inputs(home, scope: scopes.Scope) -> list[dict[str, Any]]:
+    """Dataset inputs whose dataset now has a newer unexpired version (newest receipt per
+    destination wins)."""
+    latest: dict[str, dict[str, Any]] = {}
+    for receipt in projects.read_lines(scope, RECEIPTS_FILE):  # newest first
+        latest.setdefault(receipt.get("to"), receipt)
+    dataset_receipts = [r for r in latest.values() if r.get("kind") == "dataset"]
+    if not dataset_receipts:
+        return []
+    con = open_registry(home)
+    try:
+        index = DatasetIndex(con, home)
+        stale = []
+        for r in dataset_receipts:
+            try:
+                newest = index.resolve(r["dataset"])
+            except HandlerError:
+                continue  # dataset gone or expired: nothing newer to copy
+            if newest["version"] > r["version"]:
+                stale.append(
+                    {
+                        "to": r["to"],
+                        "dataset": r["dataset"],
+                        "version_id": r["version_id"],
+                        "have": r["version"],
+                        "newest": newest["version"],
+                    }
+                )
+        return stale
+    finally:
+        con.close()
 
 
 def _project(scope: scopes.Scope) -> scopes.Scope:

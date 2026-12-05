@@ -155,6 +155,35 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     status.add_argument("scope")
     status.set_defaults(build=lambda a: ("storage.status", {"scope": a.scope}))
 
+    copy_in = _command(
+        commands, "copy-in", "copy a dataset version or a scope's file into a project"
+    )
+    copy_in.add_argument("scope", help="the project")
+    copy_in.add_argument(
+        "source", nargs="?", help="dataset (name, name@3, version id) or SCOPE:PATH"
+    )
+    copy_in.add_argument("--to", help="destination inside the project (default inputs/<name>)")
+    copy_in.add_argument("--replace", action="store_true", help="overwrite the destination")
+    copy_in.add_argument(
+        "--allow-classification",
+        action="store_true",
+        help="copy confidential data into a project that has a git remote",
+    )
+    copy_in.add_argument(
+        "--refresh", action="store_true", help="re-copy inputs whose dataset has a newer version"
+    )
+    copy_in.set_defaults(
+        build=lambda a: (
+            "storage.copy_in",
+            {
+                **_drop_none(scope=a.scope, source=a.source, to=a.to),
+                **{
+                    k: True for k in ("replace", "allow_classification", "refresh") if getattr(a, k)
+                },
+            },
+        )
+    )
+
     gc = _command(commands, "gc", "empty trash older than storage.trash_days")
     gc.add_argument("--dry-run", action="store_true")
     gc.set_defaults(build=lambda a: ("storage.gc", {"dry_run": a.dry_run}))

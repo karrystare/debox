@@ -394,3 +394,55 @@ def untracked(root: Path) -> set[str]:
 
 def now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+# -- copying in -------------------------------------------------------------------------
+
+
+def exclude(root: Path, relative: str) -> bool:
+    """Add ``/relative`` to ``.git/info/exclude`` (not committed). False without a repo."""
+    git_dir = root / ".git"
+    if not git_dir.is_dir():
+        return False
+    path = git_dir / "info" / "exclude"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    line = "/" + relative.strip("/")
+    existing = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    if line not in existing:
+        with open(path, "a", encoding="utf-8") as fh:
+            prefix = "" if not existing or path.read_text(encoding="utf-8").endswith("\n") else "\n"
+            fh.write(f"{prefix}{line}\n")
+    return True
+
+
+def copy_verified(
+    pairs: list[tuple[Path, str, str | None]], target: Path, staging: Path, *, replace: bool
+) -> list[dict[str, Any]]:
+    """Copy (source, relative name, expected sha256) into ``staging``, verify, then publish
+    it as ``target``. ``target`` is a folder when names have folders or there are several."""
+    from debox.contracts.manifest import sha256_file
+
+    if target.exists() and not replace:
+        raise HandlerError(ErrorCategory.INVALID_INPUT, "FILE_EXISTS", f"{target.name} exists.")
+    shutil.rmtree(staging, ignore_errors=True)
+    copied = []
+    try:
+        for source, relative, expected in pairs:
+            dest = staging / relative if relative else staging
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, dest)
+            digest = sha256_file(dest)
+            if digest != (expected or sha256_file(source)):
+                raise HandlerError(
+                    ErrorCategory.EXECUTION,
+                    "INTEGRITY_FAILED",
+                    f"{relative or source.name}: the copy does not match its source.",
+                )
+            copied.append({"path": relative, "bytes": dest.stat().st_size, "sha256": digest})
+        if target.exists():
+            shutil.rmtree(target) if target.is_dir() else target.unlink()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(staging, target)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return copied

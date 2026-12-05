@@ -137,23 +137,23 @@ Each item names its test.
 **Interfaces (produced):** `project.append_receipt(scope, receipt)`, `project.receipts(scope)`, `project.exclude(root, relative)`.
 
 **Steps:**
-- [ ] **Params:** `scope` and `source`, which is a dataset ref, or `scope:path` naming a file or folder in another, non-project scope. Optional: `to`, `replace`, `allow_classification`, `refresh`.
-- [ ] **Datasets** resolve through `DatasetIndex.resolve`. The manifest's files are copied to `to` (default `inputs/<dataset>`). Each file is staged into `<to>.partial-<run8>`, its sha256 checked against the manifest, then renamed into place.
-- [ ] **Scope files:** copied with `shutil.copy2` into staging, verified by sha256 against the source, then renamed. An existing `to` → `FILE_EXISTS` unless `replace`.
-- [ ] **Classification:** if the source's classification (dataset or scope) is `confidential` or `restricted`, and `git_info.remote` is set, refuse with `CLASSIFICATION_BLOCKED` unless `allow_classification`.
-- [ ] **Exclude:** append `/<to>/` to `.git/info/exclude` once, creating the file and folder if missing.
-- [ ] **Receipt:** `{run_id, at, source, kind, version_id, dataset, to, files, bytes, sha256}`.
-- [ ] **`refresh=true`** (no `source`): for each dataset receipt whose dataset has a newer unexpired version, re-copy with `replace`. The report lists what was refreshed.
-- [ ] **`storage.status`** fills `stale_inputs`.
-- [ ] **Tests:**
+- [x] **Params:** `scope` and `source`, which is a dataset ref, or `scope:path` naming a file or folder in another, non-project scope. Optional: `to`, `replace`, `allow_classification`, `refresh`.
+- [x] **Datasets** resolve through `DatasetIndex.resolve`. The manifest's files are copied to `to` (default `inputs/<dataset>`). Each file is staged into `<to>.partial-<run8>`, its sha256 checked against the manifest, then renamed into place.
+- [x] **Scope files:** copied with `shutil.copy2` into staging, verified by sha256 against the source, then renamed. An existing `to` → `FILE_EXISTS` unless `replace`.
+- [x] **Classification:** if the source's classification (dataset or scope) is `confidential` or `restricted`, and `git_info.remote` is set, refuse with `CLASSIFICATION_BLOCKED` unless `allow_classification`.
+- [x] **Exclude:** append `/<to>/` to `.git/info/exclude` once, creating the file and folder if missing.
+- [x] **Receipt:** `{run_id, at, source, kind, version_id, dataset, to, files, bytes, sha256}`.
+- [x] **`refresh=true`** (no `source`): for each dataset receipt whose dataset has a newer unexpired version, re-copy with `replace`. The report lists what was refreshed.
+- [x] **`storage.status`** fills `stale_inputs`.
+- [x] **Tests:**
   - `test_copy_dataset_into_project_with_receipt`;
   - `test_copy_in_adds_git_exclude`;
-  - `test_copy_in_creates_exclude_when_git_dir_missing`;
+  - `test_copy_in_creates_exclude_when_info_dir_missing`, `test_copy_in_warns_without_git_repo` (as built: no fake `.git` is ever created; a project without a repo gets a `NOT_EXCLUDED` warning);
   - `test_confidential_into_remote_project_refused`;
   - `test_copy_in_refuses_existing_without_replace`;
   - `test_refresh_recopies_newer_version`;
   - `test_status_lists_stale_inputs`.
-- [ ] Commit, PR, merge when green.
+- [x] Commit, PR, merge when green.
 
 ### Task 5: Notebook, sync, open
 
