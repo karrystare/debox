@@ -7,14 +7,23 @@ never inside the project folder.
 
 from __future__ import annotations
 
+import json
 import os
+import shlex
 import shutil
+import signal
 import subprocess
+import sys
+import time
 import tomllib
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from debox.contracts import ErrorCategory
+from debox.runs.store import pid_alive
 from debox.runtime import HandlerError
 
 from .scope import PROJECTS_DIR, SKIP_DIRS, Scope
@@ -193,3 +202,195 @@ def unsaved_work(root: Path) -> dict[str, Any]:
     if found["no_remote"] and not info.get("commit"):
         found["no_remote"] = False  # nothing committed: nothing a remote would hold
     return {k: v for k, v in found.items() if v}
+
+
+# -- running ----------------------------------------------------------------------------
+
+ENV_ALLOW = frozenset(
+    {
+        "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "SYSTEMDRIVE", "COMSPEC", "PATHEXT",
+        "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "APPDATA", "LOCALAPPDATA",
+    }
+)  # fmt: skip
+LIST_CAP = 1000
+KILL_GRACE = 5  # seconds between terminate and kill on POSIX
+
+
+def clean_env(extra: Mapping[str, str] | None = None) -> dict[str, str]:
+    """The allow-listed environment: no ``DEBOX_*``, no venv, no debox's own bin folder."""
+    env = {k: v for k, v in os.environ.items() if k in ENV_ALLOW or k.startswith("UV_")}
+    own_bin = os.path.normcase(str(Path(sys.prefix) / ("Scripts" if os.name == "nt" else "bin")))
+    env["PATH"] = os.pathsep.join(
+        p for p in env.get("PATH", "").split(os.pathsep) if p and os.path.normcase(p) != own_bin
+    )
+    return {**env, **(extra or {})}
+
+
+def tasks(root: Path) -> dict[str, list[str]]:
+    """``[tool.debox.tasks]`` from pyproject.toml: name → argv (a string is shell-split)."""
+    try:
+        meta = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+    table = meta.get("tool", {}).get("debox", {}).get("tasks", {})
+    out = {}
+    for name, command in table.items() if isinstance(table, dict) else ():
+        if isinstance(command, str):
+            out[name] = shlex.split(command, posix=True)
+        elif isinstance(command, list) and all(isinstance(c, str) for c in command):
+            out[name] = list(command)
+    return out
+
+
+@contextmanager
+def run_lock(scope: Scope) -> Iterator[None]:
+    """One run per project; a lock left by a process that is gone is taken over."""
+    path = state_dir(scope) / "run.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(2):
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:
+                holder = int(path.read_text(encoding="utf-8").strip() or 0)
+            except (OSError, ValueError):
+                holder = 0
+            if holder and holder != os.getpid() and pid_alive(holder):
+                raise HandlerError(
+                    ErrorCategory.INVALID_INPUT,
+                    "PROJECT_BUSY",
+                    f"{scope.name} is already running something (process {holder}).",
+                ) from None
+            path.unlink(missing_ok=True)  # stale: its process is gone
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(str(os.getpid()))
+        break
+    else:
+        raise HandlerError(ErrorCategory.EXECUTION, "PROJECT_BUSY", "Could not take the run lock.")
+    try:
+        yield
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def launch(
+    argv: list[str],
+    *,
+    cwd: Path,
+    env: Mapping[str, str],
+    log: Path,
+    timeout: float,
+    tick: Callable[[float], None],
+) -> int | None:
+    """Run ``argv`` to the end; its output goes to ``log``. None means killed (timeout).
+
+    ``KeyboardInterrupt`` kills the process tree too, then propagates.
+    """
+    log.parent.mkdir(parents=True, exist_ok=True)
+    started = time.monotonic()
+    with open(log, "wb") as out:
+        kwargs: dict[str, Any] = (
+            {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}  # type: ignore[attr-defined]
+            if os.name == "nt"
+            else {"start_new_session": True}
+        )
+        process = subprocess.Popen(
+            argv, cwd=cwd, env=dict(env), stdin=subprocess.DEVNULL, stdout=out,
+            stderr=subprocess.STDOUT, **kwargs,
+        )  # fmt: skip
+        try:
+            while True:
+                try:
+                    return process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    elapsed = time.monotonic() - started
+                    tick(elapsed)
+                    if elapsed >= timeout:
+                        kill_tree(process)
+                        return None
+        except BaseException:
+            kill_tree(process)
+            raise
+
+
+def kill_tree(process: subprocess.Popen) -> None:
+    if process.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, check=False
+        )
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+            try:
+                process.wait(timeout=KILL_GRACE)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    try:
+        process.wait(timeout=KILL_GRACE)
+    except subprocess.TimeoutExpired:
+        process.kill()
+
+
+def diff(before: Mapping[str, Any], after: Mapping[str, Any]) -> dict[str, list[str]]:
+    return {
+        "created": sorted(set(after) - set(before)),
+        "changed": sorted(p for p in after if p in before and tuple(after[p]) != tuple(before[p])),
+        "deleted": sorted(set(before) - set(after)),
+    }
+
+
+# -- project state files ----------------------------------------------------------------
+
+
+def append_line(scope: Scope, name: str, record: Mapping[str, Any]) -> None:
+    path = state_dir(scope) / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+
+
+def read_lines(scope: Scope, name: str) -> list[dict[str, Any]]:
+    """Records of a JSONL state file, newest first; unreadable lines are skipped."""
+    try:
+        lines = (state_dir(scope) / name).read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return []
+    out = []
+    for line in reversed(lines):
+        try:
+            out.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return out
+
+
+def save_snapshot(scope: Scope, files: Mapping[str, tuple[int, int]]) -> None:
+    path = state_dir(scope) / "snapshot.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(files), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def load_snapshot(scope: Scope) -> dict[str, list[int]] | None:
+    try:
+        return json.loads((state_dir(scope) / "snapshot.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
+
+
+def untracked(root: Path) -> set[str]:
+    """Files git doesn't track (ignored or not): candidates for 'unknown origin'."""
+    out = git(root, "ls-files", "--others", "-z")
+    if out is None:
+        return set(walk(root))
+    return {p for p in out.split("\0") if p and SKIP_DIRS.isdisjoint(p.split("/"))}
+
+
+def now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")

@@ -122,6 +122,26 @@ class Workspace:
             params["allow_classification"] = True
         return self._ws("ws.export", **params)
 
+    def run_in(
+        self,
+        scope: str,
+        *command: str,
+        task: str | None = None,
+        timeout: int | None = None,
+        secrets: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """``storage.run``: run a command (or a named task) in a project's own runtime."""
+        params: dict[str, Any] = {"scope": scope}
+        for key, value in (
+            ("command", list(command) or None),
+            ("task", task),
+            ("timeout", timeout),
+            ("secrets", secrets),
+        ):
+            if value is not None:
+                params[key] = value
+        return self._call("storage.run", params)
+
     def show(self) -> dict[str, Any]:
         return self._ws("ws.show")
 

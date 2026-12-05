@@ -119,6 +119,42 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         )
     )
 
+    run = _command(
+        commands, "run", "run a command in a project's own uv runtime (never pass secrets here)"
+    )
+    run.add_argument("scope")
+    run.add_argument("--task", help="a task from [tool.debox.tasks] in pyproject.toml")
+    run.add_argument("--timeout", type=int, help="seconds (default 3600, max 86400)")
+    run.add_argument("--in", dest="subdir", help="working folder inside the project")
+    run.add_argument(
+        "--secrets", nargs="+", metavar="PROFILE", help="vault profiles to pass as DEBOX_<NAME>_*"
+    )
+    run.add_argument("command", nargs="*", help="after --: the command and its arguments")
+    run.set_defaults(
+        build=lambda a: (
+            "storage.run",
+            _drop_none(
+                scope=a.scope,
+                task=a.task,
+                timeout=a.timeout,
+                subdir=a.subdir,
+                secrets=a.secrets,
+                command=(a.command[1:] if a.command[:1] == ["--"] else a.command) or None,
+            ),
+        )
+    )
+
+    runs = _command(commands, "runs", "a project's runs, newest first")
+    runs.add_argument("scope")
+    runs.add_argument("--limit", type=int)
+    runs.set_defaults(build=lambda a: ("storage.runs", _drop_none(scope=a.scope, limit=a.limit)))
+
+    status = _command(
+        commands, "status", "a project's changes since its last run, unknown files, stale inputs"
+    )
+    status.add_argument("scope")
+    status.set_defaults(build=lambda a: ("storage.status", {"scope": a.scope}))
+
     gc = _command(commands, "gc", "empty trash older than storage.trash_days")
     gc.add_argument("--dry-run", action="store_true")
     gc.set_defaults(build=lambda a: ("storage.gc", {"dry_run": a.dry_run}))

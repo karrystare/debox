@@ -76,6 +76,17 @@ git-ignored data and code. Projects hold plain folders only (no child scopes), `
 uncommitted, unpushed or git-ignored work needs `--force`. debox keeps its own records for a
 project in `$DEBOX_HOME/state/projects/`, never inside the project folder.
 
+`storage run SCOPE [--task NAME] [--timeout S] [--in SUBDIR] [--secrets PROFILE...] -- CMD...`
+runs a command in the project's own uv runtime as a separate process: no `DEBOX_*`
+variables and nothing of debox's environment reach it. Tasks come from `[tool.debox.tasks]`
+in `pyproject.toml`; `--secrets` hands a vault profile's fields to that one process as
+`DEBOX_<NAME>_<FIELD>` (only the names are recorded, and password-like arguments are masked
+in run history). Output goes to `$DEBOX_HOME/logs/runs/<run_id>.log`; the run records the
+files it created, changed or deleted. Ctrl-C or the timeout kills the whole process tree.
+`storage runs SCOPE` lists a project's runs, `storage show SCOPE --files` says which run
+produced each file, and `storage status SCOPE` lists changes since the last run, files of
+unknown origin and git's uncommitted work.
+
 Once `DEBOX_HOME` exists, every operation is recorded in the run history with its params
 (bind values and secrets stored only as hashes), progress and result. `debox runs list
 [--failed]`, `debox runs show RUN_ID` and `debox runs retry RUN_ID [--bind NAME=VALUE]` read

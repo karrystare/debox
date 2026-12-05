@@ -110,7 +110,7 @@ def build_dispatcher(
     query_handlers.register(dispatcher)
     mapping_handlers.register(dispatcher)
     runs_handlers.register(dispatcher, run_store)
-    storage_handlers.register(dispatcher, storage)
+    storage_handlers.register(dispatcher, storage, profiles)
     transfer_handlers.register(dispatcher, transports, profiles, storage)
     api_handlers.register(dispatcher, transports, profiles, storage)
     file_handlers.register(dispatcher, formats, storage)

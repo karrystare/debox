@@ -99,24 +99,24 @@ Each item names its test.
 - `project.tasks(root) -> dict[str, list[str]]`.
 
 **Steps:**
-- [ ] **`storage.run`** params: `scope`, `command` (a list of strings) or `task`; `timeout` (seconds, default 3600, max 86400); `subdir`; `secrets` (a list of profile names).
+- [x] **`storage.run`** params: `scope`, `command` (a list of strings) or `task`; `timeout` (seconds, default 3600, max 86400); `subdir`; `secrets` (a list of profile names).
   - The scope must be a project (`NOT_A_PROJECT`) whose runtime is `uv` (`NO_RUNTIME`).
   - Launch `[uv, "run", "--project", root, "--", *command]` with `cwd = root/subdir` and `clean_env(secret_vars)`, writing stdout and stderr to `<home>/logs/runs/<run_id>.log`.
   - POSIX: `start_new_session=True`, then `os.killpg` on interrupt or timeout. Windows: `CREATE_NEW_PROCESS_GROUP`, then `taskkill /T /F /PID`.
   - Report progress (`elapsed_s`, `log_bytes`) every 2 s.
-- [ ] **Secrets:** each profile is resolved through the injected `ProfileResolver`. Its params become `DEBOX_<NAME>_<KEY>` and its secret becomes `DEBOX_<NAME>_PASSWORD`, where `<NAME>` is the upper-cased profile name with non-alphanumerics replaced by `_`. Only the names are recorded.
-- [ ] **The record**, appended to `runs.jsonl`: `run_id`, `at`, `command` (redacted), `task`, `exit_code`, `status`, `duration_s`, `git_commit`, `dirty`, and `created`/`changed`/`deleted` in full. The report carries the same fields with each list capped at 1,000, plus `totals`, `bytes` and `log`. After every run, the after-walk is written to `snapshot.json`.
-- [ ] **Status:** a non-zero exit gives `failed` with `RUN_EXIT_NONZERO`; a timeout or interrupt gives `failed` with `CANCELLED`. The record is written either way.
-- [ ] **`storage.runs`** (`scope`, `limit` default 20) returns the records without file lists, plus `files: N`.
-- [ ] **`storage.status`** returns:
+- [x] **Secrets:** each profile is resolved through the injected `ProfileResolver`. Its params become `DEBOX_<NAME>_<KEY>` and its secret becomes `DEBOX_<NAME>_PASSWORD`, where `<NAME>` is the upper-cased profile name with non-alphanumerics replaced by `_`. Only the names are recorded.
+- [x] **The record**, appended to `runs.jsonl`: `run_id`, `at`, `command` (redacted), `task`, `exit_code`, `status`, `duration_s`, `git_commit`, `dirty`, and `created`/`changed`/`deleted` in full. The report carries the same fields with each list capped at 1,000, plus `totals`, `bytes` and `log`. After every run, the after-walk is written to `snapshot.json`.
+- [x] **Status:** a non-zero exit gives `failed` with `RUN_EXIT_NONZERO`; a timeout or interrupt gives `failed` with `CANCELLED`. The record is written either way.
+- [x] **`storage.runs`** (`scope`, `limit` default 20) returns the records without file lists, plus `files: N`.
+- [x] **`storage.status`** returns:
   - `changed_since_last_run`;
   - `unknown_origin`: untracked or ignored files not in any run's created/changed lists and not in the receipts;
   - `git` (`dirty`, `ahead`);
   - `stale_inputs`: empty until Task 4.
-- [ ] **`storage.show --files`** adds `produced_by`: path → newest run_id.
-- [ ] **CLI:** `debox storage run SCOPE [--task T] [--timeout S] [--in SUBDIR] [--secrets P ...] -- CMD...`, `storage runs`, `storage status`, and `show --files`.
-- [ ] **Python:** `Workspace.run_in(scope, *command, task=None, timeout=None, secrets=None) -> dict`.
-- [ ] **Tests** (each skips without uv; a fixture project uses `uv init --bare`, or a `pyproject.toml` with no dependencies, and `--offline`):
+- [x] **`storage.show --files`** adds `produced_by`: path → newest run_id.
+- [x] **CLI:** `debox storage run SCOPE [--task T] [--timeout S] [--in SUBDIR] [--secrets P ...] -- CMD...`, `storage runs`, `storage status`, and `show --files`.
+- [x] **Python:** `Workspace.run_in(scope, *command, task=None, timeout=None, secrets=None) -> dict`.
+- [x] **Tests** (each skips without uv; a fixture project uses `uv init --bare`, or a `pyproject.toml` with no dependencies, and `--offline`):
   - `test_run_records_created_files`;
   - `test_run_nonzero_exit_fails_with_record`;
   - `test_run_env_has_no_debox_vars`;
@@ -128,7 +128,7 @@ Each item names its test.
   - `test_run_timeout_kills_tree`;
   - `test_run_in_path_with_spaces_and_unicode`;
   - `test_status_unknown_origin_and_changed`.
-- [ ] Commit, PR, merge when green.
+- [x] Commit, PR, merge when green.
 
 ### Task 4: `copy_in`, receipts, refresh, stale inputs
 

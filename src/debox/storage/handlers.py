@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
 import shutil
+import time
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from debox.contracts import ErrorCategory, Status
+from debox.contracts import ErrorCategory, Issue, Status
+from debox.runs.store import redact_argv
 from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import settings as settings_file
 
@@ -24,12 +27,14 @@ class StorageHandler(Handler):
     safety_tier = "S0"  # local only
     requires: ClassVar[frozenset[str]] = frozenset()
     accepts: ClassVar[frozenset[str]] = frozenset()
-    integers: ClassVar[tuple[str, ...]] = ("min_bytes", "max_bytes", "limit")
+    integers: ClassVar[tuple[str, ...]] = ("min_bytes", "max_bytes", "limit", "timeout")
     booleans: ClassVar[tuple[str, ...]] = ("dry_run", "force", "files")
+    lists: ClassVar[tuple[str, ...]] = ("command", "secrets")
 
-    def __init__(self, storage: StorageProvider) -> None:
+    def __init__(self, storage: StorageProvider, profiles: Any = None) -> None:
         super().__init__()
         self._storage = storage
+        self._profiles = profiles
 
     def on_handle(self, request: Request) -> Outcome:
         params = request.params
@@ -39,8 +44,14 @@ class StorageHandler(Handler):
         missing = self.requires - set(params)
         if missing:
             raise _invalid("MISSING_PARAMS", f"{self.name} needs: {_names(missing)}")
+        self.request = request
         for key, value in params.items():
-            if key in self.integers:
+            if key in self.lists:
+                if not isinstance(value, list | tuple) or not all(
+                    isinstance(v, str) for v in value
+                ):
+                    raise _invalid("INVALID_PARAMS", f"{key} must be a list of strings")
+            elif key in self.integers:
                 if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                     raise _invalid("INVALID_PARAMS", f"{key} must be a non-negative integer")
             elif key in self.booleans:
@@ -131,7 +142,10 @@ class ShowHandler(StorageHandler):
                 git=projects.git_info(scope.root),
                 runtime=projects.runtime(scope.root),
                 disk=projects.disk_use(scope.root),
+                last_run=next(iter(_brief(projects.read_lines(scope, RUNS_FILE))), None),
             )
+            if params.get("files"):
+                report["produced_by"] = _produced_by(scope)
         return Outcome(report=report)
 
 
@@ -261,6 +275,163 @@ class MarkHandler(StorageHandler):
         return Outcome(report=scope.summary())
 
 
+class RunHandler(StorageHandler):
+    """Run a command in a project's own uv runtime, as a separate process.
+
+    The process gets an allow-listed environment (no ``DEBOX_*``, no debox venv), its
+    output goes to ``logs/runs/<run_id>.log``, and the files it created, changed or
+    deleted are recorded in the project's run history.
+    """
+
+    name = "storage.run"
+    requires = frozenset({"scope"})
+    accepts = frozenset({"command", "task", "timeout", "subdir", "secrets"})
+
+    def run(self, params):
+        scope = _project(self._scope(params["scope"]))
+        if ("command" in params) == ("task" in params):
+            raise _invalid("INVALID_PARAMS", "give exactly one of command or task")
+        if "task" in params:
+            known = projects.tasks(scope.root)
+            if params["task"] not in known:
+                raise _invalid(
+                    "TASK_NOT_FOUND",
+                    f"No task {params['task']!r} in [tool.debox.tasks]; "
+                    f"known: {', '.join(sorted(known)) or 'none'}.",
+                )
+            command = known[params["task"]]
+        else:
+            command = list(params["command"])
+        if not command:
+            raise _invalid("INVALID_PARAMS", "command must not be empty")
+        timeout = params.get("timeout", RUN_TIMEOUT)
+        if not 1 <= timeout <= RUN_TIMEOUT_MAX:
+            raise _invalid("INVALID_PARAMS", f"timeout must be 1 to {RUN_TIMEOUT_MAX} seconds")
+        cwd = scope.path(params["subdir"], parents=False) if "subdir" in params else scope.root
+        if not cwd.is_dir():
+            raise _invalid("NOT_FOUND", f"No folder {params['subdir']!r} in {scope.name}.")
+        if projects.runtime(scope.root) == "none":
+            raise _invalid("NO_RUNTIME", f"{scope.name} has no pyproject.toml to run with.")
+        uv = _uv()
+        secret_env = self._secret_env(params.get("secrets", []))
+        run_id = self.request.run_id
+        log = self.home / "logs" / "runs" / f"{run_id}.log"
+        with projects.run_lock(scope):
+            before = projects.walk(scope.root)
+            git = projects.git_info(scope.root) or {}
+            started = time.monotonic()
+            record: dict[str, Any] = {
+                "run_id": run_id,
+                "at": projects.now(),
+                "command": redact_argv(command),
+                "task": params.get("task"),
+                "secrets": sorted(params.get("secrets", [])),
+                "git_commit": git.get("commit"),
+                "dirty": git.get("dirty"),
+            }
+            exit_code: int | None = None
+            try:
+                exit_code = projects.launch(
+                    [uv, "run", "--project", str(scope.root), "--", *command],
+                    cwd=cwd,
+                    env=projects.clean_env(secret_env),
+                    log=log,
+                    timeout=timeout,
+                    tick=lambda elapsed: self.context.progress(
+                        elapsed_s=round(elapsed), log_bytes=log.stat().st_size
+                    ),
+                )
+            finally:  # also on KeyboardInterrupt: the record is written, then it propagates
+                after = projects.walk(scope.root)
+                changes = projects.diff(before, after)
+                record.update(
+                    exit_code=exit_code,
+                    status="success" if exit_code == 0 else "failed",
+                    duration_s=round(time.monotonic() - started, 3),
+                    **changes,
+                )
+                projects.append_line(scope, RUNS_FILE, record)
+                projects.save_snapshot(scope, after)
+        report = {
+            **{k: v for k, v in record.items() if k not in ("created", "changed", "deleted")},
+            **{k: v[: projects.LIST_CAP] for k, v in changes.items()},
+            "totals": {k: len(v) for k, v in changes.items()},
+            "bytes": sum(after[p][0] for p in changes["created"] + changes["changed"]),
+            "log": str(log),
+        }
+        metrics = {**report["totals"], "exit_code": exit_code if exit_code is not None else -1}
+        if exit_code == 0:
+            return Outcome(metrics=metrics, report=report)
+        issue = (
+            Issue("CANCELLED", f"Timed out after {timeout} s.", ErrorCategory.EXECUTION)
+            if exit_code is None
+            else Issue(
+                "RUN_EXIT_NONZERO", f"Exited with code {exit_code}.", ErrorCategory.EXECUTION
+            )
+        )
+        return Outcome(status=Status.FAILED, metrics=metrics, errors=(issue,), report=report)
+
+    def _secret_env(self, names: list[str]) -> dict[str, str]:
+        if names and self._profiles is None:
+            raise HandlerError(ErrorCategory.UNSUPPORTED, "NO_VAULT", "No vault is available.")
+        env: dict[str, str] = {}
+        for name in names:
+            profile = self._profiles.resolve(
+                self.context.settings, name, operation=self.name, run_id=self.request.run_id
+            )
+            prefix = "DEBOX_" + re.sub(r"[^A-Z0-9]", "_", profile.name.upper())
+            for key, value in (profile.params or {}).items():
+                if value is not None and not isinstance(value, dict | list):
+                    env[f"{prefix}_{re.sub(r'[^A-Z0-9]', '_', str(key).upper())}"] = str(value)
+            if profile.secret_ref:
+                env[f"{prefix}_PASSWORD"] = self._profiles.secret(profile.secret_ref)
+        return env
+
+
+class RunsHandler(StorageHandler):
+    """A project's runs, newest first (without their file lists)."""
+
+    name = "storage.runs"
+    requires = frozenset({"scope"})
+    accepts = frozenset({"limit"})
+
+    def run(self, params):
+        scope = _project(self._scope(params["scope"]))
+        rows = _brief(projects.read_lines(scope, RUNS_FILE))[: params.get("limit", 20)]
+        return Outcome(metrics={"runs": len(rows)}, report={"runs": rows})
+
+
+class StatusHandler(StorageHandler):
+    """What to look at before committing: changes since the last run, files of unknown
+    origin, stale inputs and git's uncommitted work."""
+
+    name = "storage.status"
+    requires = frozenset({"scope"})
+
+    def run(self, params):
+        scope = _project(self._scope(params["scope"]))
+        now = projects.walk(scope.root)
+        snapshot = projects.load_snapshot(scope)
+        changed = projects.diff(snapshot, now) if snapshot is not None else None
+        known = set(_produced_by(scope)) | {
+            f for r in projects.read_lines(scope, RECEIPTS_FILE) for f in r.get("files", [])
+        }
+        unknown = sorted(p for p in projects.untracked(scope.root) if p in now and p not in known)
+        git = projects.git_info(scope.root) or {}
+        report = {
+            "scope": scope.name,
+            "changed_since_last_run": changed,
+            "unknown_origin": unknown[: projects.LIST_CAP],
+            "unknown_origin_total": len(unknown),
+            "stale_inputs": self._stale_inputs(scope),
+            "git": {"dirty": git.get("dirty"), "ahead": git.get("ahead")},
+        }
+        return Outcome(metrics={"unknown_origin": len(unknown)}, report=report)
+
+    def _stale_inputs(self, scope: scopes.Scope) -> list[dict[str, Any]]:
+        return []
+
+
 class GcHandler(StorageHandler):
     """Empty trash items older than ``storage.trash_days``."""
 
@@ -288,12 +459,57 @@ HANDLERS = (
     RestoreHandler,
     MarkHandler,
     GcHandler,
+    RunHandler,
+    RunsHandler,
+    StatusHandler,
 )
+RUNS_FILE = "runs.jsonl"
+RECEIPTS_FILE = "receipts.jsonl"
+RUN_TIMEOUT = 3600
+RUN_TIMEOUT_MAX = 86400
 
 
-def register(dispatcher: Dispatcher, storage: StorageProvider) -> None:
+def register(dispatcher: Dispatcher, storage: StorageProvider, profiles: Any = None) -> None:
     for cls in HANDLERS:
-        dispatcher.register(cls.name, lambda cls=cls: cls(storage), safety_tier=cls.safety_tier)
+        dispatcher.register(
+            cls.name, lambda cls=cls: cls(storage, profiles), safety_tier=cls.safety_tier
+        )
+
+
+def _project(scope: scopes.Scope) -> scopes.Scope:
+    if scope.kind != "project":
+        raise _invalid(
+            "NOT_A_PROJECT", f"{scope.name} is a folder; see storage mark --kind project."
+        )
+    return scope
+
+
+def _uv() -> str:
+    uv = shutil.which("uv")
+    if uv is None:
+        raise HandlerError(ErrorCategory.UNSUPPORTED, "UV_MISSING", "uv is not installed.")
+    return uv
+
+
+def _brief(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    lists = ("created", "changed", "deleted")
+    return [
+        {
+            **{k: v for k, v in r.items() if k not in lists},
+            "files": sum(len(r.get(k, [])) for k in lists),
+        }
+        for r in records
+    ]
+
+
+def _produced_by(scope: scopes.Scope) -> dict[str, str]:
+    """Each file a run created or changed → the newest such run (only files still there)."""
+    out: dict[str, str] = {}
+    for record in projects.read_lines(scope, RUNS_FILE):  # newest first
+        for path in record.get("created", []) + record.get("changed", []):
+            out.setdefault(path, record["run_id"])
+    present = projects.walk(scope.root)
+    return {p: r for p, r in sorted(out.items()) if p in present}
 
 
 def _make_project(scope: scopes.Scope) -> None:

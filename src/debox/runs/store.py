@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import sys
 from collections.abc import Mapping
@@ -43,6 +44,12 @@ def sanitize(operation: str, params: Any, _key: str | None = None) -> Any:
         for key, value in params.items():
             if key == "binds" and isinstance(value, Mapping):
                 out[key] = {k: _hash(v) for k, v in value.items()}
+            elif (
+                key == "command"
+                and isinstance(value, list | tuple)
+                and all(isinstance(v, str) for v in value)
+            ):
+                out[key] = redact_argv(list(value))
             elif SECRET_KEY.match(str(key)) or (
                 key == "value" and operation.startswith("vault.") and _key is None
             ):
@@ -53,6 +60,26 @@ def sanitize(operation: str, params: Any, _key: str | None = None) -> Any:
     if isinstance(params, list | tuple):
         return [sanitize(operation, v, _key) for v in params]
     return params
+
+
+def redact_argv(argv: list[str]) -> list[str]:
+    """Mask secret ``key=value`` pairs, the value after a secret ``--flag``, URL userinfo."""
+    out: list[str] = []
+    mask_next = False
+    for arg in argv:
+        if mask_next:
+            out.append("***")
+            mask_next = False
+            continue
+        key, eq, _ = arg.partition("=")
+        if eq and SECRET_KEY.match(key.lstrip("-")):
+            out.append(f"{key}=***")
+        elif arg.startswith("-") and SECRET_KEY.match(arg.lstrip("-")):
+            out.append(arg)
+            mask_next = True
+        else:
+            out.append(re.sub(r"://[^/@\s]+@", "://", arg))
+    return out
 
 
 def hashed_paths(params: Any, prefix: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
