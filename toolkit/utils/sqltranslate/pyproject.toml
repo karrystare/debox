@@ -1,0 +1,17 @@
+[project]
+name = "kit-sqltranslate"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["sqlglot>=30,<31"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "SQL translate"
+summary = "Translate SQL between dialects, e.g. Oracle to PostgreSQL or Spark, and list what it could not."
+engine = "files"
+script = "sqltranslate.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "database", "sql", "migration"]

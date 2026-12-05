@@ -460,6 +460,7 @@ utils = [
     { name = "pymssql", specifier = ">=2.3,<3" },
     { name = "pymysql", specifier = ">=1.1,<2" },
     { name = "pyopenssl", specifier = ">=24,<27" },
+    { name = "sqlglot", specifier = ">=30,<31" },
     { name = "websockets", specifier = ">=16,<17" },
 ]
 

@@ -306,6 +306,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `fileql` | Run a SQL query over the CSV, Parquet, JSON and Excel files in a folder (each file is a view) and print or save the result. | oneshot |
 | `firewallmatrix` | Test every host and port row of a firewall request CSV from this machine and write a pass/fail CSV for the network team. | check |
 | `fixedwidth` | Turn a fixed-width mainframe or core-banking extract into CSV or Parquet from a layout file, with a rejects file. | oneshot |
+| `grantdiff` | Compare the grants of two users or roles, on one database or two. | check |
 | `hashverify` | Write a SHA-256 (or MD5, SHA-1, SHA-512) manifest for a folder, check files against one, or hash a single file. | oneshot |
 | `httptrace` | Make one HTTP(S) request and time each step (DNS, connect, proxy, TLS, first byte, download), following redirects, with headers shown and proxies honoured. | check |
 | `jsonflatten` | Flatten nested JSON or JSON Lines into a CSV table, with arrays exploded into rows. | oneshot |
@@ -324,12 +325,17 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `piiscan` | Flag columns that look like e-mails, Vietnamese phone, CCCD/CMND or tax numbers, or payment cards, with masked examples. | oneshot |
 | `portscan` | Check many host:port pairs in parallel and say which are open, refused or filtered. | check |
 | `proxycheck` | Show which proxy a URL takes (HTTP_PROXY, NO_PROXY), try it direct and through the proxy, and print the egress IP of each path. | check |
+| `rowcountcompare` | Row counts per table between a source and a target database, with the difference. | check |
 | `samldecode` | Decode a SAML request or response (POST or Redirect binding, or a whole URL) and show issuer, audience, subject, attributes and validity window. | oneshot |
 | `sample` | Random or stratified sample of a big CSV, Parquet, JSON or Excel file, repeatable with a seed. | oneshot |
+| `schemadiff` | Compare two database schemas: missing tables and columns, type and nullability differences. | check |
 | `schemainfer` | CREATE TABLE for Oracle, PostgreSQL, SQL Server, MySQL or Spark from a sample CSV, Parquet, JSON or Excel file. | oneshot |
 | `secretscan` | Find keys, passwords and tokens in a folder or its git history, masked in the report. | oneshot |
+| `seqcheck` | Sequences, identity and auto-increment columns close to their maximum value. | check |
 | `snapshot` | Collect host facts, network checks, environment variables (secrets hidden) and log tails into one scrubbed zip to attach to a ticket. | oneshot |
 | `splitfile` | Split a big CSV by rows, size or a column value, with the header in every part. | oneshot |
+| `sqlformat` | Format and lint SQL files for any dialect: SELECT *, UPDATE or DELETE without WHERE, comma joins. | oneshot |
+| `sqltranslate` | Translate SQL between dialects, e.g. Oracle to PostgreSQL or Spark, and list what it could not. | oneshot |
 | `sshcheck` | SSH reachability, server banner, host key fingerprint, offered login methods and algorithms; optional login test. | check |
 | `sysinfo` | Print OS, CPU, memory, disks, network, Python, Java, ODBC, Oracle client, proxy and CA facts. | oneshot |
 | `tablechecksum` | Hash tables on a source and a target database (Oracle, PostgreSQL, MySQL, SQL Server, SQLite) to prove a migration copied every row, and name the rows that differ. | check |

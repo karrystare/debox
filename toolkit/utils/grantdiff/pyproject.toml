@@ -1,0 +1,17 @@
+[project]
+name = "kit-grantdiff"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["oracledb>=3.4,<27", "psycopg[binary]>=3.2,<4", "pymysql>=1.1,<2", "pymssql>=2.3,<3"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Grant diff"
+summary = "Compare the grants of two users or roles, on one database or two."
+engine = "database"
+script = "grantdiff.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "database", "security"]

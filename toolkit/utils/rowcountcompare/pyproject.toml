@@ -1,0 +1,17 @@
+[project]
+name = "kit-rowcountcompare"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["oracledb>=3.4,<27", "psycopg[binary]>=3.2,<4", "pymysql>=1.1,<2", "pymssql>=2.3,<3"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Row count compare"
+summary = "Row counts per table between a source and a target database, with the difference."
+engine = "database"
+script = "rowcountcompare.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "database", "migration"]
