@@ -99,7 +99,9 @@ Expressions use a small whitelisted language (`trim`, `upper`, `substr`, `concat
 `mapping validate` reports conflicts, ambiguous lookup keys, unknown columns, type
 mismatches and unmapped columns or values; `mapping submit` then `mapping approve` refuses
 (exit 5) while any error remains. `mapping export-review PROJECT --to review.xlsx` hands a revision to
-business reviewers; `mapping import-review review.xlsx` brings their edits back as a new draft.
+business reviewers; `mapping import-review review.xlsx` brings their edits back as a new draft. Once approved, `mapping generate PROJECT REV --format sql|python` emits
+the transformation, and `mapping apply PROJECT REV --dataset NAME` publishes the mapped
+data as a new dataset version.
 
 `debox ws create|attach|sql|materialize|load-file|export` is a DuckDB workbench. A
 workspace pins exact dataset versions and scope files in `workspace.toml`; `ws sql` is

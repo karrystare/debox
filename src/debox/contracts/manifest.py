@@ -155,6 +155,7 @@ class DatasetManifest:
     tool: str | None = None
     tool_version: str | None = None
     recipe: dict[str, str] | None = None  # additive: {name, sha256} of the recipe that ran
+    mapping: dict[str, Any] | None = None  # additive: {project, rev, sha256} that was applied
     schema_version: int = MANIFEST_SCHEMA_VERSION
 
     def __post_init__(self) -> None:
@@ -185,6 +186,8 @@ class DatasetManifest:
             out["tool_version"] = self.tool_version
         if self.recipe is not None:
             out["recipe"] = dict(self.recipe)
+        if self.mapping is not None:
+            out["mapping"] = dict(self.mapping)
         out.update(
             {
                 "source": self.source.to_dict(),
@@ -219,6 +222,7 @@ class DatasetManifest:
             tool=optional(data, "tool", str, where),
             tool_version=optional(data, "tool_version", str, where),
             recipe=optional(data, "recipe", dict, where),
+            mapping=optional(data, "mapping", dict, where),
             source=SourceReference.from_dict(optional(data, "source", dict, where, default={})),
             format=require(data, "format", str, where),
             row_count=require(data, "row_count", int, where),

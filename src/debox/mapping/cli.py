@@ -95,6 +95,67 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         )
     )
 
+    sc = _command(commands, "suggest-columns", "draft direct rules from names, synonyms and types")
+    sc.add_argument("project")
+    sc.add_argument("--from", dest="base", type=int, help="base revision (default the latest)")
+    sc.set_defaults(
+        build=lambda a: (
+            "mapping.suggest_columns",
+            {"project": a.project} | ({"from": a.base} if a.base else {}),
+        )
+    )
+    sv = _command(commands, "suggest-values", "draft lookup entries from a reference dataset")
+    sv.add_argument("project")
+    sv.add_argument("--lookup", required=True)
+    sv.add_argument("--reference", required=True, help="dataset holding the target values")
+    sv.add_argument("--match-column", required=True, help="reference column to match on")
+    sv.add_argument("--value-column", help="reference column to map to (default the match)")
+    sv.set_defaults(
+        build=lambda a: (
+            "mapping.suggest_values",
+            {
+                "project": a.project,
+                "lookup": a.lookup,
+                "reference": a.reference,
+                "match_column": a.match_column,
+            }
+            | ({"value_column": a.value_column} if a.value_column else {}),
+        )
+    )
+    gen = _command(commands, "generate", "SQL or Python from an approved revision")
+    gen.add_argument("project")
+    gen.add_argument("rev", type=int)
+    gen.add_argument("--format", choices=("sql", "python"), default="sql")
+    gen.add_argument("--to", metavar="FILE", help="write here (default: report field code)")
+    gen.set_defaults(
+        build=lambda a: (
+            "mapping.generate",
+            {"project": a.project, "rev": a.rev, "format": a.format}
+            | ({"to": a.to} if a.to else {}),
+        )
+    )
+    app = _command(commands, "apply", "run an approved revision and publish the result")
+    app.add_argument("project")
+    app.add_argument("rev", type=int)
+    app.add_argument("--dataset", required=True, help="name of the published result")
+    app.add_argument("--input", help="source dataset version (default the pinned source)")
+    app.set_defaults(
+        build=lambda a: (
+            "mapping.apply",
+            {"project": a.project, "rev": a.rev, "dataset": a.dataset}
+            | ({"input": a.input} if a.input else {}),
+        )
+    )
+    rep = _command(commands, "report", "coverage, findings and decisions")
+    rep.add_argument("project")
+    rep.add_argument("--rev", type=int)
+    rep.set_defaults(
+        build=lambda a: (
+            "mapping.report",
+            {"project": a.project} | ({"rev": a.rev} if a.rev else {}),
+        )
+    )
+
 
 def _edit(args: argparse.Namespace):
     try:

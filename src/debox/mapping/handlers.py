@@ -17,16 +17,27 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from debox.contracts import ContractError, ErrorCategory, Issue, Status
+from debox.contracts import (
+    ColumnSchema,
+    ContractError,
+    ErrorCategory,
+    Issue,
+    SourceReference,
+    Status,
+)
 from debox.contracts.mapping import check_revision
+from debox.datasets.publish import DatasetWriter, check_dataset_name, parquet_module
+from debox.datasets.quality import attach, connect
+from debox.datasets.registry import DatasetIndex
 from debox.registry.db import open_registry
+from debox.registry.lookups import LookupStore
 from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import paths
 from debox.state.guard import ensure_outside_worktree
 
-from . import dsl, review
+from . import dsl, generate, review, suggest
 from .store import MappingStore
-from .validate import validate
+from .validate import unmapped_values, validate
 
 if TYPE_CHECKING:
     from debox.runtime import Dispatcher
@@ -45,9 +56,21 @@ class MappingHandler(Handler):
         missing = self.required - set(params)
         if missing:
             raise _invalid("MISSING_PARAMS", f"Needs: {', '.join(sorted(missing))}")
-        for key in ("project", "source", "target", "note"):
+        for key in (
+            "project",
+            "source",
+            "target",
+            "note",
+            "lookup",
+            "reference",
+            "dataset",
+            "input",
+            "match_column",
+            "value_column",
+        ):
             if key in params and not isinstance(params[key], str):
                 raise _invalid("INVALID_PARAMS", f"{key} must be a string")
+        self.request_run_id = request.run_id
         home = paths.home(self.context.settings)
         con = open_registry(home)
         try:
@@ -358,6 +381,277 @@ class ImportReviewHandler(MappingHandler):
         )
 
 
+class SuggestColumnsHandler(MappingHandler):
+    """A draft with a ``direct`` rule (flagged ``suggested``) per unmapped target column."""
+
+    name = "mapping.suggest_columns"
+    required = frozenset({"project"})
+    optional = frozenset({"from"})
+
+    def run(self, store, params):
+        base, _ = store.load(params["project"], _rev(params.get("from")))
+        try:
+            words = suggest.synonyms(LookupStore(store.con).get("mappings", "synonyms")["value"])
+        except HandlerError:
+            words = {}
+        ranked = suggest.columns(
+            store.columns(base["source"]),
+            store.columns(base["target"]),
+            taken_sources={c.lower() for f in base["fields"] for c in f["source"]},
+            taken_targets={f["target"].lower() for f in base["fields"]},
+            words=words,
+        )
+        if not ranked:
+            return Outcome(report={"suggestions": [], "rev": None})
+        rules, used = [], set()
+        for s in sorted(ranked, key=lambda s: -s["candidates"][0]["score"]):
+            pick = next((c["source"] for c in s["candidates"] if c["source"] not in used), None)
+            if pick is not None:  # each source column feeds at most one suggestion
+                used.add(pick)
+                rules.append(
+                    {
+                        "target": s["target"].lower(),
+                        "kind": "direct",
+                        "source": [pick],
+                        "suggested": True,
+                    }
+                )
+        revision = store.add_revision(
+            {**apply_patch(base, {"fields": rules}), "parent": base["rev"]}, "suggested columns"
+        )
+        return Outcome(
+            metrics={"suggested": len(rules)},
+            report={"rev": revision["rev"], "suggestions": ranked},
+        )
+
+
+class SuggestValuesHandler(MappingHandler):
+    """Add entries to a one-column lookup by matching observed source values to a
+    reference dataset's ``match_column`` (exact, case, trimmed); the entry's target is
+    ``value_column`` (default the matched value)."""
+
+    name = "mapping.suggest_values"
+    required = frozenset({"project", "lookup", "reference", "match_column"})
+    optional = frozenset({"value_column", "from"})
+
+    def run(self, store, params):
+        base, _ = store.load(params["project"], _rev(params.get("from")))
+        lookup = base["lookups"].get(params["lookup"])
+        if lookup is None or len(lookup["key"]) != 1:
+            raise _invalid("INVALID_PARAMS", "lookup must name a one-column lookup")
+        known = {str(e["source"][0]) for e in lookup["entries"]}
+        index = DatasetIndex(store.con, store.home)
+        ref = index.resolve(params["reference"])
+        source_dir, _ = store.source_files(base["source"])
+        con = connect([source_dir, store.home / ref["path"]])
+        try:
+            attach(con, index, base["source"].get("version_id") or base["source"]["ref"], "s")
+            attach(con, index, ref["version_id"], "r")
+            match = _ident(params["match_column"])
+            value = _ident(params.get("value_column", params["match_column"]))
+            observed = [
+                r[0]
+                for r in con.execute(
+                    f"SELECT DISTINCT CAST({_ident(lookup['key'][0])} AS VARCHAR) AS v FROM s "
+                    "WHERE v IS NOT NULL ORDER BY v"
+                ).fetchall()
+            ]
+            reference = con.execute(f"SELECT DISTINCT {match}, {value} FROM r").fetchall()
+        except _duckdb_error() as exc:
+            raise _invalid("INVALID_PARAMS", str(exc).splitlines()[0][:200]) from exc
+        finally:
+            con.close()
+        found = suggest.values([v for v in observed if v not in known], reference)
+        if not found:
+            return Outcome(report={"rev": None, "matched": [], "observed": len(observed)})
+        patch = {
+            "lookups": {
+                params["lookup"]: {
+                    **lookup,
+                    "entries": [
+                        *lookup["entries"],
+                        *(
+                            {"source": e["source"], "target": e["target"], "suggested": e["match"]}
+                            for e in found
+                        ),
+                    ],
+                }
+            }
+        }
+        revision = store.add_revision(
+            {**apply_patch(base, patch), "parent": base["rev"]},
+            f"suggested values for {params['lookup']}",
+        )
+        return Outcome(
+            metrics={"suggested": len(found)},
+            report={"rev": revision["rev"], "observed": len(observed), "matched": found},
+        )
+
+
+class GenerateHandler(MappingHandler):
+    """DuckDB SQL or Python from an approved revision, in the report or written to ``to``."""
+
+    name = "mapping.generate"
+    required = frozenset({"project", "rev"})
+    optional = frozenset({"format", "to"})
+
+    def run(self, store, params):
+        revision, row = _approved(store, params)
+        fmt = params.get("format", "sql")
+        if fmt not in ("sql", "python"):
+            raise _invalid("INVALID_PARAMS", "format must be sql or python")
+        code = (generate.to_sql if fmt == "sql" else generate.to_python)(revision, row["sha256"])
+        report = {"project": revision["project"], "rev": revision["rev"], "format": fmt}
+        if "to" in params:
+            if not isinstance(params["to"], str):
+                raise _invalid("INVALID_PARAMS", "to must be a path")
+            path = ensure_outside_worktree(Path(params["to"]))
+            if path.exists():
+                raise _invalid("OUTPUT_EXISTS", f"{path.name} already exists.")
+            path.write_text(code, encoding="utf-8")
+            return Outcome(report={**report, "path": str(path)})
+        return Outcome(report={**report, "code": code})
+
+
+class ApplyHandler(MappingHandler):
+    """Run the approved SQL over ``input`` (default the pinned source); publish ``dataset``."""
+
+    name = "mapping.apply"
+    required = frozenset({"project", "rev", "dataset"})
+    optional = frozenset({"input"})
+
+    def run(self, store, params):
+        revision, row = _approved(store, params)
+        check_dataset_name(params["dataset"])
+        index = DatasetIndex(store.con, store.home)
+        source = index.resolve(params.get("input") or revision["source"]["version_id"])
+        sql = generate.to_sql(revision, row["sha256"])
+        pq = parquet_module()
+        writer = DatasetWriter(store.home, params["dataset"], self.request_run_id)
+        try:
+            target = writer.staging / "part-0000.parquet"
+            con = connect([store.home / source["path"], writer.staging])
+            try:
+                attach(con, index, source["version_id"], "src")
+                con.execute(f"COPY ({sql}) TO '{_quote(target)}' (FORMAT parquet)")
+            except _duckdb_error() as exc:
+                message = str(exc).splitlines()[0][:300]
+                if generate.MISSING in message:
+                    raise HandlerError(
+                        ErrorCategory.QUALITY, "LOOKUP_MISSING", generate.MISSING
+                    ) from exc
+                raise HandlerError(ErrorCategory.EXECUTION, "APPLY_FAILED", message) from exc
+            finally:
+                con.close()
+            with pq.ParquetFile(target) as meta:  # closed before publish renames (Windows)
+                columns = [ColumnSchema(f.name, str(f.type)) for f in meta.schema_arrow]
+                rows = meta.metadata.num_rows
+            manifest, final = writer.publish(
+                row_count=rows,
+                columns=columns,
+                tool="mapping.apply",
+                source=SourceReference(input_version_ids=(source["version_id"],)),
+                mapping={
+                    "project": revision["project"],
+                    "rev": revision["rev"],
+                    "sha256": row["sha256"],
+                },
+            )
+        except BaseException:
+            writer.discard()
+            raise
+        index.index(final)
+        return Outcome(
+            metrics={"rows": rows},
+            report={
+                "version_id": manifest.version_id,
+                "path": str(final),
+                "input": source["version_id"],
+                "rows": rows,
+            },
+        )
+
+
+class ReportHandler(MappingHandler):
+    """Coverage of target columns and lookup values, findings and decisions."""
+
+    name = "mapping.report"
+    required = frozenset({"project"})
+    optional = frozenset({"rev"})
+
+    def run(self, store, params):
+        revision, row = store.load(params["project"], _rev(params.get("rev")))
+        source_cols = {c["name"].lower(): c for c in store.columns(revision["source"])}
+        targets = {c["name"].lower() for c in store.columns(revision["target"])}
+        mapped = targets & {f["target"].lower() for f in revision["fields"]}
+        lookups = {}
+        for name, lk in revision["lookups"].items():
+            if any(k.lower() not in source_cols for k in lk["key"]):
+                continue
+            known = {tuple(e["source"]) for e in lk["entries"]}
+            missing, sample, total = unmapped_values(store, revision, lk, source_cols, known)
+            lookups[name] = {
+                "observed": total,
+                "covered": total - missing,
+                "percent": _percent(total - missing, total),
+                "missing": sample,
+            }
+        findings = validate(store, revision, strict=False)
+        return Outcome(
+            report={
+                "project": revision["project"],
+                "rev": revision["rev"],
+                "status": row["status"],
+                "targets": {
+                    "columns": len(targets),
+                    "mapped": len(mapped),
+                    "percent": _percent(len(mapped), len(targets)),
+                    "unmapped": sorted(targets - mapped),
+                },
+                "lookups": lookups,
+                "decisions": revision["unmapped"],
+                "findings": findings,
+            }
+        )
+
+
+def _approved(store, params):
+    revision, row = store.load(params["project"], _rev(params["rev"]))
+    if row["status"] != "approved":
+        raise HandlerError(
+            ErrorCategory.QUALITY,
+            "NOT_APPROVED",
+            f"r{revision['rev']} is {row['status']}; only approved revisions run.",
+        )
+    if not row["intact"]:
+        raise HandlerError(
+            ErrorCategory.EXECUTION,
+            "INTEGRITY_FAILED",
+            f"r{revision['rev']} changed on disk since it was written.",
+        )
+    return revision, row
+
+
+def _percent(part: int, whole: int) -> float:
+    return round(100 * part / whole, 1) if whole else 100.0
+
+
+def _ident(name: Any) -> str:
+    if not isinstance(name, str) or not name:
+        raise _invalid("INVALID_PARAMS", "column names must be strings")
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _quote(path: Path) -> str:
+    return str(path).replace("'", "''")
+
+
+def _duckdb_error():
+    import duckdb  # the 'data' extra; connect() has checked it
+
+    return duckdb.Error
+
+
 def _verdict(revision, row, findings) -> Outcome:
     errors = [f for f in findings if f["level"] == "error"]
     return Outcome(
@@ -393,6 +687,11 @@ HANDLERS = (
     RejectHandler,
     ExportReviewHandler,
     ImportReviewHandler,
+    SuggestColumnsHandler,
+    SuggestValuesHandler,
+    GenerateHandler,
+    ApplyHandler,
+    ReportHandler,
 )
 
 

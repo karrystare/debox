@@ -142,7 +142,7 @@ def validate(store: MappingStore, revision: Mapping[str, Any], *, strict: bool) 
                 f"{column} is not in the source",
             )
         if lookup["on_missing"] == "error" and not missing:
-            values, sample = _unmapped_values(store, revision, lookup, source_cols, set(targets))
+            values, sample, _ = unmapped_values(store, revision, lookup, source_cols, set(targets))
             if values:
                 add(
                     "error",
@@ -190,11 +190,11 @@ def _py_family(value: Any) -> str:
     return "other"
 
 
-def _unmapped_values(store, revision, lookup, source_cols, known) -> tuple[int, list]:
-    """Distinct non-NULL source keys of the pinned version without a lookup entry."""
+def unmapped_values(store, revision, lookup, source_cols, known) -> tuple[int, list, int]:
+    """Distinct non-NULL source keys without a lookup entry: count, sample, all keys."""
     directory, files = store.source_files(revision["source"])
     if not files:
-        return 0, []
+        return 0, [], 0
     con = connect([directory])
     try:
         listed = ", ".join("'" + str(f.resolve()).replace("'", "''") + "'" for f in files)
@@ -210,4 +210,4 @@ def _unmapped_values(store, revision, lookup, source_cols, known) -> tuple[int, 
         con.close()
     as_text = {tuple(str(v) for v in key) for key in known}
     missing = [list(r) for r in rows if tuple(r) not in as_text]
-    return len(missing), missing[:SAMPLE]
+    return len(missing), missing[:SAMPLE], len(rows)

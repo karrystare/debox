@@ -769,7 +769,7 @@ A revision (`mappings/<project>/revisions/r0003.json`, contract `schema_version:
 
 - [ ] `mapping.export_review PROJECT@rev --to FILE.xlsx|csv` writes sheets `fields`, `lookups`, `unmapped`, `findings`, plus a `meta` sheet with the revision sha. The path is checked by `ensure_outside_worktree`.
 - [ ] `mapping.import_review FILE` always creates a **new draft** whose `parent` is the revision named in meta. It reports conflicts and unmapped values immediately and never approves. Importing from a stale parent warns `STALE_PARENT`.
-- [ ] Docs acceptance test: import a sheet with `BRANCH_CD 001 → 10` and `001 → 11` → the draft has `AMBIGUOUS_KEY` → `mapping.approve` exits 5 → `mapping.generate` refuses with `NOT_APPROVED`.
+- [x] Docs acceptance test: import a sheet with `BRANCH_CD 001 → 10` and `001 → 11` → the draft has `AMBIGUOUS_KEY` → `mapping.approve` exits 5 → `mapping.generate` refuses with `NOT_APPROVED`.
 - [x] Commit: `feat: mapping spreadsheet review import/export`.
 
   *As built:* `src/debox/mapping/review.py`, with `debox mapping export-review PROJECT --to F.xlsx` and `import-review F.xlsx`. `openpyxl` was added to the `data` extra.
@@ -781,12 +781,21 @@ A revision (`mappings/<project>/revisions/r0003.json`, contract `schema_version:
 
 ### Task 3.10: Suggestions, generation, apply and report
 
-- [ ] `mapping.suggest_columns`: `difflib` name similarity over normalized tokens, plus synonyms from the `mappings` namespace of the lookup registry (e.g. `CLIENT` ~ `customer`), plus type compatibility. It writes ranked suggestions into a draft flagged `suggested`. `mapping.suggest_values`: exact / case-insensitive / trimmed matches between source distinct values and target reference values.
-- [ ] `mapping.generate PROJECT@rev --format sql|python` runs **only on approved** revisions (`NOT_APPROVED`, exit 5 otherwise). It emits DuckDB SQL (`SELECT … FROM src LEFT JOIN lookup …`) or a Python function, with a header naming the project, rev and sha. Output goes to stdout or `--to` outside the worktree.
-- [ ] `mapping.apply PROJECT@rev --input legacy_clients@4 --dataset customers_migrated` runs the generated SQL in a workbench and publishes a derived version whose `input_version_ids` include the source version, with the additive manifest field `mapping: {project, rev, sha256}`.
-- [ ] `mapping.report` gives coverage (% target columns mapped, % source values covered), findings and decisions.
-- [ ] Milestone 3 acceptance adds: apply the approved docs example (CLIENT_NO, CLIENT_NM, DOB, BRANCH_CD, CUSTOMER_GRP ignored) to a synthetic legacy dataset (`tests/fixtures/mapping/legacy_clients.csv`), then `dataset.reconcile` against the expected fixture with zero mismatches.
-- [ ] Commit: `feat: mapping generation and apply (milestone 3)`.
+- [x] `mapping.suggest_columns`: `difflib` name similarity over normalized tokens, plus synonyms from the `mappings` namespace of the lookup registry (e.g. `CLIENT` ~ `customer`), plus type compatibility. It writes ranked suggestions into a draft flagged `suggested`. `mapping.suggest_values`: exact / case-insensitive / trimmed matches between source distinct values and target reference values.
+- [x] `mapping.generate PROJECT@rev --format sql|python` runs **only on approved** revisions (`NOT_APPROVED`, exit 5 otherwise). It emits DuckDB SQL (`SELECT … FROM src LEFT JOIN lookup …`) or a Python function, with a header naming the project, rev and sha. Output goes to stdout or `--to` outside the worktree.
+- [x] `mapping.apply PROJECT@rev --input legacy_clients@4 --dataset customers_migrated` runs the generated SQL in a workbench and publishes a derived version whose `input_version_ids` include the source version, with the additive manifest field `mapping: {project, rev, sha256}`.
+- [x] `mapping.report` gives coverage (% target columns mapped, % source values covered), findings and decisions.
+- [x] Milestone 3 acceptance adds: apply the approved docs example (CLIENT_NO, CLIENT_NM, DOB, BRANCH_CD, CUSTOMER_GRP ignored) to a synthetic legacy dataset (`tests/fixtures/mapping/legacy_clients.csv`), then `dataset.reconcile` against the expected fixture with zero mismatches.
+- [x] Commit: `feat: mapping generation and apply (milestone 3)`.
+
+  *As built:* `src/debox/mapping/{suggest,generate}.py`, with handlers and CLI for `suggest-columns`, `suggest-values`, `generate`, `apply` and `report`.
+  - **Synonyms** are the lookup `mappings/synonyms`, a map of canonical word to word or words (`{"customer": ["client"], "id": ["no"]}`). A suggested rule is `direct` with `"suggested": true`; each source column feeds at most one rule, chosen greedily by score. Type-incompatible pairs are never offered: text `BRANCH_CD` → integer `branch_id` is a lookup's job.
+  - `suggest-values` handles one-column lookups. It matches against a reference dataset's `--match-column` (exact, then case, then trimmed) and maps to `--value-column`. Entries are tagged `"suggested": "exact"|"case"|"trimmed"`.
+  - **Generated SQL** has one column per rule. A lookup is a `LEFT JOIN (VALUES …)` matching keys as text; `on_missing = error` raises `error()` in DuckDB, which `apply` reports as `LOOKUP_MISSING` (category quality). **Generated Python** is a module with `transform(row)` that compiles expressions through `debox.mapping.dsl` (no `eval`), so it needs debox installed. Both start with a header naming the project, rev and sha256.
+  - **`apply`** runs in an in-memory sandboxed DuckDB (same as `dataset.check`), not a workspace. The manifest gets `mapping: {project, rev, sha256}` and `input_version_ids` = the input version.
+  - From the CLI, `generate` without `--to` puts the code in the report's `code` field (`debox mapping generate P 3 | jq -r .code`).
+  - The acceptance test is `tests/unit/test_mapping_apply.py::test_milestone3_apply_the_docs_example_and_reconcile` (fixtures `tests/fixtures/mapping/`). Apply then reconcile gives 0 mismatches. Generate before approval → `NOT_APPROVED`, exit 5.
+
 
 ### Source integration (Tasks 3.11–3.20)
 

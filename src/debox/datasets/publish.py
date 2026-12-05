@@ -16,6 +16,7 @@ import re
 import shutil
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from debox.contracts import (
     ColumnSchema,
@@ -71,6 +72,7 @@ class DatasetWriter:
         tool_version: str | None = None,
         extracted_at: dt.datetime | None = None,
         recipe: dict[str, str] | None = None,
+        mapping: dict[str, Any] | None = None,
     ) -> tuple[DatasetManifest, Path]:
         """Validate the staged files and make them a published version."""
         staging = self._staging()
@@ -99,6 +101,7 @@ class DatasetWriter:
             tool=tool,
             tool_version=tool_version,
             recipe=recipe,
+            mapping=mapping,
         )
         manifest.write(staging)
         _fsync_tree(staging)  # files and manifest are durable before they become visible
