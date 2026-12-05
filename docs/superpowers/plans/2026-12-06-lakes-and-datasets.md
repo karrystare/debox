@@ -175,7 +175,7 @@
   - A `scratch=True` run raises the `duckdb` scope's classification to the strictest lake classification.
 - `lake.write` calls `engine.refresh_table(ref)` after a successful write.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - Querying:
     - `test_join_across_two_lakes`: lakes `sales` and `crm`; the join returns the expected rows; `report.versions` has both tables.
     - `test_timestamps_stay_utc`: the type is `timestamp[us, tz=UTC]` with the process `TZ` set to `Asia/Ho_Chi_Minh` (monkeypatch env and `time.tzset` where available).
@@ -189,10 +189,10 @@
     - `test_refresh_sees_other_writes`: session A reads; session B writes; A's `lake.sql` still sees the old version; after `lake.refresh` it sees the new one.
     - `test_no_delta_extension_loaded`: `duckdb_extensions()` reports `delta` not loaded.
     - `test_classification_stamped_from_sql`.
-- [ ] **Step 2: Run** the file. Expected: FAIL.
-- [ ] **Step 3: Implement** per the interfaces.
-- [ ] **Step 4: Run** the full unit suite and the lint checks.
-- [ ] **Step 5: README and commit.** Add `lake sql` and the scratch paragraph. Then PR, merge on green. Message: "Query every lake table with DuckDB; scratch tables on request".
+- [x] **Step 2: Run** the file. Expected: FAIL.
+- [x] **Step 3: Implement** per the interfaces.
+- [x] **Step 4: Run** the full unit suite and the lint checks.
+- [x] **Step 5: README and commit.** Add `lake sql` and the scratch paragraph. Then PR, merge on green. Message: "Query every lake table with DuckDB; scratch tables on request".
 
 ### Task 5: `debox.Datasets` and `debox notebook`
 
