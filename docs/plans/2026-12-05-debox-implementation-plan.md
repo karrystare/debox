@@ -1001,6 +1001,26 @@ Uses only the standard library (`urllib.request`, `ssl`), so no new dependency.
 | SFTP host keys verified, never auto-added | 3.18 |
 | Mail access is read-only | 3.19 |
 
+## D. Deferred items (check later)
+
+Gaps found while building, kept here so none is lost. Tick an item when it is done or decided, and name the PR or task.
+
+| # | From | Item | Suggested home |
+| --- | --- | --- | --- |
+| D1 | 2.1 | Settings are not loaded into the Dispatcher, and there is no precedence (CLI > project `debox.toml` > `settings.toml` > built-ins). Handlers read `settings.toml` directly where they need it (vault classification, storage trash days). | Before 2.13 (cache options) |
+| D2 | 2.6 | The `defaults` registry namespace does not join settings precedence (needs D1). | With D1 |
+| D3 | 2.4 | Keyring tests use an in-memory backend. The real macOS Keychain (ACL prompt after recreating `.venv`), Windows Credential Manager and Linux Secret Service are untested. | 2.14 acceptance, manual |
+| D4 | 2.5 | `vault.export --to` takes a free path (checked outside worktrees). Default it to a storage scope. | 2.9 (with `ws.export`) |
+| D5 | 2.6A | `StorageProvider` is injected, but no handler writes through it yet. `db.catalog --output` does not accept a `scope:` URI. | 2.9 exports, Phase 3 transports |
+| D6 | 2.6A | No dedicated Windows junction test. The symlink-escape test does run and pass on Windows CI (not skipped), and junctions go through the same real-path check. | Optional |
+| D7 | 2.7 | On Ctrl-C the CLI prints a cancelled result with its own new run id, not the id recorded in run history. | Small fix, any time |
+| D8 | 2.7 | Only `progress` and `cancel` run events exist; `phase` and `timeout` from the plan are not emitted. | When a handler needs phases (`db.dump`, 3.17) |
+| D9 | 2.8 | `dataset.search` does not match column names. | 2.9 or Phase 3 |
+| D10 | 2.8 | The `artifacts` table is created but stays empty until exports record rows. | 2.9 (`ws.export`), D4 |
+| D11 | 2.8 | The CLI prints non-ASCII text as `\u` escapes (data is correct). `ensure_ascii=False` risks encoding errors on Windows consoles; needs a UTF-8 stdout check. | Small fix, any time |
+| D12 | 1.4 | Extract progress was deferred to 2.7 and is now done (rows and bytes per batch). | Done in 2.7 |
+| D13 | 3.19 | Verify the current status of EWS for Exchange Online before building the `owa` transport. | 3.19 |
+
 ## R. Review log
 
 **Verified upstream (python-oracledb docs, gvenzl README)**
