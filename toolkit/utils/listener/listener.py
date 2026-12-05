@@ -631,6 +631,19 @@ def open_socket(family: int, kind: int, host: str, port: int) -> socket.socket:
     return sock
 
 
+_DNS_LABEL = re.compile(r"^(?!-)[A-Za-z0-9-]{1,63}(?<!-)$")
+
+
+def cert_name_ok(name: str) -> bool:
+    """True when a name fits a certificate CN (64 chars) and a DNS or IP SAN."""
+    if not 0 < len(name) <= 64:
+        return False
+    with contextlib.suppress(ValueError):
+        ipaddress.ip_address(name)
+        return True
+    return all(_DNS_LABEL.match(label) for label in name.split("."))
+
+
 def self_signed_context(folder: Path, names: list[str]) -> ssl.SSLContext:
     """A server TLS context with a throwaway self-signed certificate."""
     x509 = need("cryptography.x509")
@@ -640,9 +653,10 @@ def self_signed_context(folder: Path, names: list[str]) -> ssl.SSLContext:
     from datetime import UTC, datetime, timedelta  # noqa: PLC0415
 
     key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(x509.oid.NameOID.COMMON_NAME, names[0])])
+    usable = [n for n in dict.fromkeys([*names, "localhost"]) if cert_name_ok(n)]
+    name = x509.Name([x509.NameAttribute(x509.oid.NameOID.COMMON_NAME, usable[0])])
     sans: list[Any] = []
-    for item in names:
+    for item in usable:
         try:
             sans.append(x509.IPAddress(ipaddress.ip_address(item)))
         except ValueError:

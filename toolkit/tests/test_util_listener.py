@@ -158,3 +158,14 @@ def test_bad_settings_exit_2(env, tmp_path, monkeypatch, capsys):
 def test_self_test(capsys):
     assert li.main(["--self-test"], {}) == 0
     assert "self-signed TLS certificate: ok" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["a" * 70 + ".local", "Tuấn-MacBook", "runner_host.local", ""],
+)
+def test_self_signed_context_accepts_odd_host_names(tmp_path, host):
+    # macOS runners report long host names; CN is capped at 64 characters.
+    context = li.self_signed_context(tmp_path, [host, "127.0.0.1"])
+    assert context is not None
+    assert (tmp_path / "listener.crt").exists()
