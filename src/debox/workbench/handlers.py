@@ -230,8 +230,9 @@ class MaterializeHandler(WorkbenchHandler):
                 raise _sql_error(exc) from exc
             finally:
                 con.close()
-            meta = pq.ParquetFile(target)
-            columns = [ColumnSchema(f.name, str(f.type)) for f in meta.schema_arrow]
+            with pq.ParquetFile(target) as meta:  # closed before publish renames (Windows)
+                columns = [ColumnSchema(f.name, str(f.type)) for f in meta.schema_arrow]
+                row_count = meta.metadata.num_rows
             inputs = tuple(
                 spec["version_id"]
                 for view, spec in sorted(definition["inputs"].items())
@@ -239,7 +240,7 @@ class MaterializeHandler(WorkbenchHandler):
                 if "version_id" in spec and re.search(rf"\b{view}\b", params["sql"], re.I)
             )
             manifest, final = writer.publish(
-                row_count=meta.metadata.num_rows,
+                row_count=row_count,
                 columns=columns,
                 source=SourceReference(connection=f"workspace:{ws.name}", input_version_ids=inputs),
                 tool=self.name,

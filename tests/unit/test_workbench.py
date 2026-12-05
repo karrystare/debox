@@ -106,6 +106,7 @@ def test_scope_files_are_pinned_and_changes_are_caught(run, home, ws):
     scope.path("a/one.csv").write_text("id,name\n1,An\n")
     scope.path("a/two.csv").write_text("id,name\n2,Bình\n")
     out = run("ws.attach", workspace="w", scope="inbox", pattern="a/*.csv", **{"as": "people"})
+    assert out.result.status is Status.SUCCESS, out.result.errors
     assert [f["path"] for f in out.report["input"]["files"]] == ["a/one.csv", "a/two.csv"]
     assert rows(run, "SELECT name FROM people ORDER BY id") == [{"name": "An"}, {"name": "Bình"}]
     scope.path("a/two.csv").write_text("id,name\n2,changed\n")
