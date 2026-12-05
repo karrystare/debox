@@ -90,6 +90,16 @@ file) and `workspace` (notebooks). They can't be deleted, renamed or changed to 
 their contents are managed with the normal storage commands. If you already have a scope
 with one of these names, debox asks you to rename yours rather than taking it over.
 
+Lake tables are Delta tables (Parquet plus a `_delta_log/` of JSON commits), written and read
+as Arrow with exact types. `debox lake tables [--lake ALIAS]` lists every table with its rows,
+size and Delta version; `lake describe sales.orders` shows its columns and recent commits;
+`lake read sales.orders [--version N] [--limit 20]` prints its first rows; `lake history
+sales.orders` lists its commits with the debox run that wrote each. Writing happens from
+Python (`debox.run("lake.write", {"table": "sales.orders", "mode": "append"}, value=table)`):
+appending data with other columns is refused (`SCHEMA_MISMATCH`), and data read from a
+stricter lake can't be written into a less strict one without `allow_classification`.
+Arrow data stays in the process: run history records names, versions and counts only.
+
 `storage run SCOPE [--task NAME] [--timeout S] [--in SUBDIR] [--secrets PROFILE...] -- CMD...`
 runs a command in the project's own uv runtime as a separate process: no `DEBOX_*`
 variables and nothing of debox's environment reach it. Tasks come from `[tool.debox.tasks]`
@@ -236,6 +246,7 @@ add uv, Python and the wheels for offline machines. See [toolkit/README.md](tool
 | `src/debox/cli.py` | `debox` command entry point, which dispatches every command |
 | `src/debox/registry/` | Lookup registry (`registry.*`) in `state/registry.sqlite` |
 | `src/debox/storage/` | Storage scopes (`storage.*`): persistent, searchable folders under `files/` |
+| `src/debox/lake/` | Lakes (`lake.*`): Delta tables in lake scopes, read and written as Arrow |
 | `src/debox/items/` | Everyday helpers (`items.*`): recents, pins, categories, notes and one search |
 | `src/debox/vault/` | Connection profiles (`vault.*`) and their resolution for `db.*` |
 | `src/debox/modules/` | Feature modules, one per kind of source (`database` now; files, APIs and others later) |
