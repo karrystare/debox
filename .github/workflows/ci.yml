@@ -55,9 +55,9 @@ jobs:
           uv sync --locked
           uv run pytest -m "not integration"
 
-  # Builds real package bundles (uv, Python and wheels downloaded) and runs them as a user would.
-  # The package must create its venv without network; the run then stops at the placeholder
-  # .env with exit code 2, which proves the bundled runtime works.
+  # Builds real package bundles (uv, Python and wheels downloaded) for every tool and runs them
+  # as a user would. Each package must create its venv without network; the run then stops at
+  # the placeholder .env with exit code 2, which proves the bundled runtime and wheels work.
   toolkit-bundles:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -71,6 +71,8 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      DEBOX_KIT_CACHE: ${{ github.workspace }}/.kit-cache
     steps:
       # See the test job: actions/checkout cannot fetch a SHA-256 repository.
       - name: Checkout (SHA-256 repository)
@@ -86,31 +88,52 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - name: Build the package bundle
+      - uses: actions/cache@v4
+        with:
+          path: .kit-cache
+          key: kit-${{ matrix.target }}-${{ hashFiles('toolkit/tools/*/pyproject.toml', 'toolkit/src/debox_kit/runtimes.py') }}
+          restore-keys: kit-${{ matrix.target }}-
+      - name: Build a package bundle for every tool
         run: |
-          uv run --locked --project toolkit kit fetch oracle --mode package \
-            --target ${{ matrix.target }} --out "$RUNNER_TEMP/kit"
-      - name: Run it offline (Linux, network namespace without interfaces)
+          for dir in toolkit/tools/*/; do
+            tool=$(basename "$dir")
+            echo "::group::$tool"
+            uv run --locked --project toolkit kit fetch "$tool" --mode package \
+              --target ${{ matrix.target }} --out "$RUNNER_TEMP/kit"
+            echo "::endgroup::"
+          done
+      - name: Run them offline (Linux, network namespace without interfaces)
         if: matrix.target == 'linux'
         run: |
-          cd "$RUNNER_TEMP" && unzip -q kit/oracle-package-linux.zip -d pkg
-          set +e
-          sudo unshare --net -- "$RUNNER_TEMP/pkg/oracle/run.sh" 2> err.txt
-          code=$?
-          set -e
-          cat err.txt
-          test "$code" -eq 2 && grep -q PLACEHOLDER_SETTING err.txt
-      - name: Run it (Windows, offline settings)
+          failed=0
+          for zip in "$RUNNER_TEMP"/kit/*-package-linux.zip; do
+            tool=$(basename "$zip" -package-linux.zip)
+            unzip -q "$zip" -d "$RUNNER_TEMP/pkg"
+            set +e
+            sudo unshare --net -- "$RUNNER_TEMP/pkg/$tool/run.sh" 2> "$RUNNER_TEMP/err.txt"
+            code=$?
+            set -e
+            if [ "$code" -eq 2 ] && grep -q PLACEHOLDER_SETTING "$RUNNER_TEMP/err.txt"; then
+              echo "$tool: ok"
+            else
+              echo "::error::$tool: exit $code"; cat "$RUNNER_TEMP/err.txt"; failed=1
+            fi
+          done
+          exit $failed
+      - name: Run them (Windows, offline settings)
         if: matrix.target == 'windows'
         shell: pwsh
         run: |
           # Native stderr must not stop the step; the exit code is checked below.
           $ErrorActionPreference = 'Continue'
-          Expand-Archive "$env:RUNNER_TEMP\kit\oracle-package-windows.zip" "$env:RUNNER_TEMP\pkg"
-          & cmd.exe /d /c "$env:RUNNER_TEMP\pkg\oracle\run.cmd 2>$env:RUNNER_TEMP\err.txt"
-          $code = $LASTEXITCODE
-          Get-Content "$env:RUNNER_TEMP\err.txt"
-          Write-Output "run.cmd exit code: $code"
-          $placeholder = Select-String -Quiet -Path "$env:RUNNER_TEMP\err.txt" -Pattern PLACEHOLDER_SETTING
-          if ($code -ne 2 -or -not $placeholder) { exit 1 }
-          exit 0
+          $failed = 0
+          foreach ($zip in Get-ChildItem "$env:RUNNER_TEMP\kit\*-package-windows.zip") {
+            $tool = $zip.Name -replace '-package-windows\.zip$', ''
+            Expand-Archive $zip.FullName "$env:RUNNER_TEMP\pkg"
+            & cmd.exe /d /c "$env:RUNNER_TEMP\pkg\$tool\run.cmd 2>$env:RUNNER_TEMP\err.txt"
+            $code = $LASTEXITCODE
+            $placeholder = Select-String -Quiet -Path "$env:RUNNER_TEMP\err.txt" -Pattern PLACEHOLDER_SETTING
+            if ($code -eq 2 -and $placeholder) { Write-Output "${tool}: ok" }
+            else { Write-Output "::error::${tool}: exit $code"; Get-Content "$env:RUNNER_TEMP\err.txt"; $failed = 1 }
+          }
+          exit $failed

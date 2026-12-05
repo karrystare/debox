@@ -85,33 +85,65 @@ unzipped copy, never by editing the files under `toolkit/tools/`. Each zip recor
 it was built from in its archive comment (`unzip -z`), and `kit fetch` warns when the tool has
 uncommitted changes.
 
-## The Oracle check
+## Tools
+
+| Tool | Checks | Also covers |
+|---|---|---|
+| `oracle` | login, `select 1 from dual`, account info, roles and privileges | Autonomous DB (wallet), RAC (multi-host DSN) |
+| `postgres` | login, `select 1`, session info, role attributes, database, schema and table privileges | CockroachDB, YugabyteDB, Greenplum, TimescaleDB, AlloyDB, Aurora |
+| `mysql` | login, `select 1`, account info, `SHOW GRANTS`, visible databases | MariaDB, Percona, TiDB, SingleStore, Aurora MySQL |
+| `mssql` | login, `select 1`, login info, server and database roles, `fn_my_permissions` | Azure SQL, Managed Instance, Synapse, Fabric warehouse |
+| `sqlite` | opens the file read-only, `select 1`, pragmas, file access rights | |
+| `duckdb` | opens the file read-only, `select 1`, databases, extensions | MotherDuck (`md:` paths) |
+
+Every tool behaves the same way:
 
 ```sh
-uv run oracle.py            # settings, network, login, select 1 from dual, server version
-uv run oracle.py --info     # plus user, schema, container, service, character set, account
-uv run oracle.py --perms    # plus roles, system and object privileges, tablespace quotas
-uv run oracle.py --all      # both
-uv run oracle.py --json     # the same as JSON on stdout
+uv run <tool>.py            # settings, network pre-check, login, one trivial probe
+uv run <tool>.py --info     # plus identity and server facts
+uv run <tool>.py --perms    # plus what the account may do
+uv run <tool>.py --all      # both
+uv run <tool>.py --json     # the same as JSON on stdout
+uv run <tool>.py --env other.env
 ```
 
-`SHOW_INFO=1` and `SHOW_PERMISSIONS=1` in `.env` act like `--info` and `--perms`. Views the
-account cannot see print "not visible" and do not fail the run. The password is never printed.
-Relative folders in `.env` are relative to the script's folder.
+`SHOW_INFO=1` and `SHOW_PERMISSIONS=1` in `.env` act like `--info` and `--perms`. Probes the
+account may not run print "not visible" and do not fail the run. Passwords and tokens are never
+printed, and are scrubbed from driver errors. Relative paths in `.env` are relative to the
+script's folder. Checks are read-only: they never change data.
 
-| Exit | Meaning | Examples |
+| Exit | Meaning |
+|---|---|
+| 0 | ok (warnings allowed) |
+| 1 | network or other failure (refused, timed out, DNS, server busy) |
+| 2 | invalid settings (placeholders left, unknown database, TLS mismatch, bad file) |
+| 3 | login or permission (wrong password, locked account, host not allowed) |
+| 4 | driver problem, or a feature the driver cannot do |
+
+Each error prints a hint that names the `.env` key to change. Settings with several hosts
+(`db1,db2:5433`) are pre-checked one by one; the check passes when one answers.
+
+### Oracle notes
+
+| Code | Exit | |
 |---|---|---|
-| 0 | ok (warnings allowed) | ORA-28002 password expires soon |
-| 1 | network or other failure | ORA-12541, ORA-12170, DPY-6005, TCP refused or timed out |
-| 2 | invalid settings | placeholders left, ORA-12514 / ORA-12505 wrong service or SID, ORA-12154 alias |
-| 3 | login or permission | ORA-01017, ORA-28000, ORA-28001, ORA-01045 |
-| 4 | driver, or needs thick mode | driver missing, DPY-3010, DPY-3001, DPY-3015, DPI-1047 |
+| ORA-28002 | 0 | password expires soon (warning) |
+| ORA-12541, ORA-12170, DPY-6005 | 1 | no listener, timeout |
+| ORA-12514, ORA-12505, ORA-12154 | 2 | wrong service, SID or alias |
+| ORA-01017, ORA-28000, ORA-28001, ORA-01045 | 3 | login, locked, expired, no CREATE SESSION |
+| DPY-3010, DPY-3001, DPY-3015, DPI-1047 | 4 | needs thick mode or Instant Client |
 
-Each error prints a hint that says what to change.
+### Driver versions in package mode
+
+Package bundles resolve each dependency to its newest release that ships a wheel for the
+target (manylinux2014 for Linux, so glibc 2.17 still works). A few projects stopped publishing
+those wheels, so a Linux package can carry an older driver than slim mode would (for example
+pymssql 2.3, duckdb 1.2). A dependency with no wheel at all is built on the fetching machine
+only if it is pure Python; otherwise the fetch fails and names it.
 
 ## Adding a tool
 
-1. Create `toolkit/tools/<name>/` with `.env`, one script and `pyproject.toml`, nothing else.
+1. Create `toolkit/tools/<name>/` with `.env`, `<name>.py` and `pyproject.toml`, nothing else.
 2. In `pyproject.toml`, list the script's dependencies and add:
 
    ```toml
@@ -126,7 +158,15 @@ Each error prints a hint that says what to change.
    tags = ["..."]
    ```
 
-3. Keep the script standard-library plus its declared dependencies. It must not import
-   `debox` or `debox_kit`. Load `.env` yourself, like `oracle.py` does.
-4. Put only empty values or `<placeholders>` in `.env`, with a comment above each key.
-5. Add tests under `toolkit/tests/` and run `cd toolkit && uv run pytest`.
+3. Start the script with its docstring, `from __future__ import annotations` and the two
+   marker lines `# --- kit common: begin` and `# --- kit common: end ---`, then run
+   `uv run python toolkit/template/sync_common.py` to fill in the shared block. Write a rule
+   table (`RULES`), a `check(ctx)` function and `main()` that calls `run(...)`; see
+   `postgres.py`. Import the driver with `require_driver(...)` inside `check`, never at the
+   top: `--help` and the placeholder check must work without it.
+4. Never edit the block inside a script. Change `toolkit/template/kit_common.py` and run the
+   sync script; a test fails when a script's copy differs.
+5. Use one prefix for every `.env` key (`PG_`, `MYSQL_`...), plus `SHOW_INFO` and
+   `SHOW_PERMISSIONS`. Only empty values or `<placeholders>`, with a comment above each key.
+6. Add `tests/test_<name>.py` with a fake driver (see `tests/tool_harness.py`) and run
+   `cd toolkit && uv run pytest`. Check `kit fetch <name> --mode package` for both targets.

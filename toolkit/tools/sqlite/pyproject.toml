@@ -1,0 +1,15 @@
+[project]
+name = "kit-sqlite"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "SQLite file check"
+summary = "Open a SQLite file read-only, select 1, print file facts and access rights."
+engine = "sqlite"
+script = "sqlite.py"
+tags = ["database", "file", "sqlite"]

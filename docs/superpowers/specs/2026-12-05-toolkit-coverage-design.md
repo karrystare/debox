@@ -57,7 +57,13 @@ hint and exit code, and never prints a secret.
 - Package mode downloads `--only-binary` wheels for `manylinux2014_x86_64` and `win_amd64`.
   Checked on 2026-12-05: psycopg-binary, pymssql, ibm_db, confluent-kafka, cassandra-driver,
   pulsar-client, couchbase, thrift, hdbcli, teradatasql, snowflake, duckdb, lxml and grpcio all
-  have both. `pyspark-client` is sdist-only (pure Python). `gssapi` has no Linux wheel.
+  have both, but some only in older releases for manylinux2014 (pymssql 2.3, duckdb 1.2,
+  confluent-kafka 2.4). Package mode therefore resolves to the newest release with a wheel for
+  the target. `pyspark-client` is sdist-only (pure Python). `gssapi` has no Linux wheel.
+- Found while building PR 1: uv resolves a project for every platform, so a package bundle
+  must pin `[tool.uv] environments` to its target, or a Windows-only dependency (tzdata) breaks
+  the offline Linux install. pymssql 2.3 ignores its `encryption` argument, so the SQL Server
+  check also sets encryption through a throwaway `freetds.conf`.
 - Python 3.12, SHA-256 Git, Git holds source only.
 
 ## Approaches

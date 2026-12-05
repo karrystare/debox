@@ -17,7 +17,7 @@ def test_list_human_and_json(capsys, monkeypatch):
     assert "oracle" in capsys.readouterr().out
     assert main(["--json", "list"]) == 0
     data = json.loads(capsys.readouterr().out)
-    assert data["tools"][0]["name"] == "oracle" and data["source"]["origin"] == "checkout"
+    assert "oracle" in [t["name"] for t in data["tools"]] and data["source"]["origin"] == "checkout"
 
 
 def test_show_lists_env_keys_without_values(capsys):

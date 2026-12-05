@@ -135,3 +135,20 @@ def test_mssql_denied_probes_not_fatal(env, capsys):
 def test_mssql_missing_driver_exit_4(env, monkeypatch):
     monkeypatch.setitem(sys.modules, "pymssql", None)
     assert ms.main([], environ=env) == 4
+
+
+def test_mssql_encryption_also_set_through_freetds_conf(env, monkeypatch):
+    import os
+    from pathlib import Path
+
+    monkeypatch.delenv("FREETDSCONF", raising=False)
+    seen = {}
+
+    class Recording(Driver):
+        def connect(self, **kwargs):
+            seen["conf"] = Path(os.environ["FREETDSCONF"]).read_text()
+            return super().connect(**kwargs)
+
+    env["MSSQL_ENCRYPT"] = "require"
+    assert ms.main([], driver=Recording(), environ=env) == 0
+    assert "encryption = require" in seen["conf"] and "FREETDSCONF" not in os.environ

@@ -140,6 +140,12 @@ class _ZipWriter:
     def add_file(self, rel: str, source: Path, *, executable: bool = False) -> None:
         self.add_bytes(rel, source.read_bytes(), executable=executable)
 
+    def add_dir(self, rel: str) -> None:
+        info = zipfile.ZipInfo(f"{self.root}/{rel}/", date_time=(1980, 1, 1, 0, 0, 0))
+        info.create_system = 3
+        info.external_attr = (0o40755 << 16) | 0x10  # Unix directory, plus the MS-DOS flag
+        self.archive.writestr(info, b"")
+
     def add_link(self, rel: str, target: str) -> None:
         info = zipfile.ZipInfo(f"{self.root}/{rel}", date_time=(1980, 1, 1, 0, 0, 0))
         info.create_system = 3  # Unix, so unzip honours the mode bits
@@ -351,6 +357,8 @@ def build(
             if python is not None:
                 writer.add_tree("python", python, keep_links=keep_links, skip=RUNTIME_SKIP)
             if wheels is not None:
+                # A tool with no dependencies still needs the folder: uv reads find-links.
+                writer.add_dir("wheels")
                 writer.add_tree("wheels", wheels, keep_links=False)
             if client is not None:
                 writer.add_tree("instantclient", client, keep_links=keep_links)

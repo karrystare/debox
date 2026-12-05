@@ -293,33 +293,45 @@ class DownloadingRuntimes:
         with tempfile.TemporaryDirectory(prefix="debox-kit-") as scratch:
             reqs = Path(scratch) / "requirements.txt"
             uv = self._host_uv()
-            self._run(
-                [
-                    uv,
-                    "pip",
-                    "compile",
-                    str(tool.path / "pyproject.toml"),
-                    "--python-platform",
-                    UV_PYTHON_PLATFORMS[target],
-                    "--python-version",
-                    PYTHON_VERSION,
-                    "--quiet",
-                    "-o",
-                    str(reqs),
-                ]
-            )
-            staging = Path(scratch) / "wheels"
+            compile_cmd = [
+                uv,
+                "pip",
+                "compile",
+                str(tool.path / "pyproject.toml"),
+                "--python-platform",
+                UV_PYTHON_PLATFORMS[target],
+                "--python-version",
+                PYTHON_VERSION,
+                "--quiet",
+                "-o",
+                str(reqs),
+            ]
             try:
-                self._run(self._download_cmd(uv, ["-r", str(reqs)], target, staging))
+                # Prefer the newest releases that ship a wheel for the target: some projects
+                # dropped manylinux2014 (glibc 2.17) wheels in their latest versions.
+                self._run([*compile_cmd, "--only-binary", ":all:"])
             except ExecutionFailed:
-                # Some requirement has no binary wheel for the target. Retry one by one and
-                # build the missing ones from source, accepting only pure-Python results.
-                for req in _requirements(reqs):
-                    self._one_wheel(uv, req, target, staging, Path(scratch))
+                # A dependency publishes only an sdist; resolve freely and build it below.
+                self._run(compile_cmd)
+            staging = Path(scratch) / "wheels"
+            staging.mkdir()
+            if _requirements(reqs):  # a tool without dependencies gets an empty folder
+                self._download_all(uv, reqs, target, staging, Path(scratch))
             folder.parent.mkdir(parents=True, exist_ok=True)
             shutil.rmtree(folder, ignore_errors=True)
             shutil.copytree(staging, folder)
         return folder
+
+    def _download_all(
+        self, uv: str, reqs: Path, target: Target, staging: Path, scratch: Path
+    ) -> None:
+        try:
+            self._run(self._download_cmd(uv, ["-r", str(reqs)], target, staging))
+        except ExecutionFailed:
+            # Some requirement has no binary wheel for the target. Retry one by one and build
+            # the missing ones from source, accepting only pure-Python results.
+            for req in _requirements(reqs):
+                self._one_wheel(uv, req, target, staging, scratch)
 
     @staticmethod
     def _download_cmd(uv: str, what: list[str], target: Target, dest: Path) -> list[str]:

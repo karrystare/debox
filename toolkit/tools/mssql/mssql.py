@@ -650,6 +650,26 @@ def read_settings(env: Env) -> dict[str, Any]:
     return params
 
 
+def _freetds_config(ctx: Ctx, encryption: str) -> None:
+    """Set encryption through a throwaway freetds.conf too: some pymssql builds ignore the
+    ``encryption`` argument, and a check that asked for TLS must not silently go without."""
+    import tempfile  # noqa: PLC0415 - only needed here
+
+    folder = Path(ctx.stack.enter_context(tempfile.TemporaryDirectory(prefix="kit-mssql-")))
+    conf = folder / "freetds.conf"
+    conf.write_text(f"[global]\n\tencryption = {encryption}\n", encoding="utf-8")
+    previous = os.environ.get("FREETDSCONF")
+    os.environ["FREETDSCONF"] = str(conf)
+
+    def restore() -> None:
+        if previous is None:
+            os.environ.pop("FREETDSCONF", None)
+        else:
+            os.environ["FREETDSCONF"] = previous
+
+    ctx.stack.callback(restore)
+
+
 def _readable(exc: BaseException) -> BaseException:
     """pymssql packs (number, b"message\\n...") into args; keep the number and first line."""
     args = getattr(exc, "args", ())
@@ -670,6 +690,7 @@ def check(ctx: Ctx) -> None:
     if port:  # a named instance without a port is found through SQL Browser over UDP
         check_tcp([(host, port)], timeout, ctx.report)
     driver = ctx.driver or require_driver("pymssql", "mssql.py")
+    _freetds_config(ctx, params["encryption"])
     try:
         conn = driver.connect(**params)
     except Exception as exc:  # noqa: BLE001 - classified below

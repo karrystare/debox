@@ -1,0 +1,15 @@
+[project]
+name = "kit-duckdb"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["duckdb>=1.1"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "DuckDB / MotherDuck check"
+summary = "Open a DuckDB file read-only (or MotherDuck), select 1, print database facts."
+engine = "duckdb"
+script = "duckdb.py"
+tags = ["database", "file", "duckdb", "motherduck"]

@@ -57,6 +57,8 @@ class RecordRun:
 
     def __call__(self, cmd: list[str]) -> None:
         self.calls.append([str(c) for c in cmd])
+        if "compile" in cmd:
+            Path(cmd[cmd.index("-o") + 1]).write_text("oracledb==3.4.0\n")
         if "--install-dir" in cmd:
             d = Path(cmd[cmd.index("--install-dir") + 1]) / "cpython-3.12.13-fake"
             d.mkdir(parents=True, exist_ok=True)
@@ -252,3 +254,39 @@ def test_wheels_reject_native_sdist(tmp_path, oracle_tool, monkeypatch):
     with pytest.raises(ExecutionFailed) as err:
         rt.wheels(oracle_tool, "linux")
     assert err.value.code == "NO_WHEEL" and "purepkg" in err.value.message
+
+
+def test_wheels_for_a_tool_without_dependencies_is_an_empty_folder(tmp_path, monkeypatch):
+    from debox_kit.catalog import ToolsSource, get_tool
+
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+    tool = get_tool(ToolsSource(Path(__file__).parents[1] / "tools", "override"), "sqlite")
+
+    def run(cmd):
+        cmd = [str(c) for c in cmd]
+        if "compile" in cmd:
+            Path(cmd[cmd.index("-o") + 1]).write_text("# no dependencies\n")
+        else:
+            raise AssertionError(f"unexpected command {cmd}")
+
+    d = DownloadingRuntimes(tmp_path, fetch=no_fetch, run=run).wheels(tool, "linux")
+    assert d.is_dir() and not any(d.iterdir())
+
+
+def test_wheels_fall_back_to_free_resolution_for_sdist_only_dependencies(
+    tmp_path, oracle_tool, monkeypatch
+):
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+    run = SdistRun("purepkg-1.0-py3-none-any.whl")
+    compiles = []
+
+    def strict_fails(cmd):
+        cmd = [str(c) for c in cmd]
+        if "compile" in cmd:
+            compiles.append(cmd)
+            if "--only-binary" in cmd:
+                raise ExecutionFailed("COMMAND_FAILED", "no wheel for purepkg")
+        run(cmd)
+
+    DownloadingRuntimes(tmp_path, fetch=no_fetch, run=strict_fails).wheels(oracle_tool, "linux")
+    assert ["--only-binary" in c for c in compiles] == [True, False]
