@@ -62,18 +62,18 @@ Each item names its test.
 - `project.fill_purpose(root) -> str | None`.
 
 **Steps:**
-- [ ] **`storage.create`**:
+- [x] **`storage.create`**:
   - accepts `kind` (`folder` | `project`) and `template` (`python`, projects only);
   - a project runs `git init` when there is no `.git`. Missing git → `GIT_MISSING` (unsupported);
   - the template writes `pyproject.toml` (`name` = the last segment, `requires-python = ">=3.12"`, `dependencies = []`), `.gitignore` and `README.md`, never overwriting an existing file;
   - the purpose is auto-filled.
-- [ ] **`storage.mark`**: `requires {scope}`, `accepts {status, kind}`; at least one must be given. Making a scope a project applies the same nesting checks and `git init`. The CLI becomes `mark SCOPE [STATUS] [--kind {folder,project}]`.
-- [ ] **Nesting:** `open_scope(..., create=True)` refuses with `INSIDE_PROJECT` when an ancestor is a project. Marking a scope as a project refuses with `PROJECT_NESTING` when it has children or a project ancestor.
-- [ ] **`storage.show`** adds, for projects, `kind`, `git`, `runtime` and `disk`. `summary()` includes `kind` for every scope.
-- [ ] **`storage.search` and `Scope.files()`** skip `SKIP_DIRS` segments.
-- [ ] **`storage.delete`** of a whole project, without `force`, refuses with `PROJECT_UNSAVED_WORK` (category `invalid_input`), and the report lists `dirty`, `unpushed`, `no_remote` and `ignored_files`. `trash()` moves `state/projects/<scope>` into the slot as `project_state`, and `restore()` puts it back.
-- [ ] **State inventory:** add `StateItem("state/projects/**", PRIMARY, "dir", "project run history, receipts and kernel specs")`.
-- [ ] **Tests:**
+- [x] **`storage.mark`**: `requires {scope}`, `accepts {status, kind}`; at least one must be given. Making a scope a project applies the same nesting checks and `git init`. The CLI becomes `mark SCOPE [STATUS] [--kind {folder,project}]`.
+- [x] **Nesting:** `open_scope(..., create=True)` refuses with `INSIDE_PROJECT` when an ancestor is a project. Marking a scope as a project refuses with `PROJECT_NESTING` when it has children or a project ancestor.
+- [x] **`storage.show`** adds, for projects, `kind`, `git`, `runtime` and `disk`. `summary()` includes `kind` for every scope.
+- [x] **`storage.search` and `Scope.files()`** skip `SKIP_DIRS` segments.
+- [x] **`storage.delete`** of a whole project, without `force`, refuses with `PROJECT_UNSAVED_WORK` (category `invalid_input`), and the report lists `dirty`, `unpushed`, `no_remote` and `ignored_files`. `trash()` moves `state/projects/<scope>` into the slot as `project_state`, and `restore()` puts it back.
+- [x] **State inventory:** add `StateItem("state/projects/**", PRIMARY, "dir", "project run history, receipts and kernel specs")`.
+- [x] **Tests:**
   - `test_create_project_inits_git_and_template`;
   - `test_purpose_from_pyproject_description`;
   - `test_child_scope_under_project_refused`;
@@ -82,7 +82,7 @@ Each item names its test.
   - `test_search_skips_venv`;
   - `test_delete_dirty_project_needs_force`;
   - `test_delete_restore_keeps_project_state`.
-- [ ] Commit, PR, merge when green.
+- [x] Commit, PR, merge when green.
 
 ### Task 3: `storage.run`, tasks, secrets, history, status (part 1)
 

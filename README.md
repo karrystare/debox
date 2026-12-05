@@ -67,6 +67,15 @@ classification and status (`open`, `done`, `archived`), and support `list`, `sho
 and `gc`. In code, `scope.path("a/b.csv")` returns a plain `Path` checked to stay inside the
 scope.
 
+A scope can be a **project** (`storage create SCOPE --kind project [--template python]`, or
+`storage mark SCOPE --kind project`): a git-versioned folder that may have its own uv
+runtime. Creating one runs `git init`; an empty purpose is filled from `pyproject.toml` or
+the README. `storage show` adds git state, runtime and disk use split into environment,
+git-ignored data and code. Projects hold plain folders only (no child scopes), `.venv`,
+`node_modules` and `__pycache__` are never searched, and deleting a project with
+uncommitted, unpushed or git-ignored work needs `--force`. debox keeps its own records for a
+project in `$DEBOX_HOME/state/projects/`, never inside the project folder.
+
 Once `DEBOX_HOME` exists, every operation is recorded in the run history with its params
 (bind values and secrets stored only as hashes), progress and result. `debox runs list
 [--failed]`, `debox runs show RUN_ID` and `debox runs retry RUN_ID [--bind NAME=VALUE]` read

@@ -18,10 +18,20 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     create.add_argument(
         "--classification", choices=("public", "internal", "confidential", "restricted")
     )
+    create.add_argument(
+        "--kind", choices=("folder", "project"), help="project: git-versioned, may have a runtime"
+    )
+    create.add_argument("--template", choices=("python",), help="start a project from a template")
     create.set_defaults(
         build=lambda a: (
             "storage.create",
-            _drop_none(scope=a.scope, purpose=a.purpose, classification=a.classification),
+            _drop_none(
+                scope=a.scope,
+                purpose=a.purpose,
+                classification=a.classification,
+                kind=a.kind,
+                template=a.template,
+            ),
         )
     )
 
@@ -31,7 +41,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     show = _command(commands, "show", "show a scope: status, size, children and folder")
     show.add_argument("scope")
-    show.set_defaults(build=lambda a: ("storage.show", {"scope": a.scope}))
+    show.add_argument("--files", action="store_true", help="projects: which run produced each file")
+    show.set_defaults(
+        build=lambda a: ("storage.show", {"scope": a.scope, **({"files": True} if a.files else {})})
+    )
 
     ls = _command(commands, "ls", "list a folder inside a scope")
     ls.add_argument("scope")
@@ -83,16 +96,28 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     delete = _command(commands, "delete", "move a file, folder or whole scope to the trash")
     delete.add_argument("scope")
     delete.add_argument("path", nargs="?")
-    delete.set_defaults(build=lambda a: ("storage.delete", _drop_none(scope=a.scope, path=a.path)))
+    delete.add_argument("--force", action="store_true", help="delete a project with unsaved work")
+    delete.set_defaults(
+        build=lambda a: (
+            "storage.delete",
+            {**_drop_none(scope=a.scope, path=a.path), **({"force": True} if a.force else {})},
+        )
+    )
 
     restore = _command(commands, "restore", "restore from the trash (no id: list the trash)")
     restore.add_argument("trash_id", nargs="?")
     restore.set_defaults(build=lambda a: ("storage.restore", _drop_none(trash_id=a.trash_id)))
 
-    mark = _command(commands, "mark", "set a scope's status")
+    mark = _command(commands, "mark", "set a scope's status or kind")
     mark.add_argument("scope")
-    mark.add_argument("status", choices=("open", "done", "archived"))
-    mark.set_defaults(build=lambda a: ("storage.mark", {"scope": a.scope, "status": a.status}))
+    mark.add_argument("status", nargs="?", choices=("open", "done", "archived"))
+    mark.add_argument("--kind", choices=("folder", "project"))
+    mark.set_defaults(
+        build=lambda a: (
+            "storage.mark",
+            _drop_none(scope=a.scope, status=a.status, kind=a.kind),
+        )
+    )
 
     gc = _command(commands, "gc", "empty trash older than storage.trash_days")
     gc.add_argument("--dry-run", action="store_true")

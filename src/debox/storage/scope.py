@@ -33,17 +33,22 @@ from debox.state.inventory import DATA, PRIMARY, REBUILDABLE, StateItem
 
 FILES_DIR = "files"
 SCOPES_DIR = "state/scopes"
+PROJECTS_DIR = "state/projects"
 TRASH_DIR = ".trash"
 
 STATE_ITEMS = (
     StateItem(SCOPES_DIR + "/**", PRIMARY, "file", "storage scope records"),
     StateItem(FILES_DIR + "/*", DATA, "dir", "files kept in storage scopes"),
     StateItem(FILES_DIR + "/" + TRASH_DIR, REBUILDABLE, "dir", "deleted scope files"),
+    StateItem(PROJECTS_DIR + "/**", PRIMARY, "dir", "project run history, receipts, kernels"),
 )
 
 SEGMENT = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,99}$")
 MAX_DEPTH = 8
 STATUSES = ("open", "done", "archived")
+KINDS = ("folder", "project")
+# Never walked, searched or backed up: environments and caches rebuild, .git is git's own.
+SKIP_DIRS = frozenset({".git", ".venv", "node_modules", "__pycache__"})
 CLASSIFICATIONS = ("public", "internal", "confidential", "restricted")
 WINDOWS_RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$", re.IGNORECASE)
 TEXT_SEARCH_MAX_BYTES = 10 * 1024 * 1024
@@ -133,15 +138,31 @@ class Scope:
                 return value
         return None
 
+    @property
+    def kind(self) -> str:
+        return self.record().get("kind", "folder")
+
     def mark(self, status: str) -> None:
         if status not in STATUSES:
             raise _invalid("INVALID_PARAMS", f"status must be one of {', '.join(STATUSES)}")
         self._write_record({**self.record(), "status": status, "updated_at": _now()})
 
+    def set_kind(self, kind: str) -> None:
+        if kind not in KINDS:
+            raise _invalid("INVALID_PARAMS", f"kind must be one of {', '.join(KINDS)}")
+        if kind == "project" and (project_ancestor(self) is not None or children(self)):
+            raise _invalid(
+                "PROJECT_NESTING",
+                f"{self.name} has child scopes or sits inside a project; "
+                "projects hold plain folders only.",
+            )
+        self._write_record({**self.record(), "kind": kind, "updated_at": _now()})
+
     def files(self, pattern: str = "**/*") -> Iterator[Path]:
         """Files under the scope (children included) matching a glob, symlinks out skipped."""
         for path in sorted(self.root.glob(pattern)):
-            if path.is_file() and self._inside(path):
+            relative = path.relative_to(self.root).parts
+            if SKIP_DIRS.isdisjoint(relative) and path.is_file() and self._inside(path):
                 yield path
 
     def entries(self, relative: str | None = None) -> list[dict[str, Any]]:
@@ -206,6 +227,7 @@ class Scope:
         record = self.record()
         return {
             "scope": self.name,
+            "kind": record.get("kind", "folder"),
             "status": record.get("status", "open"),
             "purpose": record.get("purpose"),
             "classification": self.classification(),
@@ -262,6 +284,11 @@ def open_scope(
         return scope
     if not create:
         raise _invalid("SCOPE_NOT_FOUND", f"No scope {name!r}. See `debox storage list`.")
+    if (project := project_ancestor(scope)) is not None:
+        raise _invalid(
+            "INSIDE_PROJECT",
+            f"{project.name} is a project; use plain folders inside it (storage mkdir).",
+        )
     parts = name.split("/")
     for depth in range(1, len(parts)):  # parents exist as scopes too, so listing finds them
         parent = Scope(home, "/".join(parts[:depth]))
@@ -290,6 +317,15 @@ def children(scope: Scope) -> list[Scope]:
     return [s for s in all_scopes(scope.home) if s.name.startswith(scope.name + "/")]
 
 
+def project_ancestor(scope: Scope) -> Scope | None:
+    parts = scope.name.split("/")
+    for depth in range(1, len(parts)):
+        parent = Scope(scope.home, "/".join(parts[:depth]))
+        if parent.record().get("kind") == "project":
+            return parent
+    return None
+
+
 # -- trash ----------------------------------------------------------------------------
 
 
@@ -314,6 +350,9 @@ def trash(scope: Scope, relative: str | None) -> str:
         shutil.move(source, slot / "data")
     for name in records:
         Scope(scope.home, name).record_path.unlink(missing_ok=True)
+    state = scope.home / PROJECTS_DIR / scope.name
+    if not relative and state.exists():
+        shutil.move(state, slot / "project_state")
     return trash_id
 
 
@@ -334,6 +373,10 @@ def restore(home: Path, trash_id: str) -> dict[str, Any]:
         if target.exists():
             target.rmdir()
         shutil.move(slot / "data", target)
+    if (slot / "project_state").exists():
+        state = Path(home) / PROJECTS_DIR / item["scope"]
+        state.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(slot / "project_state", state)
     for name, record in item["records"].items():
         Scope(Path(home), name)._write_record(record)
     if not item["path"] and not scope.record_path.exists():

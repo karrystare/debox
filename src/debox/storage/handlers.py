@@ -10,6 +10,7 @@ from debox.contracts import ErrorCategory, Status
 from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import settings as settings_file
 
+from . import project as projects
 from . import scope as scopes
 from .provider import StorageProvider
 
@@ -24,6 +25,7 @@ class StorageHandler(Handler):
     requires: ClassVar[frozenset[str]] = frozenset()
     accepts: ClassVar[frozenset[str]] = frozenset()
     integers: ClassVar[tuple[str, ...]] = ("min_bytes", "max_bytes", "limit")
+    booleans: ClassVar[tuple[str, ...]] = ("dry_run", "force", "files")
 
     def __init__(self, storage: StorageProvider) -> None:
         super().__init__()
@@ -41,7 +43,10 @@ class StorageHandler(Handler):
             if key in self.integers:
                 if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                     raise _invalid("INVALID_PARAMS", f"{key} must be a non-negative integer")
-            elif key not in ("dry_run",) and not isinstance(value, str):
+            elif key in self.booleans:
+                if not isinstance(value, bool):
+                    raise _invalid("INVALID_PARAMS", f"{key} must be true or false")
+            elif not isinstance(value, str):
                 raise _invalid("INVALID_PARAMS", f"{key} must be a string")
         return self.run(params)
 
@@ -59,11 +64,17 @@ class StorageHandler(Handler):
 class CreateHandler(StorageHandler):
     name = "storage.create"
     requires = frozenset({"scope"})
-    accepts = frozenset({"purpose", "classification"})
+    accepts = frozenset({"purpose", "classification", "kind", "template"})
 
     def run(self, params):
         if scopes.Scope(self.home, scopes.check_scope_name(params["scope"])).record_path.exists():
             raise _invalid("SCOPE_EXISTS", f"Scope {params['scope']!r} already exists.")
+        kind = params.get("kind", "folder")
+        if kind not in scopes.KINDS:
+            raise _invalid("INVALID_PARAMS", f"kind must be one of {', '.join(scopes.KINDS)}")
+        template = params.get("template")
+        if template is not None and (kind != "project" or template != "python"):
+            raise _invalid("INVALID_PARAMS", "template 'python' is for --kind project only")
         scope = self._storage.scope(
             self.context.settings,
             params["scope"],
@@ -71,7 +82,17 @@ class CreateHandler(StorageHandler):
             purpose=params.get("purpose"),
             classification=params.get("classification"),
         )
-        return Outcome(report={**scope.summary(), "path": str(scope.root)})
+        written: list[str] = []
+        if kind == "project":
+            if template:
+                written = projects.write_template(
+                    scope.root, scope.name.rsplit("/", 1)[-1], params.get("purpose")
+                )
+            _make_project(scope)
+        report = {**scope.summary(), "path": str(scope.root)}
+        if written:
+            report["template_files"] = written
+        return Outcome(report=report)
 
 
 class ListHandler(StorageHandler):
@@ -96,15 +117,22 @@ class ShowHandler(StorageHandler):
     name = "storage.show"
     requires = frozenset({"scope"})
 
+    accepts = frozenset({"files"})
+
     def run(self, params):
         scope = self._scope(params["scope"])
-        return Outcome(
-            report={
-                **scope.summary(),
-                "path": str(scope.root),
-                "children": [c.name for c in scopes.children(scope)],
-            }
-        )
+        report = {
+            **scope.summary(),
+            "path": str(scope.root),
+            "children": [c.name for c in scopes.children(scope)],
+        }
+        if scope.kind == "project":
+            report.update(
+                git=projects.git_info(scope.root),
+                runtime=projects.runtime(scope.root),
+                disk=projects.disk_use(scope.root),
+            )
+        return Outcome(report=report)
 
 
 class LsHandler(StorageHandler):
@@ -184,10 +212,21 @@ class DeleteHandler(StorageHandler):
 
     name = "storage.delete"
     requires = frozenset({"scope"})
-    accepts = frozenset({"path"})
+    accepts = frozenset({"path", "force"})
 
     def run(self, params):
-        trash_id = scopes.trash(self._scope(params["scope"]), params.get("path"))
+        scope = self._scope(params["scope"])
+        if scope.kind == "project" and not params.get("path") and not params.get("force"):
+            lost = projects.unsaved_work(scope.root)
+            if lost:
+                raise HandlerError(
+                    ErrorCategory.INVALID_INPUT,
+                    "PROJECT_UNSAVED_WORK",
+                    f"{scope.name} has work that exists nowhere else ("
+                    + ", ".join(f"{k}: {v}" for k, v in lost.items())
+                    + "). Commit and push it, or delete with force.",
+                )
+        trash_id = scopes.trash(scope, params.get("path"))
         return Outcome(report={"trash_id": trash_id})
 
 
@@ -205,11 +244,20 @@ class RestoreHandler(StorageHandler):
 
 class MarkHandler(StorageHandler):
     name = "storage.mark"
-    requires = frozenset({"scope", "status"})
+    requires = frozenset({"scope"})
+    accepts = frozenset({"status", "kind"})
 
     def run(self, params):
+        if "status" not in params and "kind" not in params:
+            raise _invalid("MISSING_PARAMS", "storage.mark needs a status or a kind")
         scope = self._scope(params["scope"])
-        scope.mark(params["status"])
+        if "status" in params:
+            scope.mark(params["status"])
+        if "kind" in params and params["kind"] != scope.kind:
+            if params["kind"] == "project":
+                _make_project(scope)
+            else:
+                scope.set_kind(params["kind"])
         return Outcome(report=scope.summary())
 
 
@@ -246,6 +294,15 @@ HANDLERS = (
 def register(dispatcher: Dispatcher, storage: StorageProvider) -> None:
     for cls in HANDLERS:
         dispatcher.register(cls.name, lambda cls=cls: cls(storage), safety_tier=cls.safety_tier)
+
+
+def _make_project(scope: scopes.Scope) -> None:
+    """Mark as project, git init, and fill an empty purpose from the project's own files."""
+    scope.set_kind("project")
+    projects.git_init(scope.root)
+    record = scope.record()
+    if not record.get("purpose") and (purpose := projects.fill_purpose(scope.root)):
+        scope._write_record({**record, "purpose": purpose})
 
 
 def _setting(home, key: str, default: int) -> int:
