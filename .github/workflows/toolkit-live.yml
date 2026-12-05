@@ -58,6 +58,15 @@ jobs:
           ACCEPT_EULA: "Y"
           MSSQL_SA_PASSWORD: "Kit#Mssql pw1"
         ports: ["1433:1433"]
+      clickhouse:
+        image: clickhouse/clickhouse-server:24.8
+        env:
+          CLICKHOUSE_USER: kit
+          CLICKHOUSE_PASSWORD: "kit#Ch pw1"
+        ports: ["8123:8123"]
+      trino:
+        image: trinodb/trino:476
+        ports: ["8080:8080"]
     defaults:
       run:
         shell: bash
@@ -130,3 +139,26 @@ jobs:
           (cd "$RUNNER_TEMP" && uv run -q --with duckdb python -c \
             "import duckdb; duckdb.connect('demo.duckdb').execute('create table t(a int)')")
           DUCKDB_PATH="$RUNNER_TEMP/demo.duckdb" bash "$RUNNER_TEMP/live.sh" duckdb 0 --all
+      - name: ClickHouse
+        env:
+          CLICKHOUSE_HOST: 127.0.0.1
+          CLICKHOUSE_USER: kit
+          CLICKHOUSE_PASSWORD: "kit#Ch pw1"
+        run: |
+          for i in $(seq 1 30); do
+            bash "$RUNNER_TEMP/live.sh" clickhouse 0 > /dev/null 2>&1 && break
+            sleep 2
+          done
+          bash "$RUNNER_TEMP/live.sh" clickhouse 0 --all
+          CLICKHOUSE_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" clickhouse 3
+      - name: Trino
+        env:
+          TRINO_HOST: 127.0.0.1
+          TRINO_PORT: "8080"
+          TRINO_USER: kit
+        run: |
+          for i in $(seq 1 60); do
+            bash "$RUNNER_TEMP/live.sh" trino 0 > /dev/null 2>&1 && break
+            sleep 3
+          done
+          bash "$RUNNER_TEMP/live.sh" trino 0 --all

@@ -1,0 +1,15 @@
+[project]
+name = "kit-snowflake"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["snowflake-connector-python>=3.12"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Snowflake connection check"
+summary = "Log in (password, key pair, OAuth or PAT), select 1, print role, warehouse and grants."
+engine = "snowflake"
+script = "snowflake.py"
+tags = ["database", "connection", "snowflake", "cloud"]

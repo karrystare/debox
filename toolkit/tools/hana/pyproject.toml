@@ -1,0 +1,15 @@
+[project]
+name = "kit-hana"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["hdbcli>=2.20"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "SAP HANA connection check"
+summary = "Log in, select 1 from dummy, print user, schema, roles and privileges. Also HANA Cloud."
+engine = "hana"
+script = "hana.py"
+tags = ["database", "connection", "hana", "sap", "hana-cloud"]

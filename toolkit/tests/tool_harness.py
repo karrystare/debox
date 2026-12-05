@@ -82,3 +82,37 @@ def no_network(monkeypatch: Any, module: types.ModuleType) -> None:
             pass
 
     monkeypatch.setattr(module.socket, "create_connection", lambda *a, **k: _Sock())
+
+
+def run_json(module: types.ModuleType, env: dict, driver: Any = None, *argv: str) -> tuple:
+    """Run a tool's main with --json; return (exit code, parsed report)."""
+    import contextlib
+    import io
+    import json
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        code = module.main(["--json", *argv], driver=driver, environ=dict(env))
+    return code, json.loads(out.getvalue())
+
+
+class Recorder(types.SimpleNamespace):
+    """A fake driver module whose ``connect`` records its arguments and returns a fake
+    DB-API connection, or raises ``error``."""
+
+    def __init__(
+        self, error: BaseException | None = None, answers: dict | None = None, **attrs: Any
+    ) -> None:
+        super().__init__(__version__="1.0", error=error, answers=answers or {}, calls=[], **attrs)
+
+    def connect(self, *args: Any, **kwargs: Any) -> FakeConnection:
+        self.calls.append((args, kwargs))
+        if self.error:
+            raise self.error
+        return FakeConnection(self.answers)
+
+
+def isolate(monkeypatch: Any, module: types.ModuleType, tmp_path: Path) -> None:
+    """No .env file and no network for ``module``."""
+    monkeypatch.setattr(module, "DEFAULT_ENV", tmp_path / "none")
+    no_network(monkeypatch, module)

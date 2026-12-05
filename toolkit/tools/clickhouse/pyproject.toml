@@ -1,0 +1,15 @@
+[project]
+name = "kit-clickhouse"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["clickhouse-connect>=0.8"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "ClickHouse connection check"
+summary = "Log in over HTTP(S), SELECT 1, print user, settings, grants and roles. Also ClickHouse Cloud."
+engine = "clickhouse"
+script = "clickhouse.py"
+tags = ["database", "connection", "clickhouse", "olap"]

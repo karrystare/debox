@@ -1,0 +1,15 @@
+[project]
+name = "kit-teradata"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["teradatasql>=20.0"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Teradata connection check"
+summary = "Log in (TD2, LDAP, Kerberos or JWT), select 1, print session, roles and access rights. Also VantageCloud."
+engine = "teradata"
+script = "teradata.py"
+tags = ["database", "connection", "teradata", "vantage"]

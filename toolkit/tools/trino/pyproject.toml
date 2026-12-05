@@ -1,0 +1,15 @@
+[project]
+name = "kit-trino"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["trino>=0.330"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Trino connection check"
+summary = "Log in (none, password, JWT or certificate), SELECT 1, print user, catalogs and schemas. Also Starburst."
+engine = "trino"
+script = "trino.py"
+tags = ["database", "connection", "trino", "starburst", "query-engine"]

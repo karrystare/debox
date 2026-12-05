@@ -95,6 +95,18 @@ uncommitted changes.
 | `mssql` | login, `select 1`, login info, server and database roles, `fn_my_permissions` | Azure SQL, Managed Instance, Synapse, Fabric warehouse |
 | `sqlite` | opens the file read-only, `select 1`, pragmas, file access rights | |
 | `duckdb` | opens the file read-only, `select 1`, databases, extensions | MotherDuck (`md:` paths) |
+| `db2` | login, `select 1 from sysibm.sysdummy1`, server and session info, authorities | Db2 LUW, Db2 on Cloud, Db2 Warehouse |
+| `snowflake` | login (password, key pair, OAuth, PAT), `select 1`, session context, role grants | |
+| `clickhouse` | HTTP(S) login, `select 1`, server info, current grants | ClickHouse Cloud |
+| `trino` | login (none, password, JWT), `select 1`, catalog, schema, roles, visible catalogs | Starburst |
+| `presto` | login (none, password), `select 1`, visible catalogs | Amazon Athena-compatible Presto servers |
+| `hana` | login, `select 1 from dummy`, session info, granted roles and privileges | HANA Cloud |
+| `teradata` | login (TD2, LDAP), `select 1`, session info, role and database rights | Vantage |
+| `redshift` | login (password, IAM), `select 1`, session info, database and schema privileges | Redshift Serverless |
+| `databricks` | login (PAT, OAuth M2M), `select 1`, catalog, schema, visible catalogs | Databricks SQL warehouses, clusters |
+| `hiveserver2` | login (NOSASL, NONE, PLAIN, LDAP, Kerberos, JWT), `select 1`, databases | Hive, Impala, Spark Thrift Server, Kyuubi |
+| `bigquery` | service account or ADC login, `select 1`, datasets, IAM permissions on the project | |
+| `vertica` | login, `select 1`, session info, granted roles and privileges | |
 
 Every tool behaves the same way:
 

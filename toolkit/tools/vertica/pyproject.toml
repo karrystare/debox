@@ -1,0 +1,15 @@
+[project]
+name = "kit-vertica"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["vertica-python>=1.4"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Vertica connection check"
+summary = "Log in, select 1, print session, roles and grants."
+engine = "vertica"
+script = "vertica.py"
+tags = ["database", "connection", "vertica", "olap"]

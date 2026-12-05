@@ -1,0 +1,15 @@
+[project]
+name = "kit-db2"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["ibm-db>=3.2"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Db2 connection check"
+summary = "Log in to Db2 for LUW, select 1 from sysibm.sysdummy1, print authorities and roles."
+engine = "db2"
+script = "db2.py"
+tags = ["database", "connection", "db2", "ibm"]

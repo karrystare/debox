@@ -1,0 +1,15 @@
+[project]
+name = "kit-hiveserver2"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["impyla>=0.19"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "HiveServer2 connection check"
+summary = "Log in to Hive, Impala, Spark Thrift Server or Kyuubi (none, password/LDAP, Kerberos, JWT), select 1, print databases and roles."
+engine = "hiveserver2"
+script = "hiveserver2.py"
+tags = ["database", "connection", "hive", "impala", "spark-thrift", "kyuubi", "hadoop"]

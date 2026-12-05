@@ -1,0 +1,15 @@
+[project]
+name = "kit-bigquery"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["google-cloud-bigquery>=3.25"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "BigQuery connection check"
+summary = "Authenticate (service account key or ADC), run SELECT 1, print identity, datasets and IAM permissions."
+engine = "bigquery"
+script = "bigquery.py"
+tags = ["database", "connection", "bigquery", "gcp", "cloud"]
