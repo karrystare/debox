@@ -1,0 +1,17 @@
+[project]
+name = "kit-jwtdecode"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["pyjwt[crypto]>=2.9,<3"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "JWT decoder"
+summary = "Decode a JWT: header, claims, expiry in local time, and the signature when a key is given."
+engine = "security"
+script = "jwtdecode.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "security", "jwt", "oauth"]

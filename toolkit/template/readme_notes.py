@@ -420,6 +420,19 @@ NOTES: dict[str, list[str]] = {
 
 # Notes for utilities in toolkit/utils, same rules as NOTES.
 UTIL_NOTES: dict[str, list[str]] = {
+    "jwtdecode": [
+        "**The token stays private.** It is never printed, and neither is the secret. The claims "
+        "are, so mind what you paste them into: they can hold names and emails.",
+        "**Keep it out of shell history:** `pbpaste | ./run.sh -` (macOS), `Get-Clipboard | "
+        "run.cmd -` (Windows) or `xclip -o | ./run.sh -`. A leading `Bearer ` is ignored.",
+        "**Azure AD / Entra, Keycloak, Okta:** use the issuer's JWKS URL, e.g. "
+        "`https://login.microsoftonline.com/<tenant>/discovery/v2.0/keys` or "
+        "`https://<keycloak>/realms/<realm>/protocol/openid-connect/certs`.",
+        "**Expired is not an error:** an expired token decodes with a warning and exit 0, so "
+        "you can still read it. A wrong signature, audience or issuer exits 3.",
+        "**JWE tokens** (five parts) are encrypted; only their header can be read without the "
+        "private key.",
+    ],
     "peek": [
         "**Nothing leaves the machine.** The file is read locally by DuckDB; only what you see "
         "on screen is produced.",
