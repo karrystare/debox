@@ -1,0 +1,17 @@
+[project]
+name = "kit-oauthtoken"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "OAuth token"
+summary = "Get a token by client credentials, password or device flow and show its claims and expiry (never the token unless asked)."
+engine = "http"
+script = "oauthtoken.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "security", "oauth", "oidc", "jwt", "token"]

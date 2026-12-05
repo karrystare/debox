@@ -1,0 +1,17 @@
+[project]
+name = "kit-kerberoscheck"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["dnspython>=2.6,<3"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Kerberos check"
+summary = "Find the realm's KDCs, check port 88, kinit with a keytab into a private cache, show ticket expiry and look up SPNs."
+engine = "kerberos"
+script = "kerberoscheck.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "security", "kerberos", "keytab", "spn"]
