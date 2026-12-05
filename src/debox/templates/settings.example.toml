@@ -25,6 +25,7 @@ default_days = 90
 [storage]
 trash_days = 7                          # storage gc empties trash older than this
 open_warn_days = 14                     # doctor warns about scopes left open longer
+max_unpack_bytes = 10737418240          # file unpack stops past this many bytes (10 GiB)
 
 [classification]
 by_environment = { prod = "confidential", uat = "internal", dev = "internal" }

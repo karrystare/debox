@@ -10,7 +10,7 @@ from debox.runs.cli import _command
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    files = subparsers.add_parser("file", help="files in a storage scope: inspect, ingest")
+    files = subparsers.add_parser("file", help="files in a storage scope: inspect, ingest, unpack")
     commands = files.add_subparsers(dest="file_command", metavar="COMMAND")
 
     inspect = _command(commands, "inspect", "format, columns and a 20-row sample")
@@ -28,6 +28,18 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     _reading(ingest)
     ingest.set_defaults(
         build=lambda a: ("file.ingest", _params(a, "scope", "path", "pattern", "dataset"))
+    )
+
+    unpack = _command(commands, "unpack", "extract a zip or tar archive into a child scope")
+    unpack.add_argument("scope")
+    unpack.add_argument("path", help="archive path inside the scope")
+    unpack.add_argument("--into", help="target scope (default: <scope>/<archive stem>)")
+    unpack.add_argument("--depth", type=int, help="also unpack nested archives, N levels")
+    unpack.set_defaults(
+        build=lambda a: (
+            "file.unpack",
+            {k: getattr(a, k) for k in ("scope", "path", "into", "depth") if getattr(a, k)},
+        )
     )
 
 

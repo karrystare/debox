@@ -9,8 +9,10 @@ format, options}``. Every input must read with the same schema.
 from __future__ import annotations
 
 import os
+import re
 import shutil
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from debox.contracts import ColumnSchema, ErrorCategory, Issue, SourceReference
@@ -20,6 +22,7 @@ from debox.datasets.registry import DatasetIndexer
 from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.storage import StorageProvider
 
+from . import archive
 from .reader import FormatRegistry
 
 if TYPE_CHECKING:
@@ -57,6 +60,19 @@ class FileHandler(Handler):
         self.request_run_id = request.run_id
         return self.run(scope, params, dict(options))
 
+    @contextmanager
+    def _file(self, scope, relative: str) -> Iterator:
+        """A scope file, or an archive member (``a.zip!/inner/b.csv``) as a temp copy."""
+        outer, sep, inner = relative.partition("!/")
+        path = scope.path(outer, parents=False)
+        if not path.is_file():
+            raise _invalid("FILE_NOT_FOUND", f"No file {outer} in scope {scope.name}.")
+        if not sep:
+            yield path
+            return
+        with archive.member_file(path, archive.safe_name(inner), _max_unpack(scope.home)) as tmp:
+            yield tmp
+
     def _reader(self, path, fmt, options):
         reader = self._formats.pick(path, fmt)
         unknown = set(options) - reader.options
@@ -75,20 +91,21 @@ class InspectHandler(FileHandler):
     required = frozenset({"scope", "path"})
 
     def run(self, scope, params, options):
-        path = scope.path(params["path"], parents=False)
-        if not path.is_file():
-            raise _invalid("FILE_NOT_FOUND", f"No file {params['path']} in scope {scope.name}.")
-        reader = self._reader(path, params.get("format"), options)
-        warnings: list[Issue] = []
-        described = reader.describe(path, options, warnings.append)
-        sample = next(iter(reader.batches(path, options, SAMPLE_ROWS, warnings.append)), None)
-        rows = sample.to_pylist()[:SAMPLE_ROWS] if sample is not None else []
+        with self._file(scope, params["path"]) as path:
+            reader = self._reader(path, params.get("format"), options)
+            warnings: list[Issue] = []
+            described = reader.describe(path, options, warnings.append)
+            rows = []
+            if not isinstance(reader, archive.ArchiveReader):
+                sample = next(iter(reader.batches(path, options, SAMPLE_ROWS, warnings.append)))
+                rows = sample.to_pylist()[:SAMPLE_ROWS]
+            size = path.stat().st_size
         return Outcome(
             warnings=tuple(_unique(warnings)),
             report={
                 "path": params["path"],
                 "format": reader.name,
-                "bytes": path.stat().st_size,
+                "bytes": size,
                 **described,
                 "sample": rows,
             },
@@ -109,58 +126,58 @@ class IngestHandler(FileHandler):
         if ("path" in params) == ("pattern" in params):
             raise _invalid("MISSING_PARAMS", "Give exactly one of path or pattern.")
         if "path" in params:
-            files = [scope.path(params["path"], parents=False)]
-            if not files[0].is_file():
-                raise _invalid("FILE_NOT_FOUND", f"No file {params['path']} in {scope.name}.")
+            names = [params["path"]]
         else:
-            files = [
-                f
+            names = [
+                f.relative_to(scope.root).as_posix()
                 for f in scope.files(params["pattern"])
-                if not f.name.endswith(".part") and f.name != "fetched.jsonl"
+                if f.is_file() and not f.name.endswith(".part") and f.name != "fetched.jsonl"
             ]
-            if not files:
+            if not names:
                 raise _invalid("NO_FILES", f"No files match {params['pattern']!r} in {scope.name}.")
         pq = parquet_module()
         warnings: list[Issue] = []
         writer = DatasetWriter(scope.home, params["dataset"], self.request_run_id)
         schema, rows, fmt, inputs = None, 0, None, []
         try:
-            for n, path in enumerate(files):
-                reader = self._reader(path, params.get("format"), options)
-                fmt = fmt or reader.name
-                relative = path.relative_to(scope.root).as_posix()
-                inputs.append({"path": relative, "sha256": sha256_file(path)})
-                if getattr(reader, "zero_copy", False):
-                    schema, count = _link(
-                        pq,
-                        reader,
-                        path,
-                        options,
-                        schema,
-                        relative,
-                        writer.staging / f"part-{n:04d}.parquet",
-                        inputs[-1]["sha256"],
-                    )
-                    rows += count
-                    continue
-                out = None
-                try:
-                    for batch in reader.batches(path, options, BATCH_ROWS, warnings.append):
-                        if schema is None:
-                            schema = batch.schema
-                        if not batch.schema.equals(schema):
-                            raise HandlerError(
-                                ErrorCategory.INVALID_INPUT,
-                                "SCHEMA_MISMATCH",
-                                f"{relative} reads with a different schema than the first file",
-                            )
-                        if out is None:
-                            out = pq.ParquetWriter(writer.staging / f"part-{n:04d}.parquet", schema)
-                        out.write_batch(batch)
-                        rows += batch.num_rows
-                finally:
-                    if out is not None:
-                        out.close()
+            for n, relative in enumerate(names):
+                with self._file(scope, relative) as path:
+                    reader = self._reader(path, params.get("format"), options)
+                    fmt = fmt or reader.name
+                    inputs.append({"path": relative, "sha256": sha256_file(path)})
+                    if getattr(reader, "zero_copy", False):
+                        schema, count = _link(
+                            pq,
+                            reader,
+                            path,
+                            options,
+                            schema,
+                            relative,
+                            writer.staging / f"part-{n:04d}.parquet",
+                            inputs[-1]["sha256"],
+                        )
+                        rows += count
+                        continue
+                    out = None
+                    try:
+                        for batch in reader.batches(path, options, BATCH_ROWS, warnings.append):
+                            if schema is None:
+                                schema = batch.schema
+                            if not batch.schema.equals(schema):
+                                raise HandlerError(
+                                    ErrorCategory.INVALID_INPUT,
+                                    "SCHEMA_MISMATCH",
+                                    f"{relative} reads with a different schema than the first file",
+                                )
+                            if out is None:
+                                out = pq.ParquetWriter(
+                                    writer.staging / f"part-{n:04d}.parquet", schema
+                                )
+                            out.write_batch(batch)
+                            rows += batch.num_rows
+                    finally:
+                        if out is not None:
+                            out.close()
             if schema is None:
                 raise HandlerError(
                     ErrorCategory.EXECUTION, "NO_SCHEMA", f"The {fmt} reader returned no batches."
@@ -183,7 +200,7 @@ class IngestHandler(FileHandler):
             raise
         self._datasets.index(self.context.settings, final)
         return Outcome(
-            metrics={"rows": rows, "files": len(files)},
+            metrics={"rows": rows, "files": len(names)},
             warnings=tuple(_unique(warnings)),
             report={
                 "version_id": manifest.version_id,
@@ -235,7 +252,48 @@ def register(dispatcher: Dispatcher, formats: FormatRegistry, storage: StoragePr
     dispatcher.register(
         IngestHandler.name, lambda: IngestHandler(formats, storage), safety_tier="S0"
     )
+    dispatcher.register(
+        UnpackHandler.name, lambda: UnpackHandler(formats, storage), safety_tier="S0"
+    )
 
 
 def _invalid(code: str, message: str) -> HandlerError:
     return HandlerError(ErrorCategory.INVALID_INPUT, code, message)
+
+
+def _max_unpack(home) -> int:
+    from debox.storage.handlers import _setting
+
+    return _setting(home, "max_unpack_bytes", archive.DEFAULT_MAX_BYTES)
+
+
+class UnpackHandler(FileHandler):
+    """Extract an archive into a child scope (default ``<scope>/<archive stem>``)."""
+
+    name = "file.unpack"
+    required = frozenset({"scope", "path"})
+    optional = frozenset({"into", "depth"})
+
+    def run(self, scope, params, options):
+        path = scope.path(params["path"], parents=False)
+        if not path.is_file():
+            raise _invalid("FILE_NOT_FOUND", f"No file {params['path']} in scope {scope.name}.")
+        depth = params.get("depth", 1)
+        if isinstance(depth, bool) or not isinstance(depth, int) or not 1 <= depth <= 5:
+            raise _invalid("INVALID_PARAMS", "depth must be an integer from 1 to 5")
+        into = params.get("into")
+        if into is None:
+            stem = path.name.lower()
+            stem = stem[: -len(next((s for s in archive.SUFFIXES if stem.endswith(s)), "")) or None]
+            into = f"{scope.name}/{re.sub(r'[^a-z0-9_.-]+', '-', stem).strip('.-') or 'unpacked'}"
+        if not isinstance(into, str):
+            raise _invalid("INVALID_PARAMS", "into must be a scope name")
+        target = self._storage.scope(
+            self.context.settings,
+            into,
+            create=True,
+            purpose=self.name,
+            created_by=f"{self.name} {self.request_run_id}",
+        )
+        files = archive.unpack(path, target.root, _max_unpack(scope.home), depth)
+        return Outcome(metrics={"files": len(files)}, report={"scope": target.name, "files": files})

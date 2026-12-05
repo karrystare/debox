@@ -882,16 +882,25 @@ Fetches land in a run scope that stays `open` until marked done, so nothing is d
 
 ### Task 3.15: Zip and tar containers
 
-- [ ] `file.inspect` lists members. `file.unpack SCOPE:ARCHIVE [--into SCOPE]` extracts into a child scope (default `<archive scope>/<archive stem>`). `file.ingest` can also read a member directly (`archive.zip!/inner/data.csv`) without extracting.
-- [ ] **Safety:**
+- [x] `file.inspect` lists members. `file.unpack SCOPE:ARCHIVE [--into SCOPE]` extracts into a child scope (default `<archive scope>/<archive stem>`). `file.ingest` can also read a member directly (`archive.zip!/inner/data.csv`) without extracting.
+- [x] **Safety:**
   - zip-slip: absolute paths, `..`, drive letters and backslash paths are refused;
   - symlink and hard-link members are refused;
   - `tarfile` runs with `filter="data"`;
   - limits: members (10,000), total uncompressed bytes (settings `[storage] max_unpack_bytes`) and compression ratio (100×), all checked from headers *and* while streaming, so a lying header still stops;
   - nested archives are unpacked one level only unless `--depth N` is given;
   - encrypted members return `ARCHIVE_ENCRYPTED` (UNSUPPORTED).
-- [ ] Tests generate hostile archives in `tmp_path`: slip, symlink, bomb and lying header. No binary fixtures are committed.
-- [ ] Commit: `feat: safe archive handling`.
+- [x] Tests generate hostile archives in `tmp_path`: slip, symlink, bomb and lying header. No binary fixtures are committed.
+- [x] Commit: `feat: safe archive handling`.
+
+  *As built:* `modules/files/archive.py` (`Archive`, `unpack`, `member_file`, `ArchiveReader`) and `file.unpack` (`debox file unpack SCOPE PATH [--into SCOPE] [--depth N]`).
+  - The default target is `<scope>/<stem>`, with the stem lowercased and slugged into a valid scope segment. A file that already exists there is `ARCHIVE_TARGET_EXISTS`; a failed unpack removes what it wrote.
+  - Member names reuse `storage.scope.check_relative`. Tar members are also passed through `tarfile.data_filter`, but extraction itself streams members (no `extractall`), so the same byte counting covers zip and tar.
+  - Ratio for zip is per member (header compressed size); for tar it is the total against the archive's size. Both only count above 1 MiB, so small text files never trip it.
+  - `--depth` is capped at 5. Nested archives unpack into `<folder>/<stem>/` next to the archive file.
+  - `ARCHIVE_ENCRYPTED` is tested by flipping the encryption flag bit; there is no stdlib way to write an encrypted zip.
+  - `[storage] max_unpack_bytes` was added to `settings.example.toml`.
+
 
 ### Task 3.16: SQLite files as a database platform
 

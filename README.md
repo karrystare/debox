@@ -108,7 +108,9 @@ Files come in through storage scopes: `debox transfer fetch --platform local --p
 `debox file inspect inbox data.csv` shows the detected format, encoding, columns and a
 sample, and `debox file ingest inbox --glob '*.csv' --dataset NAME` publishes a version.
 CSV leading zeros survive; a non-UTF-8 file is reported (`ENCODING_ASSUMED`), never guessed
-silently.
+silently. Archives are listed by `file inspect`, read in place with a
+member path (`--path 'batch.zip!/data/a.csv'`) or extracted with `debox file unpack inbox
+batch.zip`; unsafe paths, links, bombs and oversized archives are refused.
 
 `debox ws create|attach|sql|materialize|load-file|export` is a DuckDB workbench. A
 workspace pins exact dataset versions and scope files in `workspace.toml`; `ws sql` is
