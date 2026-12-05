@@ -754,7 +754,11 @@ ORACLE_TRANSFORMS = (
 
 
 def dump_oracle(con: Any, schema: str, dump: Dump) -> None:
-    fetch(con, "oracle", ORACLE_TRANSFORMS)
+    cursor = con.cursor()
+    try:
+        cursor.execute(ORACLE_TRANSFORMS)  # a PL/SQL block: no rows to fetch
+    finally:
+        cursor.close()
     types = ", ".join(f"'{t}'" for t in ORACLE_KINDS)
     rows = fetch(con, "oracle", "SELECT object_type, object_name FROM all_objects "
                  f"WHERE owner = ? AND object_type IN ({types}) AND generated = 'N' "

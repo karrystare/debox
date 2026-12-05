@@ -66,9 +66,11 @@ class FakeCursor:
         answer = self.con.answer(sql)
         if isinstance(answer, Exception):
             raise answer
-        self.sets = answer
+        self.sets, self.last = answer, sql
 
     def fetchall(self):
+        if self.last.startswith("EXPLAIN PLAN"):  # like oracledb: no rows to fetch
+            raise RuntimeError("DPY-1003: the executed statement does not return rows")
         return self.sets.pop(0) if self.sets else []
 
     def nextset(self):

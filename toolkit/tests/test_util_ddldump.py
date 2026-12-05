@@ -115,9 +115,11 @@ class FakeCursor:
         answer = self.con.answer(sql, list(params or []))
         if isinstance(answer, Exception):
             raise answer
-        self.rows = answer
+        self.rows, self.last = answer, sql
 
     def fetchall(self):
+        if self.last.startswith("BEGIN"):  # like oracledb: a PL/SQL block returns no rows
+            raise RuntimeError("DPY-1003: the executed statement does not return rows")
         return self.rows
 
     def close(self):

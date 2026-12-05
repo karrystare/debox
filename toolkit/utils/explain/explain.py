@@ -780,7 +780,11 @@ def plan_mssql(con: Any, sql: str) -> list[str]:
 def plan_oracle(con: Any, sql: str) -> list[str]:
     tag = f"kit{os.getpid()}"
     try:
-        fetch(con, "oracle", f"EXPLAIN PLAN SET STATEMENT_ID = '{tag}' FOR {sql}")
+        cursor = con.cursor()
+        try:  # EXPLAIN PLAN returns no rows, so it is executed, not fetched
+            cursor.execute(f"EXPLAIN PLAN SET STATEMENT_ID = '{tag}' FOR {sql}")
+        finally:
+            cursor.close()
         rows = fetch(con, "oracle", "SELECT plan_table_output FROM TABLE(DBMS_XPLAN.DISPLAY("
                                     f"'PLAN_TABLE', '{tag}', 'TYPICAL'))")  # fmt: skip
     finally:
