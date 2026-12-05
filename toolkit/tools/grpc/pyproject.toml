@@ -1,0 +1,15 @@
+[project]
+name = "kit-grpc"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["grpcio>=1.66", "grpcio-health-checking>=1.66", "grpcio-reflection>=1.66"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "gRPC connection check"
+summary = "TLS, mutual TLS or plaintext channel, bearer token or metadata, standard health check and the services announced through reflection. Read-only."
+engine = "grpc"
+script = "grpc.py"
+tags = ["api", "connection", "grpc"]

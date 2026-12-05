@@ -1,0 +1,15 @@
+[project]
+name = "kit-exchange"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["exchangelib>=5.4", "msal>=1.28", "requests>=2.31"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Microsoft Exchange connection check"
+summary = "EWS (on-premises / OWA servers: NTLM, basic, OAuth) or Microsoft Graph (app token): open a mailbox, count the inbox, list folders. Never sends."
+engine = "exchange"
+script = "exchange.py"
+tags = ["mail", "connection", "exchange", "owa", "ews", "graph"]

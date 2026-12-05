@@ -164,6 +164,9 @@ class FakeRequests(types.SimpleNamespace):
             def get(self, url: str, **kwargs: Any) -> FakeResponse:
                 return self.request("GET", url, **kwargs)
 
+            def post(self, url: str, **kwargs: Any) -> FakeResponse:
+                return self.request("POST", url, **kwargs)
+
             def close(self) -> None:
                 pass
 

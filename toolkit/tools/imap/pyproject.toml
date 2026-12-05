@@ -1,0 +1,15 @@
+[project]
+name = "kit-imap"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "IMAP connection check"
+summary = "TLS or STARTTLS, login (password or XOAUTH2), open a folder read-only, list folders, quota and rights. Never changes mail."
+engine = "imap"
+script = "imap.py"
+tags = ["mail", "connection", "imap"]

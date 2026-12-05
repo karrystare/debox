@@ -1,0 +1,15 @@
+[project]
+name = "kit-smtp"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "SMTP connection check"
+summary = "STARTTLS or TLS, EHLO capabilities, login (PLAIN, LOGIN, XOAUTH2), optional sender/recipient check. Never sends unless asked."
+engine = "smtp"
+script = "smtp.py"
+tags = ["mail", "connection", "smtp"]
