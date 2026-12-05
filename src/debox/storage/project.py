@@ -255,7 +255,7 @@ def tasks(root: Path) -> dict[str, list[str]]:
     out = {}
     for name, command in table.items() if isinstance(table, dict) else ():
         if isinstance(command, str):
-            out[name] = shlex.split(command, posix=os.name != "nt")  # keep \\ paths on Windows
+            out[name] = _split(command)
         elif isinstance(command, list) and all(isinstance(c, str) for c in command):
             out[name] = list(command)
     return out
@@ -264,17 +264,30 @@ def tasks(root: Path) -> dict[str, list[str]]:
 LOCK_OFFSET = 4096  # the locked byte; the pid text before it stays readable on Windows
 
 
+def _split(command: str) -> list[str]:
+    """Shell-split a task string. On Windows, backslashes are path separators: split
+    without POSIX escapes, then drop each token's matching outer quotes."""
+    if os.name != "nt":
+        return shlex.split(command)
+    tokens = shlex.split(command, posix=False)
+    return [t[1:-1] if len(t) >= 2 and t[0] == t[-1] and t[0] in "\"'" else t for t in tokens]
+
+
 @contextmanager
 def run_lock(scope: Scope) -> Iterator[None]:
     """One run per project, held as an OS file lock: the OS releases it when the process
     dies, so there is no stale lock to take over and no window where two runs both win."""
     path = state_dir(scope) / "run.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
-    fh = open(path, "a+b")  # noqa: SIM115  (held for the whole run)
+    # Unbuffered: a buffered read would pull 8 KiB and touch the locked byte on Windows.
+    fh = open(path, "a+b", buffering=0)  # noqa: SIM115  (held for the whole run)
     try:
         if not _try_lock(fh):
-            fh.seek(0)
-            holder = fh.read(32).decode("ascii", "replace").strip("\0 \n") or "?"
+            try:
+                fh.seek(0)
+                holder = fh.read(32).decode("ascii", "replace").strip("\0 \n") or "?"
+            except OSError:
+                holder = "?"
             raise HandlerError(
                 ErrorCategory.INVALID_INPUT,
                 "PROJECT_BUSY",
@@ -283,7 +296,6 @@ def run_lock(scope: Scope) -> Iterator[None]:
         fh.seek(0)
         fh.truncate()
         fh.write(str(os.getpid()).encode())
-        fh.flush()
         try:
             yield
         finally:

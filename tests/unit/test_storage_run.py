@@ -277,3 +277,10 @@ def test_cli_keeps_options_before_the_command():
         "storage.run",
         {"scope": "p", "timeout": 5, "secrets": ["a"], "command": ["python", "-c", "x"]},
     )
+
+
+def test_task_split_keeps_windows_paths(monkeypatch):
+    monkeypatch.setattr(projects.os, "name", "nt")
+    assert projects._split("python scripts\\build.py -c \"a b\" 'x'") == [
+        "python", r"scripts\build.py", "-c", "a b", "x",
+    ]  # fmt: skip
