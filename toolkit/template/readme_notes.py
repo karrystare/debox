@@ -420,6 +420,20 @@ NOTES: dict[str, list[str]] = {
 
 # Notes for utilities in toolkit/utils, same rules as NOTES.
 UTIL_NOTES: dict[str, list[str]] = {
+    "tlsinspect": [
+        "**Browser happy, Java or Python not?** Look for `missing_intermediate`: browsers fetch "
+        "a missing intermediate certificate themselves, other clients do not. The fix is on the "
+        "server: serve the full chain (leaf, then intermediates).",
+        "**Private CA:** `--ca corp-root.pem` (or `TLSINSPECT_CA`) trusts your company root "
+        "instead of this machine's store; that is what `trusted` then means.",
+        "**Old protocols:** `not testable here` means this machine's OpenSSL will not even try "
+        'TLS 1.0/1.1, so the answer is unknown, not "refused".',
+        "**Behind a proxy:** port 443 goes through `HTTPS_PROXY` with CONNECT unless "
+        "`NO_PROXY` covers the host or `TLSINSPECT_DIRECT=1`. Other ports always connect directly.",
+        "**Database and LDAP ports** (Oracle TCPS 2484, LDAPS 636, Kafka 9093) speak TLS from "
+        "the first byte and work. Protocols that start in plain text and upgrade (SMTP "
+        "STARTTLS, Postgres) show `NO_TLS`.",
+    ],
     "oracleunwrap": [
         "**Your code only.** Wrapping is how vendors protect their packages, and many licences "
         "forbid reverse engineering. Use this to recover source your team wrote and lost.",

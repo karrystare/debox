@@ -24,6 +24,7 @@ utils = [
     "openpyxl>=3.1,<4",
     "oracledb>=3.4,<27",
     "pyjwt>=2.9,<3",
+    "pyopenssl>=24,<27",
     "psutil>=6,<8",
 ]
 

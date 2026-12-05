@@ -1,0 +1,17 @@
+[project]
+name = "kit-tlsinspect"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["cryptography>=43,<52", "pyopenssl>=24,<27"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "TLS inspector"
+summary = "Show protocols, cipher, certificate chain, trust, name match and expiry of TLS endpoints."
+engine = "network"
+script = "tlsinspect.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "network", "tls", "certificates"]
