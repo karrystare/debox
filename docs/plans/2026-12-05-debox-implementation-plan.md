@@ -906,15 +906,27 @@ Fetches land in a run scope that stays `open` until marked done, so nothing is d
 
 **Files:** `src/debox/modules/database/types/sqlite/`.
 
-- [ ] A `DatabaseAdapter` with `connection_params = {path, timeout, profile}`. `path` is a scope URI, or an outside file opened read-only through `file:…?mode=ro` (URI mode). The file is never written, and no password is needed.
-- [ ] Capabilities:
+- [x] A `DatabaseAdapter` with `connection_params = {path, timeout, profile}`. `path` is a scope URI, or an outside file opened read-only through `file:…?mode=ro` (URI mode). The file is never written, and no password is needed.
+- [x] Capabilities:
   - `connection_test` checks that the file opens, runs `PRAGMA integrity_check` (quick) and reports the SQLite version;
   - `catalog` reads `sqlite_schema` and `PRAGMA table_xinfo`;
   - `extract` maps declared type affinity to Arrow; a column with mixed storage classes gives `SQLITE_MIXED_TYPES` and becomes a string, never silently coerced;
   - `ddl` returns `sqlite_schema.sql` in dependency order;
   - `permissions` is absent, so the dispatcher reports `unsupported`.
-- [ ] Runs in the Task 3.2 contract suite against a fixture built by the test (same model as the Oracle fixture).
-- [ ] Commit: `feat: SQLite adapter`.
+- [x] Runs in the Task 3.2 contract suite against a fixture built by the test (same model as the Oracle fixture).
+- [x] Commit: `feat: SQLite adapter`.
+
+  *As built:* `modules/database/types/sqlite/{adapter,catalog,extract}.py`, registered in `default_adapters()`.
+  - `path` is a file or `scope:<scope>/<file>`. `ConnectorHandler._settings` resolves any `scope:` path param (`connectors.scope_file`, longest existing scope prefix).
+  - The file is opened with `Path.as_uri()?mode=ro` plus `PRAGMA query_only`. `connection_test` stages: `login`, `round_trip`, `unicode`, `integrity` (`quick_check`).
+  - Extract scans `typeof()` per column once, then picks the type from the storage classes actually present.
+    - Declared `DECIMAL(p,s)` / `NUMERIC(p,s)` → `decimal128`; a value that would round fails.
+    - Text in `DATE` → date32. Text in `DATETIME` / `TIMESTAMP` → UTC timestamp, with naive values taken as UTC.
+    - Other mixes → `SQLITE_MIXED_TYPES`, read via `CAST(… AS TEXT)`.
+  - Catalog covers `schemas`, `objects` and `columns`; the other datasets are `unsupported`.
+  - DDL orders by foreign keys and by index/trigger → table. Views have no parsed dependencies and are ranked after tables.
+  - The contract suite has a `sqlite` engine that maps `debox_owner.` to `main.`. It is not marked `integration`, so it runs in the default CI. `query save --platform sqlite` binds are `:name`.
+
 
 ### Task 3.17: Database dump to a scope (`db.dump`, S2)
 

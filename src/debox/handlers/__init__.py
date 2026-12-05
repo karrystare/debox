@@ -39,8 +39,9 @@ def default_adapters() -> AdapterRegistry:
     """Every built-in database adapter. Drivers are only imported when used."""
     from debox.modules.database.types.oracle.adapter import OracleAdapter
     from debox.modules.database.types.postgres.adapter import PostgresAdapter
+    from debox.modules.database.types.sqlite.adapter import SqliteAdapter
 
-    return AdapterRegistry([OracleAdapter(), PostgresAdapter()])
+    return AdapterRegistry([OracleAdapter(), PostgresAdapter(), SqliteAdapter()])
 
 
 def default_transports() -> TransportRegistry:

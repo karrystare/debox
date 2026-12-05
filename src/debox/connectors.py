@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import threading
 from collections.abc import Iterable, Iterator, Mapping
+from pathlib import Path
 from typing import Any, ClassVar, Protocol
 
 from debox.contracts import ErrorCategory
@@ -161,6 +162,9 @@ class ConnectorHandler(Handler):
 
     def _settings(self, adapter: Any, params: Mapping[str, Any]) -> Any:
         connection_params = {k: v for k, v in params.items() if k in adapter.connection_params}
+        path = connection_params.get("path")
+        if isinstance(path, str) and path.startswith("scope:"):
+            connection_params["path"] = str(scope_file(self.context.settings, path))
         secret_ref = getattr(params, "secret_ref", None)
         if secret_ref is None or self._profiles is None:
             return adapter.resolve_settings(connection_params)
@@ -178,3 +182,23 @@ class ConnectorHandler(Handler):
                 self._connections.remove(connection)
         with contextlib.suppress(Exception):
             connection.close()
+
+
+def scope_file(settings: Mapping[str, Any] | None, uri: str) -> Path:
+    """``scope:<scope>/<file>``: the longest existing scope prefix, then the file in it."""
+    from debox.state import paths
+    from debox.storage.scope import open_scope
+
+    parts = uri.removeprefix("scope:").split("/")
+    home = paths.home(settings)
+    for cut in range(len(parts) - 1, 0, -1):
+        try:
+            scope = open_scope(home, "/".join(parts[:cut]))
+        except HandlerError:
+            continue
+        return scope.path("/".join(parts[cut:]), parents=False)
+    raise HandlerError(
+        ErrorCategory.INVALID_INPUT,
+        "SCOPE_NOT_FOUND",
+        f"No scope in {uri!r}; give scope:<scope>/<file>.",
+    )

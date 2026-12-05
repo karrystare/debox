@@ -33,6 +33,7 @@ STATE_ITEMS = (StateItem("queries", PRIMARY, "dir", "saved query texts, one file
 BINDS = {
     "oracle": re.compile(r"(?<![:\w]):([A-Za-z][A-Za-z0-9_$#]*)"),
     "postgres": re.compile(r"%\(([A-Za-z_][A-Za-z0-9_]*)\)s"),
+    "sqlite": re.compile(r"(?<![:\w]):([A-Za-z_][A-Za-z0-9_]*)"),
 }
 # Given by the saved query itself, so not accepted by query.run.
 OWN_PARAMS = {"sql", "table", "where"}

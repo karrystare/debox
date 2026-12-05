@@ -48,6 +48,34 @@ def load_postgres(dsn: str) -> None:
         conn.execute(sql.read_text(encoding="utf-8"))
 
 
+def sqlite_fixture(path: Path) -> None:
+    """The same customers and accounts as the server fixtures, in one SQLite file."""
+    import sqlite3
+
+    con = sqlite3.connect(path)
+    con.executescript(
+        """
+        CREATE TABLE customers (customer_id INTEGER PRIMARY KEY, full_name VARCHAR(200) NOT NULL,
+          country_code CHAR(2), created_at DATETIME NOT NULL);
+        CREATE TABLE accounts (account_id INTEGER PRIMARY KEY,
+          customer_id INTEGER NOT NULL REFERENCES customers, currency CHAR(3) NOT NULL,
+          balance DECIMAL(18, 2) NOT NULL DEFAULT 0, opened_on DATE NOT NULL);
+        CREATE INDEX accounts_customer_ix ON accounts (customer_id, opened_on DESC);
+        CREATE VIEW customer_balances AS SELECT c.customer_id, c.full_name,
+          sum(a.balance) AS total_balance FROM customers c JOIN accounts a USING (customer_id)
+          GROUP BY c.customer_id, c.full_name;
+        INSERT INTO customers VALUES (1, 'Nguyễn Văn An', 'VN', '2026-01-01 00:00:00'),
+          (2, 'Jane Example', 'GB', '2026-01-02 00:00:00'),
+          (3, 'Zoë Null-Country', NULL, '2026-03-29T02:30:00+01:00'),
+          (4, 'Trần Thị Bình', 'VN', '2026-03-29 00:30:00');
+        INSERT INTO accounts VALUES (100, 1, 'VND', 2500000, '2024-01-15'),
+          (101, 2, 'GBP', 1200.50, '2024-03-01');
+        """
+    )
+    con.commit()
+    con.close()
+
+
 ENGINES = {
     "oracle": ("DEBOX_TEST_ORACLE_DSN", "DEBOX_ORACLE_PASSWORD", load_oracle),
     "postgres": ("DEBOX_TEST_POSTGRES_DSN", "DEBOX_POSTGRES_PASSWORD", load_postgres),
@@ -60,9 +88,20 @@ _loaded: set[str] = set()
         pytest.param(name, marks=[getattr(pytest.mark, name), pytest.mark.integration])
         for name in ENGINES
     ]
+    + ["sqlite"]  # a file built by the test, so it runs in the default CI
 )
 def engine(request, monkeypatch, tmp_path):
     name = request.param
+    if name == "sqlite":
+        sqlite_fixture(tmp_path / "fixture.db")
+
+        def run(operation, **params):  # one schema, main: map the server fixture's owner
+            params = {k: _main(v) for k, v in params.items()}
+            base = {"platform": "sqlite", "path": str(tmp_path / "fixture.db")}
+            return debox.run(operation, {**base, **params}, settings={"home": str(tmp_path / "h")})
+
+        run.engine = name
+        return run
     dsn_env, password_env, load = ENGINES[name]
     dsn = os.environ.get(dsn_env)
     if not dsn:
@@ -76,7 +115,16 @@ def engine(request, monkeypatch, tmp_path):
         base = {"platform": name, "dsn": dsn, "user": "debox_reader"}
         return debox.run(operation, {**base, **params}, settings={"home": str(tmp_path / "h")})
 
+    run.engine = name
     return run
+
+
+def _main(value):
+    if isinstance(value, str):
+        return value.replace("debox_owner.", "main.").replace("debox_owner", "main")
+    if isinstance(value, list):
+        return [_main(v) for v in value]
+    return value
 
 
 def lower(row: dict) -> dict:
@@ -99,6 +147,10 @@ def test_connection_test(engine):
 
 
 def test_reader_sees_customers_not_transactions(engine):
+    if engine.engine == "sqlite":
+        out = engine("db.permissions", tables=["customers"])
+        assert out.result.errors[0].code == "UNSUPPORTED_OPERATION"  # a file has no grants
+        return
     out = engine("db.permissions", tables=["debox_owner.customers", "debox_owner.transactions"])
     missing = {m["object"].lower() for m in out.report["missing"]}
     assert missing == {"debox_owner.transactions"}
