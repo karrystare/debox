@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import shutil
+import subprocess
+import sys
 import time
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -15,6 +18,7 @@ from debox.runs.store import redact_argv
 from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import settings as settings_file
 
+from . import jupyter
 from . import project as projects
 from . import scope as scopes
 from .provider import StorageProvider
@@ -31,7 +35,7 @@ class StorageHandler(Handler):
     accepts: ClassVar[frozenset[str]] = frozenset()
     integers: ClassVar[tuple[str, ...]] = ("min_bytes", "max_bytes", "limit", "timeout")
     booleans: ClassVar[tuple[str, ...]] = (
-        "dry_run", "force", "files", "replace", "allow_classification", "refresh",
+        "dry_run", "force", "files", "replace", "allow_classification", "refresh", "start",
     )  # fmt: skip
     lists: ClassVar[tuple[str, ...]] = ("command", "secrets")
 
@@ -292,7 +296,7 @@ class RunHandler(StorageHandler):
     accepts = frozenset({"command", "task", "timeout", "subdir", "secrets"})
 
     def run(self, params):
-        scope = _project(self._scope(params["scope"]))
+        scope = _runnable(self._scope(params["scope"]))
         if ("command" in params) == ("task" in params):
             raise _invalid("INVALID_PARAMS", "give exactly one of command or task")
         if "task" in params:
@@ -314,8 +318,6 @@ class RunHandler(StorageHandler):
         cwd = scope.path(params["subdir"], parents=False) if "subdir" in params else scope.root
         if not cwd.is_dir():
             raise _invalid("NOT_FOUND", f"No folder {params['subdir']!r} in {scope.name}.")
-        if projects.runtime(scope.root) == "none":
-            raise _invalid("NO_RUNTIME", f"{scope.name} has no pyproject.toml to run with.")
         uv = _uv()
         secret_env = self._secret_env(params.get("secrets", []))
         run_id = self.request.run_id
@@ -561,6 +563,111 @@ class CopyInHandler(StorageHandler):
         )
 
 
+class NotebookHandler(StorageHandler):
+    """Open JupyterLab on a project, with the project's environment as the only kernel."""
+
+    name = "storage.notebook"
+    requires = frozenset({"scope"})
+    accepts = frozenset({"start"})
+
+    def run(self, params):
+        scope = _runnable(self._scope(params["scope"]))
+        if params.get("start", True) and importlib.util.find_spec("jupyterlab") is None:
+            raise HandlerError(
+                ErrorCategory.UNSUPPORTED,
+                "DRIVER_MISSING",
+                "JupyterLab is not installed: install the 'notebook' extra "
+                "(uv sync --extra notebook).",
+            )
+        prefix = jupyter.check_kernel(scope.root, _uv())
+        config = jupyter.write_config(scope, prefix)
+        report: dict[str, Any] = {
+            "scope": scope.name,
+            "root": str(scope.root),
+            "kernel": jupyter.KERNEL,
+            "offline": "--offline" in prefix,
+            "pid": None,
+        }
+        if params.get("start", True):
+            process = subprocess.Popen(  # left running for the user; not a child we wait on
+                [sys.executable, "-m", "jupyterlab", f"--config={config}"],
+                cwd=scope.root,
+                env=projects.clean_env(
+                    {"JUPYTER_PATH": str(config.parent), "PYTHONNOUSERSITE": "1"}
+                ),
+                stdin=subprocess.DEVNULL,
+                **_detached(),
+            )
+            report["pid"] = process.pid
+        return Outcome(report=report)
+
+
+class SyncHandler(StorageHandler):
+    """``uv sync`` a project's environment; report its Python and whether the lock is current."""
+
+    name = "storage.sync"
+    requires = frozenset({"scope"})
+
+    def run(self, params):
+        scope = _runnable(self._scope(params["scope"]))
+        uv, root, env = _uv(), str(scope.root), projects.clean_env()
+        log = self.home / "logs" / "runs" / f"{self.request.run_id}.log"
+        code = projects.launch(
+            [uv, "sync", "--project", root],
+            cwd=scope.root,
+            env=env,
+            log=log,
+            timeout=SYNC_TIMEOUT,
+            tick=lambda elapsed: self.context.progress(elapsed_s=round(elapsed)),
+        )
+        if code != 0:
+            raise HandlerError(
+                ErrorCategory.EXECUTION, "SYNC_FAILED", f"uv sync failed; see {log}."
+            )
+        version = subprocess.run(
+            [uv, "run", "--project", root, "python", "-c", PRINT_VERSION],
+            cwd=scope.root, env=env, capture_output=True, text=True, timeout=120, check=False,
+        )  # fmt: skip
+        lock = subprocess.run(
+            [uv, "lock", "--check", "--project", root],
+            cwd=scope.root, env=env, capture_output=True, timeout=120, check=False,
+        )  # fmt: skip
+        return Outcome(
+            report={
+                "scope": scope.name,
+                "python": version.stdout.strip() or None,
+                "lock_current": lock.returncode == 0,
+                "log": str(log),
+            }
+        )
+
+
+class OpenHandler(StorageHandler):
+    """Open a project (or any scope) in an editor, with the cleaned environment."""
+
+    name = "storage.open"
+    requires = frozenset({"scope"})
+    accepts = frozenset({"editor"})
+
+    def run(self, params):
+        scope = self._scope(params["scope"])
+        editor = params.get("editor", "code")
+        exe = shutil.which(editor)
+        if exe is None:
+            raise HandlerError(
+                ErrorCategory.UNSUPPORTED, "EDITOR_MISSING", f"No {editor!r} on PATH."
+            )
+        process = subprocess.Popen(
+            [exe, str(scope.root)],
+            env=projects.clean_env(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            **_detached(),
+        )
+        return Outcome(report={"scope": scope.name, "editor": editor, "pid": process.pid})
+
+
 class GcHandler(StorageHandler):
     """Empty trash items older than ``storage.trash_days``."""
 
@@ -592,7 +699,12 @@ HANDLERS = (
     RunsHandler,
     StatusHandler,
     CopyInHandler,
+    NotebookHandler,
+    SyncHandler,
+    OpenHandler,
 )
+SYNC_TIMEOUT = 1800
+PRINT_VERSION = "import sys; print(sys.version.split()[0])"
 RUNS_FILE = "runs.jsonl"
 RECEIPTS_FILE = "receipts.jsonl"
 RUN_TIMEOUT = 3600
@@ -645,6 +757,20 @@ def _project(scope: scopes.Scope) -> scopes.Scope:
             "NOT_A_PROJECT", f"{scope.name} is a folder; see storage mark --kind project."
         )
     return scope
+
+
+def _runnable(scope: scopes.Scope) -> scopes.Scope:
+    _project(scope)
+    if projects.runtime(scope.root) == "none":
+        raise _invalid("NO_RUNTIME", f"{scope.name} has no pyproject.toml to run with.")
+    return scope
+
+
+def _detached() -> dict[str, Any]:
+    if sys.platform == "win32":
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS  # type: ignore[attr-defined]
+        return {"creationflags": flags}
+    return {"start_new_session": True}
 
 
 def _uv() -> str:

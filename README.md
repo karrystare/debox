@@ -95,6 +95,14 @@ restricted data is refused into a project with a git remote unless `--allow-clas
 `storage status` lists inputs whose dataset has a newer version; `storage copy-in SCOPE
 --refresh` re-copies them. Results go back with `file ingest SCOPE --glob 'outputs/*.parquet' --dataset NAME`.
 
+`storage notebook SCOPE` opens JupyterLab on a project. The server comes from debox's
+`notebook` extra, but the only kernel it offers is the project's own environment (`uv run
+--with ipykernel`, offline first). Terminals are off and notebooks are saved without
+outputs, because project notebooks are committed. `storage sync SCOPE` runs `uv sync` and
+reports the Python version and whether `uv.lock` is current; `storage open SCOPE [--editor
+code]` opens the folder in an editor. In Python: `Workspace.run_in(...)` and
+`Workspace.open_project(...)`.
+
 Once `DEBOX_HOME` exists, every operation is recorded in the run history with its params
 (bind values and secrets stored only as hashes), progress and result. `debox runs list
 [--failed]`, `debox runs show RUN_ID` and `debox runs retry RUN_ID [--bind NAME=VALUE]` read

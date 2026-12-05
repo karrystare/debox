@@ -163,9 +163,9 @@ Each item names its test.
 - Test: `tests/unit/test_storage_notebook.py`.
 
 **Steps:**
-- [ ] **`check_kernel`** runs `uv run --project R --offline --with ipykernel python -c "import ipykernel"`, then the same without `--offline`, and returns the argv prefix that worked; neither → `NO_KERNEL`.
-- [ ] **`kernel_spec`** writes `state/projects/<scope>/jupyter/kernels/project/kernel.json` (argv = prefix + `-m ipykernel_launcher -f {connection_file}`, `display_name` = `"<scope> (project)"`) on every open.
-- [ ] **`storage.notebook`** (`scope`, `start` default true) starts `sys.executable -m jupyterlab` with:
+- [x] **`check_kernel`** runs `uv run --project R --offline --with ipykernel python -c "import ipykernel"`, then the same without `--offline`, and returns the argv prefix that worked; neither → `NO_KERNEL`.
+- [x] **`kernel_spec`** writes `state/projects/<scope>/jupyter/kernels/project/kernel.json` (argv = prefix + `-m ipykernel_launcher -f {connection_file}`, `display_name` = `"<scope> (project)"`) on every open.
+- [x] **`storage.notebook`** (`scope`, `start` default true) starts `sys.executable -m jupyterlab` with:
   - `cwd` and `--ServerApp.root_dir` set to the project root;
   - `--ServerApp.terminals_enabled=False`;
   - `--FileContentsManager.pre_save_hook=debox.storage.jupyter.strip_outputs`;
@@ -173,18 +173,20 @@ Each item names its test.
   - env = `clean_env({"JUPYTER_PATH": <state>/jupyter})`, plus `PYTHONNOUSERSITE=1`.
 
   It reports `pid`, `kernel`, `root`. Missing JupyterLab → `DRIVER_MISSING` (reusing the notebook module's message).
-- [ ] **`strip_outputs`** clears `outputs` and `execution_count` on code cells when `model["type"] == "notebook"`.
-- [ ] **`storage.sync`** runs `uv sync --project R` (cleaned env), then `uv run --project R python -V` and `uv lock --check --project R`. It reports `python`, `lock_current`, `exit_code`; a failure → `SYNC_FAILED`.
-- [ ] **`storage.open`** (`scope`, `editor` default `"code"`) does a detached `Popen([shutil.which(editor) or editor, root])`. A missing editor → `EDITOR_MISSING`.
-- [ ] **Python:** `Workspace.open_project(scope, start=True) -> dict` dispatches `storage.notebook`.
-- [ ] **Tests:**
+- [x] **`strip_outputs`** clears `outputs` and `execution_count` on code cells when `model["type"] == "notebook"`.
+- [x] **`storage.sync`** runs `uv sync --project R` (cleaned env), then `uv run --project R python -V` and `uv lock --check --project R`. It reports `python`, `lock_current`, `exit_code`; a failure → `SYNC_FAILED`.
+- [x] **`storage.open`** (`scope`, `editor` default `"code"`) does a detached `Popen([shutil.which(editor) or editor, root])`. A missing editor → `EDITOR_MISSING`.
+- [x] **Python:** `Workspace.open_project(scope, start=True) -> dict` dispatches `storage.notebook`.
+- [x] **Tests:**
   - `test_strip_outputs_hook`;
   - `test_kernel_spec_written_in_state_not_repo`;
   - `test_notebook_command_line_and_clean_env` (monkeypatch `subprocess.Popen` and `check_kernel`; assert terminals off, the hook, the root and no `DEBOX_*`);
   - `test_notebook_requires_runtime`;
   - `test_sync_reports_python_and_lock` (skips without uv);
   - `test_open_missing_editor`.
-- [ ] Commit, PR, merge when green.
+- [x] Commit, PR, merge when green.
+
+  *As built:* the server reads a `jupyter_server_config.json` in the project's state folder, which also sets `KernelSpecManager.allowed_kernelspecs = ["project"]` so debox's own `python3` kernel is never offered. This was checked by hand against JupyterLab 4.6 through its API: one kernel listed, terminals 404, a saved notebook stripped of outputs, and the project kernel starting.
 
 ### Task 6: Comprehensive review
 

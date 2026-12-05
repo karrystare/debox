@@ -184,6 +184,29 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         )
     )
 
+    notebook = _command(
+        commands, "notebook", "open JupyterLab on a project with its own environment as kernel"
+    )
+    notebook.add_argument("scope")
+    notebook.add_argument(
+        "--no-start", action="store_true", help="only write the kernel spec and config"
+    )
+    notebook.set_defaults(
+        build=lambda a: (
+            "storage.notebook",
+            {"scope": a.scope, **({"start": False} if a.no_start else {})},
+        )
+    )
+
+    sync = _command(commands, "sync", "uv sync a project; report its Python and lock state")
+    sync.add_argument("scope")
+    sync.set_defaults(build=lambda a: ("storage.sync", {"scope": a.scope}))
+
+    open_ = _command(commands, "open", "open a scope's folder in an editor")
+    open_.add_argument("scope")
+    open_.add_argument("--editor", help="command on PATH (default: code)")
+    open_.set_defaults(build=lambda a: ("storage.open", _drop_none(scope=a.scope, editor=a.editor)))
+
     gc = _command(commands, "gc", "empty trash older than storage.trash_days")
     gc.add_argument("--dry-run", action="store_true")
     gc.set_defaults(build=lambda a: ("storage.gc", {"dry_run": a.dry_run}))

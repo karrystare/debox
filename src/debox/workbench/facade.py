@@ -142,6 +142,10 @@ class Workspace:
                 params[key] = value
         return self._call("storage.run", params)
 
+    def open_project(self, scope: str, *, start: bool = True) -> dict[str, Any]:
+        """``storage.notebook``: JupyterLab on a project, its environment as the kernel."""
+        return self._call("storage.notebook", {"scope": scope, "start": start})
+
     def show(self) -> dict[str, Any]:
         return self._ws("ws.show")
 
