@@ -18,7 +18,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
 from typing import Any, Protocol
@@ -57,6 +57,7 @@ class RunStore(Protocol):
 class DispatchResult:
     result: ExecutionResult
     report: Mapping[str, Any]
+    value: Any = field(default=None, compare=False, repr=False)  # in-process only
 
 
 @dataclass(frozen=True)
@@ -146,12 +147,14 @@ class Dispatcher:
         *,
         target: Target | None = None,
         attempt_of: str | None = None,
+        value: Any = None,
     ) -> DispatchResult:
-        """Run ``operation``. ``attempt_of`` links a retry to the run it repeats."""
+        """Run ``operation``. ``attempt_of`` links a retry to the run it repeats; ``value``
+        is in-process input (e.g. an Arrow table) that is never recorded."""
         run_id = self._new_run_id()
         started_at = self._clock()
         t0 = time.monotonic()
-        request = Request(operation, run_id, MappingProxyType(dict(params or {})), target)
+        request = Request(operation, run_id, MappingProxyType(dict(params or {})), target, value)
 
         def finish(outcome: Outcome, version: str) -> DispatchResult:
             result = ExecutionResult(
@@ -168,7 +171,7 @@ class Dispatcher:
                 artifacts=outcome.artifacts,
                 safety_tier=self.safety_tier(operation),
             )
-            return DispatchResult(result, MappingProxyType(dict(outcome.report)))
+            return DispatchResult(result, MappingProxyType(dict(outcome.report)), outcome.value)
 
         with self._lock:
             if self._closed:

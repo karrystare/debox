@@ -83,6 +83,8 @@ class Request:
     run_id: str
     params: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     target: Target | None = None
+    # In-process data (e.g. an Arrow table): never persisted, logged or serialized.
+    value: Any = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -99,6 +101,8 @@ class Outcome:
     errors: tuple[Issue, ...] = ()
     artifacts: tuple[Artifact, ...] = ()
     report: Mapping[str, Any] = field(default_factory=dict)
+    # In-process data (e.g. an Arrow table): never persisted, logged or serialized.
+    value: Any = field(default=None, compare=False, repr=False)
 
 
 class Handler(ABC):

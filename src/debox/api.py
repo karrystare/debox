@@ -39,7 +39,9 @@ def run(
     target: Target | None = None,
     settings: Mapping[str, Any] | None = None,
     adapters: AdapterRegistry | None = None,
+    value: Any = None,
 ) -> DispatchResult:
-    """Run one operation with a fresh dispatcher and shut it down afterwards."""
+    """Run one operation with a fresh dispatcher and shut it down afterwards. ``value`` is
+    in-process input (e.g. an Arrow table); the result's ``value`` is in-process output."""
     with build_dispatcher(settings, adapters=adapters) as dispatcher:
-        return dispatcher.dispatch(operation, params, target=target)
+        return dispatcher.dispatch(operation, params, target=target, value=value)
