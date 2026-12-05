@@ -485,3 +485,17 @@ def test_require_driver_native_library_failure(monkeypatch):
     with pytest.raises(kc.CheckError) as err:
         kc.require_driver("somedriver", "x.py")
     assert err.value.code == "DRIVER_LOAD_FAILED" and "Visual C++" in err.value.hint
+
+
+def test_write_then_delete_reports_a_leftover():
+    report = kc.Report()
+
+    def refuse():
+        raise PermissionError("AccessDenied")
+
+    result = kc.write_then_delete(report, "x.tmp", lambda: None, refuse)
+    assert result == "wrote x.tmp, could not delete it"
+    assert "x.tmp" in report.warnings[0] and "AccessDenied" in report.warnings[0]
+    assert kc.write_then_delete(kc.Report(), "y", lambda: None, lambda: None).startswith(
+        "wrote and"
+    )

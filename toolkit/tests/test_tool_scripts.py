@@ -30,7 +30,7 @@ def test_metadata_complete(tool):
     meta = _meta(tool)
     kit = meta["tool"]["kit"]
     assert meta["project"]["name"] == f"kit-{tool}"
-    assert meta["project"]["requires-python"] == ">=3.12"
+    assert meta["project"]["requires-python"] == ">=3.12,<3.13"
     assert meta["tool"]["uv"]["package"] is False
     assert kit["script"] == f"{tool}.py"
     assert kit["title"] and kit["summary"] and kit["engine"] and kit["tags"]

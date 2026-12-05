@@ -1,8 +1,8 @@
 [project]
 name = "kit-kafka"
 version = "0.1.0"
-requires-python = ">=3.12"
-dependencies = ["confluent-kafka>=2.6"]
+requires-python = ">=3.12,<3.13"
+dependencies = ["confluent-kafka>=2.6,<3"]
 
 [tool.uv]
 package = false

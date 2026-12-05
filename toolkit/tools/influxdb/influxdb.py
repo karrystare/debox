@@ -612,6 +612,24 @@ def probe(
             items.append(Item(name, classify_error(exc, rules, secrets).message, "error"))
 
 
+def write_then_delete(
+    report: Report, name: str, write: Callable[[], Any], delete: Callable[[], Any]
+) -> str:
+    """An optional write test: write ``name``, then delete it. A failed delete is not fatal
+    (the account can write), but the leftover is named in a warning so it can be removed."""
+    write()
+    try:
+        delete()
+    except Exception as exc:  # noqa: BLE001 - reported as a warning
+        reason = f"{type(exc).__name__}: {(str(exc).splitlines() or [''])[0]}"[:200]
+        report.warnings.append(
+            f"The write test left {name} behind and could not delete it ({reason}). "
+            "The account can write but not delete; remove the file by hand."
+        )
+        return f"wrote {name}, could not delete it"
+    return f"wrote and deleted {name}"
+
+
 def rows_value(rows: Sequence[Sequence[Any]]) -> Any:
     if len(rows) == 1 and len(rows[0]) == 1:
         return rows[0][0]
@@ -1025,7 +1043,7 @@ def check(ctx: Ctx) -> None:
     if settings["verify"] is False:
         ctx.report.warnings.append("TLS certificate verification is off (INFLUX_VERIFY=0).")
         warnings.filterwarnings("ignore", message="Unverified HTTPS request")
-    check_tcp([settings["endpoint"]], settings["timeout"], ctx.report)
+    check_tcp([settings["endpoint"]], settings["timeout"], ctx.report, url=settings["url"])
     driver = ctx.driver or require_driver("requests", "influxdb.py")
     http = Http(driver, settings)
     ctx.stack.callback(http.close)

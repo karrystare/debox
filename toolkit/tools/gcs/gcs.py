@@ -612,6 +612,24 @@ def probe(
             items.append(Item(name, classify_error(exc, rules, secrets).message, "error"))
 
 
+def write_then_delete(
+    report: Report, name: str, write: Callable[[], Any], delete: Callable[[], Any]
+) -> str:
+    """An optional write test: write ``name``, then delete it. A failed delete is not fatal
+    (the account can write), but the leftover is named in a warning so it can be removed."""
+    write()
+    try:
+        delete()
+    except Exception as exc:  # noqa: BLE001 - reported as a warning
+        reason = f"{type(exc).__name__}: {(str(exc).splitlines() or [''])[0]}"[:200]
+        report.warnings.append(
+            f"The write test left {name} behind and could not delete it ({reason}). "
+            "The account can write but not delete; remove the file by hand."
+        )
+        return f"wrote {name}, could not delete it"
+    return f"wrote and deleted {name}"
+
+
 def rows_value(rows: Sequence[Sequence[Any]]) -> Any:
     if len(rows) == 1 and len(rows[0]) == 1:
         return rows[0][0]
@@ -1050,7 +1068,12 @@ def check(ctx: Ctx) -> None:
         else f"project {settings['project']}"
     )
     ctx.report.step("settings", where)
-    check_tcp([settings["target"]], settings["timeout"], ctx.report)
+    check_tcp(
+        [settings["target"]],
+        settings["timeout"],
+        ctx.report,
+        url=settings["endpoint"] or "https://{}:{}/".format(*settings["target"]),
+    )
     driver = ctx.driver or _load_driver()
     client, who = make_client(driver, settings)
     ctx.stack.callback(client.close)
@@ -1107,7 +1130,7 @@ def check(ctx: Ctx) -> None:
         else:
             ctx.report.permissions.append(Item("visible_buckets", buckets or "(none)"))
     if settings["write_test"] and bucket is not None:
-        ctx.report.step("write test", write_test(bucket, settings["prefix"], timeout))
+        ctx.report.step("write test", write_test(ctx.report, bucket, settings["prefix"], timeout))
     elif ctx.show_perms and bucket is not None:
         ctx.report.permissions.append(Item("write_test", "skipped (set GCS_WRITE_TEST=1)"))
 
@@ -1118,12 +1141,15 @@ def _bucket_facts(bucket: Any, timeout: float) -> str:
     return f"{bucket.location} {bucket.storage_class}{pays}"
 
 
-def write_test(bucket: Any, prefix: str, timeout: float) -> str:
+def write_test(report: Report, bucket: Any, prefix: str, timeout: float) -> str:
     name = f"{prefix}.debox-kit-{int(time.time())}.tmp"
     blob = bucket.blob(name)
-    blob.upload_from_string(b"debox kit write test\n", timeout=timeout)
-    blob.delete(timeout=timeout)
-    return f"uploaded and deleted {name}"
+    return write_then_delete(
+        report,
+        name,
+        lambda: blob.upload_from_string(b"debox kit write test\n", timeout=timeout),
+        lambda: blob.delete(timeout=timeout),
+    )
 
 
 def main(

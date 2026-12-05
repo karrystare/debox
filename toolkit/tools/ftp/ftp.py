@@ -612,6 +612,24 @@ def probe(
             items.append(Item(name, classify_error(exc, rules, secrets).message, "error"))
 
 
+def write_then_delete(
+    report: Report, name: str, write: Callable[[], Any], delete: Callable[[], Any]
+) -> str:
+    """An optional write test: write ``name``, then delete it. A failed delete is not fatal
+    (the account can write), but the leftover is named in a warning so it can be removed."""
+    write()
+    try:
+        delete()
+    except Exception as exc:  # noqa: BLE001 - reported as a warning
+        reason = f"{type(exc).__name__}: {(str(exc).splitlines() or [''])[0]}"[:200]
+        report.warnings.append(
+            f"The write test left {name} behind and could not delete it ({reason}). "
+            "The account can write but not delete; remove the file by hand."
+        )
+        return f"wrote {name}, could not delete it"
+    return f"wrote and deleted {name}"
+
+
 def rows_value(rows: Sequence[Sequence[Any]]) -> Any:
     if len(rows) == 1 and len(rows[0]) == 1:
         return rows[0][0]
@@ -1071,6 +1089,12 @@ def check(ctx: Ctx) -> None:
         "settings", f"{settings['user']} @ {scheme}://{settings['host']}:{settings['port']}"
     )
     if settings["tls"] == "none":
+        if settings["password"] and not ctx.env.boolean("FTP_ALLOW_PLAIN", False):
+            raise bad_setting(
+                "PLAIN_PASSWORD",
+                "FTP_TLS=none with a password would send the password unencrypted.",
+                "Use TLS, or set FTP_ALLOW_PLAIN=1 on a network you trust.",
+            )
         ctx.report.warnings.append(
             "FTP_TLS=none: the password and files cross the network unencrypted."
         )
@@ -1099,7 +1123,7 @@ def check(ctx: Ctx) -> None:
             Item("entries", sorted(entries)[:LIST_LIMIT] + more or "(empty)")
         )
     if settings["write_test"]:
-        ctx.report.step("write test", write_test(client))
+        ctx.report.step("write test", write_test(ctx.report, client))
     elif ctx.show_perms:
         ctx.report.permissions.append(Item("write_test", "skipped (set FTP_WRITE_TEST=1)"))
 
@@ -1109,11 +1133,14 @@ def _features(client: Any) -> list[str]:
     return [line.strip() for line in lines[1:-1] if line.strip()]
 
 
-def write_test(client: Any) -> str:
+def write_test(report: Report, client: Any) -> str:
     name = f".debox-kit-{int(time.time())}.tmp"
-    client.storbinary(f"STOR {name}", io.BytesIO(b"debox kit write test\n"))
-    client.delete(name)
-    return "uploaded and deleted a test file"
+    return write_then_delete(
+        report,
+        name,
+        lambda: client.storbinary(f"STOR {name}", io.BytesIO(b"debox kit write test\n")),
+        lambda: client.delete(name),
+    )
 
 
 def main(

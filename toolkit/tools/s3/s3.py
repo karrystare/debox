@@ -616,6 +616,24 @@ def probe(
             items.append(Item(name, classify_error(exc, rules, secrets).message, "error"))
 
 
+def write_then_delete(
+    report: Report, name: str, write: Callable[[], Any], delete: Callable[[], Any]
+) -> str:
+    """An optional write test: write ``name``, then delete it. A failed delete is not fatal
+    (the account can write), but the leftover is named in a warning so it can be removed."""
+    write()
+    try:
+        delete()
+    except Exception as exc:  # noqa: BLE001 - reported as a warning
+        reason = f"{type(exc).__name__}: {(str(exc).splitlines() or [''])[0]}"[:200]
+        report.warnings.append(
+            f"The write test left {name} behind and could not delete it ({reason}). "
+            "The account can write but not delete; remove the file by hand."
+        )
+        return f"wrote {name}, could not delete it"
+    return f"wrote and deleted {name}"
+
+
 def rows_value(rows: Sequence[Sequence[Any]]) -> Any:
     if len(rows) == 1 and len(rows[0]) == 1:
         return rows[0][0]
@@ -1061,7 +1079,12 @@ def check(ctx: Ctx) -> None:
     source = "keys" if settings["key_id"] else settings["profile"] or "AWS default chain"
     bucket = settings["bucket"]
     ctx.report.step("settings", f"{source} @ {where}" + (f", bucket {bucket}" if bucket else ""))
-    check_tcp([settings["target"]], settings["timeout"], ctx.report)
+    check_tcp(
+        [settings["target"]],
+        settings["timeout"],
+        ctx.report,
+        url=settings["endpoint"] or "https://{}:{}/".format(*settings["target"]),
+    )
     driver = ctx.driver or _load_driver()
     session, s3, kwargs = make_client(driver, settings)
     ctx.stack.callback(s3.close)
@@ -1122,7 +1145,7 @@ def check(ctx: Ctx) -> None:
                 Item("visible_buckets", (buckets or [])[:LIST_LIMIT] or "(none)")
             )
     if settings["write_test"]:
-        ctx.report.step("write test", write_test(s3, bucket, settings["prefix"]))
+        ctx.report.step("write test", write_test(ctx.report, s3, bucket, settings["prefix"]))
     elif ctx.show_perms and bucket:
         ctx.report.permissions.append(Item("write_test", "skipped (set S3_WRITE_TEST=1)"))
 
@@ -1139,11 +1162,14 @@ def open_bucket(s3: Any, bucket: str) -> None:
         raise
 
 
-def write_test(s3: Any, bucket: str, prefix: str) -> str:
+def write_test(report: Report, s3: Any, bucket: str, prefix: str) -> str:
     key = f"{prefix}.debox-kit-{int(time.time())}.tmp"
-    s3.put_object(Bucket=bucket, Key=key, Body=b"debox kit write test\n")
-    s3.delete_object(Bucket=bucket, Key=key)
-    return f"uploaded and deleted {key}"
+    return write_then_delete(
+        report,
+        key,
+        lambda: s3.put_object(Bucket=bucket, Key=key, Body=b"debox kit write test\n"),
+        lambda: s3.delete_object(Bucket=bucket, Key=key),
+    )
 
 
 def _identity(session: Any, kwargs: dict[str, Any]) -> str:

@@ -1,8 +1,8 @@
 [project]
 name = "kit-hana"
 version = "0.1.0"
-requires-python = ">=3.12"
-dependencies = ["hdbcli>=2.20"]
+requires-python = ">=3.12,<3.13"
+dependencies = ["hdbcli>=2.20,<3"]
 
 [tool.uv]
 package = false

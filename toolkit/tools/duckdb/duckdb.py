@@ -610,6 +610,24 @@ def probe(
             items.append(Item(name, classify_error(exc, rules, secrets).message, "error"))
 
 
+def write_then_delete(
+    report: Report, name: str, write: Callable[[], Any], delete: Callable[[], Any]
+) -> str:
+    """An optional write test: write ``name``, then delete it. A failed delete is not fatal
+    (the account can write), but the leftover is named in a warning so it can be removed."""
+    write()
+    try:
+        delete()
+    except Exception as exc:  # noqa: BLE001 - reported as a warning
+        reason = f"{type(exc).__name__}: {(str(exc).splitlines() or [''])[0]}"[:200]
+        report.warnings.append(
+            f"The write test left {name} behind and could not delete it ({reason}). "
+            "The account can write but not delete; remove the file by hand."
+        )
+        return f"wrote {name}, could not delete it"
+    return f"wrote and deleted {name}"
+
+
 def rows_value(rows: Sequence[Sequence[Any]]) -> Any:
     if len(rows) == 1 and len(rows[0]) == 1:
         return rows[0][0]
@@ -951,6 +969,26 @@ def read_settings(env: Env) -> dict[str, Any]:
     return {"database": str(path), "path": path, "read_only": read_only, "token": None}
 
 
+def _can_open(path: Path, mode: str) -> bool:
+    """Open and close at once: unlike os.access, this honours Windows ACLs. Opening for
+    writing ("r+b") neither truncates nor changes the file."""
+    try:
+        with open(path, mode):
+            return True
+    except OSError:
+        return False
+
+
+def _folder_writable(folder: Path) -> bool:
+    import tempfile  # noqa: PLC0415 - only needed here
+
+    try:
+        with tempfile.TemporaryFile(dir=folder):
+            return True
+    except OSError:
+        return False
+
+
 def check(ctx: Ctx) -> None:
     settings = read_settings(ctx.env)
     path: Path | None = settings["path"]
@@ -988,9 +1026,9 @@ def check(ctx: Ctx) -> None:
                 ctx.report.permissions,
                 "file_access",
                 lambda: {
-                    "file_readable": os.access(path, os.R_OK),
-                    "file_writable": os.access(path, os.W_OK),
-                    "folder_writable": os.access(path.parent, os.W_OK),
+                    "file_readable": _can_open(path, "rb"),
+                    "file_writable": _can_open(path, "r+b"),
+                    "folder_writable": _folder_writable(path.parent),
                 },
                 rules=RULES,
             )

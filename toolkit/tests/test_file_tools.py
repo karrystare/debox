@@ -154,7 +154,7 @@ def test_sftp_ok_all_with_write_test(monkeypatch, tmp_path):
     assert code == 0, data
     assert ("password", "kit", SECRET) in driver.calls and "close" in driver.calls
     assert steps(data)["list"] == "upload: 2 entries"
-    assert steps(data)["write test"] == "wrote and deleted a test file"
+    assert steps(data)["write test"].startswith("wrote and deleted ")
     assert items(data, "permissions")["entries"] == ["a.csv", "in/"]
     assert any(
         c[0] == "remove" and c[1].startswith("upload/.debox-kit-")
@@ -329,7 +329,10 @@ def test_ftp_implicit_and_plain(monkeypatch, tmp_path):
     assert code == 0 and driver.calls[0] == ("ImplicitFTPTLS", True)
     assert ("connect", "ftp.example", 990) in driver.calls and "auth" not in driver.calls
     driver = ftp_driver(mlsd=False)
-    code, data = run_json(ftp, FTP_ENV | {"FTP_TLS": "none", "FTP_PASSIVE": "0"}, driver, "--perms")
+    plain = FTP_ENV | {"FTP_TLS": "none", "FTP_PASSIVE": "0"}
+    code, data = run_json(ftp, plain, ftp_driver(mlsd=False), "--perms")
+    assert code == 2 and data["error"]["code"] == "PLAIN_PASSWORD"
+    code, data = run_json(ftp, plain | {"FTP_ALLOW_PLAIN": "1"}, driver, "--perms")
     assert code == 0 and driver.calls[0] == ("FTP", False) and ("pasv", False) in driver.calls
     assert items(data, "permissions")["entries"] == ["a.csv", "in"]
     assert any("unencrypted" in w for w in data["warnings"])

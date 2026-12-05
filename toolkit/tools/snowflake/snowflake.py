@@ -610,6 +610,24 @@ def probe(
             items.append(Item(name, classify_error(exc, rules, secrets).message, "error"))
 
 
+def write_then_delete(
+    report: Report, name: str, write: Callable[[], Any], delete: Callable[[], Any]
+) -> str:
+    """An optional write test: write ``name``, then delete it. A failed delete is not fatal
+    (the account can write), but the leftover is named in a warning so it can be removed."""
+    write()
+    try:
+        delete()
+    except Exception as exc:  # noqa: BLE001 - reported as a warning
+        reason = f"{type(exc).__name__}: {(str(exc).splitlines() or [''])[0]}"[:200]
+        report.warnings.append(
+            f"The write test left {name} behind and could not delete it ({reason}). "
+            "The account can write but not delete; remove the file by hand."
+        )
+        return f"wrote {name}, could not delete it"
+    return f"wrote and deleted {name}"
+
+
 def rows_value(rows: Sequence[Sequence[Any]]) -> Any:
     if len(rows) == 1 and len(rows[0]) == 1:
         return rows[0][0]
@@ -1034,7 +1052,7 @@ def check(ctx: Ctx) -> None:
     params = read_settings(ctx.env)
     auth, host = params.pop("_auth"), params.pop("_host")
     ctx.report.step("settings", f"{params['user']} @ {host}, {auth} login")
-    check_tcp([(host, 443)], params["login_timeout"], ctx.report)
+    check_tcp([(host, 443)], params["login_timeout"], ctx.report, url=f"https://{host}/")
     driver = ctx.driver or require_driver("snowflake.connector", "snowflake.py")
     conn = driver.connect(**params)
     ctx.stack.callback(conn.close)

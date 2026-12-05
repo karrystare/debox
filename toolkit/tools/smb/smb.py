@@ -612,6 +612,24 @@ def probe(
             items.append(Item(name, classify_error(exc, rules, secrets).message, "error"))
 
 
+def write_then_delete(
+    report: Report, name: str, write: Callable[[], Any], delete: Callable[[], Any]
+) -> str:
+    """An optional write test: write ``name``, then delete it. A failed delete is not fatal
+    (the account can write), but the leftover is named in a warning so it can be removed."""
+    write()
+    try:
+        delete()
+    except Exception as exc:  # noqa: BLE001 - reported as a warning
+        reason = f"{type(exc).__name__}: {(str(exc).splitlines() or [''])[0]}"[:200]
+        report.warnings.append(
+            f"The write test left {name} behind and could not delete it ({reason}). "
+            "The account can write but not delete; remove the file by hand."
+        )
+        return f"wrote {name}, could not delete it"
+    return f"wrote and deleted {name}"
+
+
 def rows_value(rows: Sequence[Sequence[Any]]) -> Any:
     if len(rows) == 1 and len(rows[0]) == 1:
         return rows[0][0]
@@ -1044,7 +1062,7 @@ def check(ctx: Ctx) -> None:
             Item("entries", sorted(entries)[:LIST_LIMIT] + more or "(empty)")
         )
     if settings["write_test"]:
-        ctx.report.step("write test", write_test(driver, settings))
+        ctx.report.step("write test", write_test(ctx.report, driver, settings))
     elif ctx.show_perms:
         ctx.report.permissions.append(Item("write_test", "skipped (set SMB_WRITE_TEST=1)"))
 
@@ -1058,12 +1076,16 @@ DIALECTS = {
 }
 
 
-def write_test(driver: Any, settings: dict[str, Any]) -> str:
+def write_test(report: Report, driver: Any, settings: dict[str, Any]) -> str:
     name = unc(settings, f".debox-kit-{int(time.time())}.tmp")
-    with driver.open_file(name, mode="wb", port=settings["port"]) as handle:
-        handle.write(b"debox kit write test\n")
-    driver.remove(name, port=settings["port"])
-    return "wrote and deleted a test file"
+
+    def write() -> None:
+        with driver.open_file(name, mode="wb", port=settings["port"]) as handle:
+            handle.write(b"debox kit write test\n")
+
+    return write_then_delete(
+        report, name, write, lambda: driver.remove(name, port=settings["port"])
+    )
 
 
 def _close(driver: Any, settings: dict[str, Any]) -> None:

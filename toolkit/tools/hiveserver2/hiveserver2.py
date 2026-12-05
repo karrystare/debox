@@ -611,6 +611,24 @@ def probe(
             items.append(Item(name, classify_error(exc, rules, secrets).message, "error"))
 
 
+def write_then_delete(
+    report: Report, name: str, write: Callable[[], Any], delete: Callable[[], Any]
+) -> str:
+    """An optional write test: write ``name``, then delete it. A failed delete is not fatal
+    (the account can write), but the leftover is named in a warning so it can be removed."""
+    write()
+    try:
+        delete()
+    except Exception as exc:  # noqa: BLE001 - reported as a warning
+        reason = f"{type(exc).__name__}: {(str(exc).splitlines() or [''])[0]}"[:200]
+        report.warnings.append(
+            f"The write test left {name} behind and could not delete it ({reason}). "
+            "The account can write but not delete; remove the file by hand."
+        )
+        return f"wrote {name}, could not delete it"
+    return f"wrote and deleted {name}"
+
+
 def rows_value(rows: Sequence[Sequence[Any]]) -> Any:
     if len(rows) == 1 and len(rows[0]) == 1:
         return rows[0][0]
@@ -907,7 +925,8 @@ RULES: tuple[Rule, ...] = (
         "NO_KERBEROS_LIBS",
         EXIT_DRIVER,
         "Kerberos login needs the gssapi package and system Kerberos libraries.",
-        "Install them (Linux: krb5 libs, then `uv add gssapi`), run kinit, or use PLAIN.",
+        "Install the Kerberos libraries (Linux: krb5), run with "
+        "`uv run --with gssapi hiveserver2.py`, run kinit, or use PLAIN.",
     ),
     (
         r"No Kerberos credentials|Ticket expired|No credentials cache|GSS",

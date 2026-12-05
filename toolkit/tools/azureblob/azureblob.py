@@ -613,6 +613,24 @@ def probe(
             items.append(Item(name, classify_error(exc, rules, secrets).message, "error"))
 
 
+def write_then_delete(
+    report: Report, name: str, write: Callable[[], Any], delete: Callable[[], Any]
+) -> str:
+    """An optional write test: write ``name``, then delete it. A failed delete is not fatal
+    (the account can write), but the leftover is named in a warning so it can be removed."""
+    write()
+    try:
+        delete()
+    except Exception as exc:  # noqa: BLE001 - reported as a warning
+        reason = f"{type(exc).__name__}: {(str(exc).splitlines() or [''])[0]}"[:200]
+        report.warnings.append(
+            f"The write test left {name} behind and could not delete it ({reason}). "
+            "The account can write but not delete; remove the file by hand."
+        )
+        return f"wrote {name}, could not delete it"
+    return f"wrote and deleted {name}"
+
+
 def rows_value(rows: Sequence[Sequence[Any]]) -> Any:
     if len(rows) == 1 and len(rows[0]) == 1:
         return rows[0][0]
@@ -1075,7 +1093,7 @@ def check(ctx: Ctx) -> None:
     container = settings["container"]
     target = settings["url"] + (f"/{container}" if container else "")
     ctx.report.step("settings", f"{settings['auth']} @ {target}")
-    check_tcp([settings["endpoint"]], settings["timeout"], ctx.report)
+    check_tcp([settings["endpoint"]], settings["timeout"], ctx.report, url=settings["url"])
     driver = ctx.driver or _load_driver()
     service = make_service(driver, settings)
     ctx.stack.callback(service.close)
@@ -1125,7 +1143,9 @@ def check(ctx: Ctx) -> None:
         else:
             ctx.report.permissions.append(Item("visible_containers", containers or "(none)"))
     if settings["write_test"]:
-        ctx.report.step("write test", write_test(service, container, settings["prefix"]))
+        ctx.report.step(
+            "write test", write_test(ctx.report, service, container, settings["prefix"])
+        )
     elif ctx.show_perms and container:
         ctx.report.permissions.append(Item("write_test", "skipped (set AZBLOB_WRITE_TEST=1)"))
 
@@ -1136,12 +1156,15 @@ def _account_info(service: Any) -> str:
     return f"{info.get('account_kind')} {info.get('sku_name')}{hns}"
 
 
-def write_test(service: Any, container: str, prefix: str) -> str:
+def write_test(report: Report, service: Any, container: str, prefix: str) -> str:
     name = f"{prefix}.debox-kit-{int(time.time())}.tmp"
     blob = service.get_blob_client(container, name)
-    blob.upload_blob(b"debox kit write test\n", overwrite=True)
-    blob.delete_blob()
-    return f"uploaded and deleted {name}"
+    return write_then_delete(
+        report,
+        name,
+        lambda: blob.upload_blob(b"debox kit write test\n", overwrite=True),
+        blob.delete_blob,
+    )
 
 
 def main(

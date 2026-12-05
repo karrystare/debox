@@ -1,8 +1,8 @@
 [project]
 name = "kit-hiveserver2"
 version = "0.1.0"
-requires-python = ">=3.12"
-dependencies = ["impyla>=0.19"]
+requires-python = ">=3.12,<3.13"
+dependencies = ["impyla>=0.19,<1"]
 
 [tool.uv]
 package = false

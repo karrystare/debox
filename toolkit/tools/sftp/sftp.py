@@ -612,6 +612,24 @@ def probe(
             items.append(Item(name, classify_error(exc, rules, secrets).message, "error"))
 
 
+def write_then_delete(
+    report: Report, name: str, write: Callable[[], Any], delete: Callable[[], Any]
+) -> str:
+    """An optional write test: write ``name``, then delete it. A failed delete is not fatal
+    (the account can write), but the leftover is named in a warning so it can be removed."""
+    write()
+    try:
+        delete()
+    except Exception as exc:  # noqa: BLE001 - reported as a warning
+        reason = f"{type(exc).__name__}: {(str(exc).splitlines() or [''])[0]}"[:200]
+        report.warnings.append(
+            f"The write test left {name} behind and could not delete it ({reason}). "
+            "The account can write but not delete; remove the file by hand."
+        )
+        return f"wrote {name}, could not delete it"
+    return f"wrote and deleted {name}"
+
+
 def rows_value(rows: Sequence[Sequence[Any]]) -> Any:
     if len(rows) == 1 and len(rows[0]) == 1:
         return rows[0][0]
@@ -1118,7 +1136,7 @@ def check(ctx: Ctx) -> None:
         ctx.report.permissions.append(Item("entries", names[:LIST_LIMIT] + more or "(empty)"))
         ctx.probe(ctx.report.permissions, "mode", lambda: _mode(sftp, path), rules=RULES)
     if settings["write_test"]:
-        ctx.report.step("write test", write_test(sftp, path))
+        ctx.report.step("write test", write_test(ctx.report, sftp, path))
     elif ctx.show_perms:
         ctx.report.permissions.append(Item("write_test", "skipped (set SFTP_WRITE_TEST=1)"))
 
@@ -1128,12 +1146,14 @@ def _mode(sftp: Any, path: str) -> str:
     return f"{stat_module.filemode(attrs.st_mode or 0)} uid={attrs.st_uid} gid={attrs.st_gid}"
 
 
-def write_test(sftp: Any, path: str) -> str:
+def write_test(report: Report, sftp: Any, path: str) -> str:
     name = posixpath.join(path, f".debox-kit-{int(time.time())}.tmp")
-    with sftp.open(name, "w") as handle:
-        handle.write(b"debox kit write test\n")
-    sftp.remove(name)
-    return "wrote and deleted a test file"
+
+    def write() -> None:
+        with sftp.open(name, "w") as handle:
+            handle.write(b"debox kit write test\n")
+
+    return write_then_delete(report, name, write, lambda: sftp.remove(name))
 
 
 def main(
