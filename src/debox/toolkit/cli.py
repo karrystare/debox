@@ -14,8 +14,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     commands = toolkit.add_subparsers(dest="toolkit_command", metavar="COMMAND")
 
     ls = commands.add_parser("list", help="list the tools")
+    ls.add_argument("--tag", help="only tools with this tag")
+    ls.add_argument("--engine", help="only tools for this engine")
     _common(ls)
-    ls.set_defaults(build=lambda a: ("toolkit.list", _drop_none(tools_dir=a.tools_dir)))
+    ls.set_defaults(
+        build=lambda a: (
+            "toolkit.list",
+            _drop_none(tools_dir=a.tools_dir, tag=a.tag, engine=a.engine),
+        )
+    )
 
     show = commands.add_parser("show", help="a tool's details, settings and run commands")
     show.add_argument("name")
@@ -28,8 +35,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         )
     )
 
-    fetch = commands.add_parser("fetch", help="write a tool's zip to ./dist")
-    fetch.add_argument("name")
+    fetch = commands.add_parser("fetch", help="write tools' zips to ./dist")
+    fetch.add_argument("names", nargs="*", metavar="name")
+    fetch.add_argument("--all", action="store_true", help="every tool")
     fetch.add_argument("--mode", default="slim", help="slim (default), box or package")
     fetch.add_argument("--target", help="linux or windows (default: this machine)")
     fetch.add_argument("--out", help="output folder (default: ./dist)")
@@ -40,6 +48,31 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     _common(fetch)
     fetch.set_defaults(build=_fetch)
 
+    verify = commands.add_parser("verify", help="check a fetched zip")
+    verify.add_argument("zip")
+    _common(verify)
+    verify.set_defaults(
+        build=lambda a: (
+            "toolkit.verify",
+            _drop_none(zip=str(Path(a.zip).absolute()), tools_dir=a.tools_dir),
+        )
+    )
+
+    cache = commands.add_parser("cache", help="show or clean the download cache")
+    cache.add_argument("action", nargs="?", choices=("list", "clean"), default="list")
+    cache.add_argument("--what", default="all", help="all, uv, python, wheels or instantclient")
+    cache.set_defaults(build=lambda a: ("toolkit.cache", {"action": a.action, "what": a.what}))
+
+    doctor = commands.add_parser("doctor", help="check what fetching needs")
+    doctor.add_argument("--offline", action="store_true", help="skip the network checks")
+    _common(doctor)
+    doctor.set_defaults(
+        build=lambda a: (
+            "toolkit.doctor",
+            _drop_none(offline=a.offline, tools_dir=a.tools_dir),
+        )
+    )
+
 
 def _common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--tools-dir", help="read tools from this folder")
@@ -49,8 +82,11 @@ def _fetch(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
     out = Path(args.out) if args.out else Path("dist")
     if not out.is_absolute():
         out = Path.cwd() / out
+    names = list(args.names)
+    one = {"name": names[0]} if len(names) == 1 and not args.all else {"names": names}
     return "toolkit.fetch", _drop_none(
-        name=args.name,
+        **one,
+        all=args.all or None,
         mode=args.mode,
         target=args.target,
         out_dir=str(out),
