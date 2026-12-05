@@ -29,6 +29,28 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         )
     )
 
+    sql = _command(commands, "sql", "query every lake table with DuckDB (read-only by default)")
+    sql.add_argument(
+        "query", help='e.g. "SELECT * FROM sales.orders o JOIN crm.customer c USING (id)"'
+    )
+    sql.add_argument("--limit", type=int, default=20, help="rows to print (default 20)")
+    sql.add_argument("--max-rows", type=int, help="refuse results larger than this")
+    sql.add_argument(
+        "--scratch",
+        action="store_true",
+        help="allow CREATE/INSERT/... in the scratch database (files/duckdb/debox.duckdb)",
+    )
+    sql.set_defaults(
+        build=lambda a: (
+            "lake.sql",
+            _drop_none(sql=a.query, preview=a.limit, max_rows=a.max_rows)
+            | ({"scratch": True} if a.scratch else {}),
+        )
+    )
+
+    refresh = _command(commands, "refresh", "rebuild the views (other sessions' writes)")
+    refresh.set_defaults(build=lambda a: ("lake.refresh", {}))
+
     history = _command(commands, "history", "a table's Delta commits, newest first")
     history.add_argument("table", help="LAKE.TABLE")
     history.add_argument("--limit", type=int)

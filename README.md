@@ -100,6 +100,15 @@ appending data with other columns is refused (`SCHEMA_MISMATCH`), and data read 
 stricter lake can't be written into a less strict one without `allow_classification`.
 Arrow data stays in the process: run history records names, versions and counts only.
 
+`debox lake sql "SELECT * FROM sales.orders o JOIN crm.customer c USING (id)"` queries every
+lake table at once: each lake is a DuckDB schema named by its alias. One DuckDB connection
+lives for the whole session (a notebook keeps it across cells) and is opened only by the
+first query. Queries are read-only; with `--scratch` (or `scratch=True` from Python) they may
+create and change tables in the scratch database, `files/duckdb/debox.duckdb`, which persists
+across sessions (`SELECT * FROM scratch.t`). Only one session at a time can write scratch
+(`SCRATCH_BUSY` otherwise), and the scratch scope's classification rises to the strictest
+lake it saw. A session sees other sessions' new commits after `lake refresh`.
+
 `storage run SCOPE [--task NAME] [--timeout S] [--in SUBDIR] [--secrets PROFILE...] -- CMD...`
 runs a command in the project's own uv runtime as a separate process: no `DEBOX_*`
 variables and nothing of debox's environment reach it. Tasks come from `[tool.debox.tasks]`

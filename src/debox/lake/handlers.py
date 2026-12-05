@@ -6,6 +6,7 @@ run history: reports and metrics carry names, versions and counts only.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -15,23 +16,32 @@ from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import paths
 
 from . import core
+from .engine import SCRATCH, LakeEngine
 
 if TYPE_CHECKING:
     from debox.runtime import Dispatcher
 
 MODES = ("append", "overwrite")
 HISTORY_LIMIT = 50
+MAX_ROWS = 1_000_000
 
 
 class LakeHandler(Handler):
     safety_tier = "S0"
     requires: ClassVar[frozenset[str]] = frozenset()
     accepts: ClassVar[frozenset[str]] = frozenset()
-    integers: ClassVar[tuple[str, ...]] = ("version", "limit", "preview")
-    booleans: ClassVar[tuple[str, ...]] = ("allow_classification",)
+    integers: ClassVar[tuple[str, ...]] = ("version", "limit", "preview", "max_rows")
+    booleans: ClassVar[tuple[str, ...]] = ("allow_classification", "scratch")
+
+    def __init__(self, engine: LakeEngine | None = None) -> None:
+        super().__init__()
+        self.engine = engine if engine is not None else LakeEngine()
 
     def on_init(self, context) -> None:
         core.deltalake_module()  # DATA_EXTRA_MISSING before any work
+
+    def on_shutdown(self) -> None:
+        self.engine.close()  # idempotent; reopened lazily if the session goes on
 
     def on_handle(self, request: Request) -> Outcome:
         params = request.params
@@ -157,6 +167,7 @@ class WriteHandler(LakeHandler):
                 f"The data's columns don't match {ref.name}; overwrite it, or write another table.",
             ) from exc
         version = _delta(ref).version()
+        self.engine.refresh_table(ref)  # this session's view sees the new commit
         return Outcome(
             metrics={"rows": data.num_rows, "columns": data.num_columns},
             report={"table": ref.name, "version": version, "rows": data.num_rows, "mode": mode},
@@ -178,12 +189,119 @@ class HistoryHandler(LakeHandler):
         )
 
 
-HANDLERS = (TablesHandler, DescribeHandler, ReadHandler, WriteHandler, HistoryHandler)
+class SqlHandler(LakeHandler):
+    """A query over every lake table, as an in-process Arrow table.
+
+    Read-only unless ``scratch``: then the scratch file in the built-in ``duckdb`` scope is
+    attached and becomes the default database, so ``CREATE TABLE t AS ...`` keeps ``t``.
+    """
+
+    name = "lake.sql"
+    requires = frozenset({"sql"})
+    accepts = frozenset({"max_rows", "scratch", "preview"})
+
+    def run(self, params):
+        import duckdb
+
+        con = self.engine.connection(self.home)
+        statements = con.extract_statements(params["sql"])
+        if not statements:
+            raise _invalid("INVALID_PARAMS", "sql is empty")
+        scratch = params.get("scratch", False)
+        if not scratch and any(s.type != duckdb.StatementType.SELECT for s in statements):
+            raise _invalid(
+                "READ_ONLY_SQL",
+                "Only SELECT queries run here; pass scratch to create tables in the scratch "
+                "database. Lake tables change only through lake.write.",
+            )
+        limit = params.get("max_rows", MAX_ROWS) or MAX_ROWS
+        used = self.engine.referenced(params["sql"])
+        classification = None
+        for name in used:
+            classification = core.stricter(classification, self.engine.classifications[name])
+        try:
+            if not scratch and re.search(rf"(?<![\w\"]){SCRATCH}\"?\s*\.", params["sql"].lower()):
+                self.engine.attach_scratch()  # reading scratch tables needs the file
+            if scratch:
+                self.engine.attach_scratch()
+                # new tables land in scratch; lake views (in memory) still resolve
+                con.execute(f"USE {SCRATCH}")
+                aliases = sorted({name.split(".")[0] for name in self.engine.versions})
+                path = ",".join(
+                    [f"{SCRATCH}.main", "memory.main", *(f"memory.{a}" for a in aliases)]
+                )
+                con.execute(f"SET search_path = '{path}'")
+            try:
+                for statement in statements[:-1]:
+                    con.execute(statement.query)
+                relation = con.sql(statements[-1].query)
+                data = relation.limit(limit + 1).to_arrow_table() if relation is not None else None
+            finally:
+                if scratch:
+                    con.execute("USE memory")
+                    con.execute("RESET search_path")
+        except duckdb.Error as exc:
+            raise HandlerError(
+                ErrorCategory.INVALID_INPUT, "SQL_ERROR", f"{type(exc).__name__}: {exc}"
+            ) from exc
+        if scratch:
+            _raise_scratch_classification(self.home, self.engine)
+        if data is not None and data.num_rows > limit:
+            raise _invalid("ROW_LIMIT", f"The query returned more than {limit} rows; narrow it.")
+        report: dict[str, Any] = {
+            "rows": data.num_rows if data is not None else 0,
+            "columns": data.column_names if data is not None else [],
+            "versions": {name: self.engine.versions[name] for name in used},
+            "classification": classification,
+        }
+        if data is not None and params.get("preview"):
+            report["preview"] = data.slice(0, params["preview"]).to_pylist()
+        return Outcome(
+            metrics={"rows": report["rows"], "columns": len(report["columns"])},
+            report=report,
+            value=core.stamp(data, classification) if data is not None else None,
+        )
+
+
+class RefreshHandler(LakeHandler):
+    """Rebuild this session's views: picks up other sessions' writes and new lakes."""
+
+    name = "lake.refresh"
+
+    def run(self, params):
+        self.engine.connection(self.home)
+        names = self.engine.refresh()
+        return Outcome(metrics={"tables": len(names)}, report={"tables": names})
+
+
+HANDLERS = (
+    TablesHandler,
+    DescribeHandler,
+    ReadHandler,
+    WriteHandler,
+    HistoryHandler,
+    SqlHandler,
+    RefreshHandler,
+)
 
 
 def register(dispatcher: Dispatcher) -> None:
+    engine = LakeEngine()  # one DuckDB connection per Dispatcher session, shared by lake.*
     for cls in HANDLERS:
-        dispatcher.register(cls.name, cls, safety_tier=cls.safety_tier)
+        dispatcher.register(cls.name, lambda cls=cls: cls(engine), safety_tier=cls.safety_tier)
+
+
+def _raise_scratch_classification(home, engine: LakeEngine) -> None:
+    """The scratch file can hold copies of any lake: keep it at least as strict as they are."""
+    from debox.storage import scope as scopes
+
+    strictest = None
+    for value in engine.classifications.values():
+        strictest = core.stricter(strictest, value)
+    scope = scopes.system_scope(home, "duckdb")
+    current = scope.record().get("classification")
+    if strictest and core.stricter(strictest, current) != current:
+        scope.set_classification(strictest)
 
 
 def _delta(ref: core.TableRef, version: int | None = None):

@@ -50,6 +50,9 @@ KINDS = ("folder", "project", "lake")
 SEALED_KINDS = ("project", "lake")  # hold plain folders only: no child scopes, no nesting
 LAKE_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,99}$")  # lake aliases and table names
 SYSTEM_SCOPES = ("duckdb", "workspace")
+RESERVED_ALIASES = frozenset(
+    {"main", "memory", "temp", "scratch", "system", "information_schema", "pg_catalog"}
+)
 # Never walked, searched or backed up: environments and caches rebuild, .git is git's own.
 SKIP_DIRS = frozenset({".git", ".venv", "node_modules", "__pycache__"})
 CLASSIFICATIONS = ("public", "internal", "confidential", "restricted")
@@ -186,6 +189,13 @@ class Scope:
                 self, self.record().get("alias") or default_alias(self.name)
             )
         self._write_record(record)
+
+    def set_classification(self, level: str) -> None:
+        if level not in CLASSIFICATIONS:
+            raise _invalid(
+                "INVALID_PARAMS", f"classification must be one of {', '.join(CLASSIFICATIONS)}"
+            )
+        self._write_record({**self.record(), "classification": level, "updated_at": _now()})
 
     @property
     def alias(self) -> str | None:
@@ -390,6 +400,10 @@ def _free_alias(scope: Scope, alias: str) -> str:
         raise _invalid(
             "INVALID_PARAMS",
             "A lake alias is 1-100 characters of a-z, 0-9, '_' or '-' (no dots).",
+        )
+    if alias in RESERVED_ALIASES:
+        raise _invalid(
+            "INVALID_PARAMS", f"{alias!r} is a DuckDB name; give the lake another --alias."
         )
     for other in lakes(scope.home):
         if other.name != scope.name and other.alias == alias:
