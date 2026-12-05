@@ -87,6 +87,10 @@ returns the newest identical, intact version instead of extracting again. When i
 compares two versions (for example the same table from two engines) after normalizing
 types, and reports each differing key, column and group.
 
+`debox query save NAME query.sql --engine postgres` keeps revisioned SQL in
+`$DEBOX_HOME/queries/`; `debox query run NAME --profile P --bind k=v` extracts it, refusing
+binds that differ from the names the query declares.
+
 `debox ws create|attach|sql|materialize|load-file|export` is a DuckDB workbench. A
 workspace pins exact dataset versions and scope files in `workspace.toml`; `ws sql` is
 read-only and can only see files in DEBOX_HOME. Deleting `workspace.duckdb` loses nothing:

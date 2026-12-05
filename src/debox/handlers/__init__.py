@@ -15,6 +15,7 @@ from debox.datasets.registry import DatasetIndexer
 from debox.handlers.system import ListOperations
 from debox.modules.database import AdapterRegistry
 from debox.modules.database import handlers as database_handlers
+from debox.queries import handlers as query_handlers
 from debox.registry import handlers as registry_handlers
 from debox.runs import handlers as runs_handlers
 from debox.runs.store import RunStore
@@ -62,6 +63,7 @@ def build_dispatcher(
     state_init.register(dispatcher)
     vault_handlers.register(dispatcher, registry)
     registry_handlers.register(dispatcher)
+    query_handlers.register(dispatcher)
     runs_handlers.register(dispatcher, run_store)
     storage_handlers.register(dispatcher, storage if storage is not None else StorageProvider())
     toolkit_handlers.register(dispatcher)

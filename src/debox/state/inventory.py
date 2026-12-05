@@ -44,6 +44,7 @@ class StateItem:
 def all_items() -> tuple[StateItem, ...]:
     from debox.datasets.publish import STATE_ITEMS as datasets
     from debox.modules.database.catalog import STATE_ITEMS as catalog
+    from debox.queries.handlers import STATE_ITEMS as queries
     from debox.registry.db import STATE_ITEMS as registry
     from debox.runs.store import STATE_ITEMS as runs
     from debox.state.init import STATE_ITEMS as state
@@ -52,7 +53,18 @@ def all_items() -> tuple[StateItem, ...]:
     from debox.workbench.recipes import STATE_ITEMS as recipes
     from debox.workbench.workspace import STATE_ITEMS as workbench
 
-    return state + datasets + catalog + vault + registry + storage + runs + workbench + recipes
+    return (
+        state
+        + datasets
+        + catalog
+        + vault
+        + registry
+        + queries
+        + storage
+        + runs
+        + workbench
+        + recipes
+    )
 
 
 def classify(relative: str) -> StateItem | None:

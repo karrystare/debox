@@ -687,10 +687,18 @@ CREATE TABLE artifacts (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, bytes INTEG
 
 Registry migration 4: `queries`, `query_revisions` (revision = sha256), `query_links`, `queries_fts`.
 
-- [ ] `query.save` copies the text to `DEBOX_HOME/queries/<engine>/<name>.<rev12>.sql` (immutable, **primary state**, backed up, never in git). Bind names are parsed with a regex (`shortcut:` it also matches `:x` inside string literals; upgrade to SQLGlot if that bites).
-- [ ] `query.run NAME --profile P --bind k=v` checks that the binds equal the declared names, then dispatches `db.extract` (or `--preview` for 20 rows).
-- [ ] `test_parameter_binding`: the value `x' OR '1'='1` returns 0 rows and no error.
-- [ ] Commit: `feat: query registry`.
+- [x] `query.save` copies the text to `DEBOX_HOME/queries/<engine>/<name>.<rev12>.sql` (immutable, **primary state**, backed up, never in git). Bind names are parsed with a regex (`shortcut:` it also matches `:x` inside string literals; upgrade to SQLGlot if that bites).
+- [x] `query.run NAME --profile P --bind k=v` checks that the binds equal the declared names, then dispatches `db.extract` (or `--preview` for 20 rows).
+- [x] `test_parameter_binding`: the value `x' OR '1'='1` returns 0 rows and no error.
+- [x] Commit: `feat: query registry`.
+
+  *As built:* `src/debox/queries/` with `debox query save NAME FILE --engine E`, `list [--text]`, `show NAME[@REV]`, `run NAME --bind k=v [connection options]`.
+  - Migration 4 creates `queries`, `query_revisions` and `queries_fts`. **`query_links` is not created**: nothing links to queries yet. It comes with the first user (D19).
+  - Bind names are parsed per engine: Oracle `:name` (not `::cast`), PostgreSQL `%(name)s`.
+  - `query.run` dispatches `db.extract` through the Dispatcher, like `runs.retry`. The child run has its own id and tier, and the dataset defaults to the query name.
+  - **`--preview` is not built** (D19): `db.extract` has no unpublished preview mode. Use `--max-rows 20`.
+  - `test_parameter_binding` is `tests/integration/postgres/test_postgres_query_run.py`: `x' OR '1'='1` → 0 rows, and a real name → 1 row.
+
 
 ### Task 3.7: Mapping model and state (`mapping.*`)
 
@@ -1091,6 +1099,7 @@ Gaps found while building, kept here so none is lost. Tick an item when it is do
 | D16 | 2.7 | Every extract logs `run history: progress failed (IntegrityError)` when the run row is missing (e.g. DEBOX_HOME created during the run). Harmless but noisy. | Small fix, any time |
 | D17 | 3.1 | PostgreSQL DDL export (`pg_dump`, version matching) is not implemented. Cancelling a running PostgreSQL extract (`cancel_safe`) is untested. | 3.2 or later |
 | D18 | 3.4 | Source-side profiling modes (`metadata` S1, `sampled` S2, `exact` S3 with `--allow-tier S3`) need a profiling capability in each adapter. Only local profiling of published versions exists. | After Phase 3 sources |
+| D19 | 3.6 | `query.run --preview` (20 rows without publishing) needs a preview mode in `db.extract`; `query_links` table not created until something links to queries. | When a consumer needs them |
 
 ## R. Review log
 

@@ -58,6 +58,15 @@ MIGRATIONS = (
       run_id TEXT, source_version_id TEXT, kind TEXT, classification TEXT,
       created_at TEXT NOT NULL, retention_days INTEGER);
     """,
+    # 4: query registry (task 3.6). The SQL text lives in queries/<engine>/<name>.<rev12>.sql.
+    """
+    CREATE TABLE queries (name TEXT PRIMARY KEY, engine TEXT NOT NULL, description TEXT,
+      tags_json TEXT NOT NULL DEFAULT '[]', revision TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE query_revisions (name TEXT NOT NULL REFERENCES queries(name),
+      revision TEXT NOT NULL, path TEXT NOT NULL, binds_json TEXT NOT NULL,
+      created_at TEXT NOT NULL, PRIMARY KEY (name, revision));
+    CREATE VIRTUAL TABLE queries_fts USING fts5(name, description, tags, sql);
+    """,
 )
 
 
