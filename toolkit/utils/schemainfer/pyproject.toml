@@ -1,0 +1,17 @@
+[project]
+name = "kit-schemainfer"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["duckdb>=1.1,<3", "openpyxl>=3.1,<4"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Schema infer"
+summary = "CREATE TABLE for Oracle, PostgreSQL, SQL Server, MySQL or Spark from a sample CSV, Parquet, JSON or Excel file."
+engine = "files"
+script = "schemainfer.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "data", "duckdb", "ddl"]

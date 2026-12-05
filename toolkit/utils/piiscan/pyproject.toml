@@ -1,0 +1,17 @@
+[project]
+name = "kit-piiscan"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["duckdb>=1.1,<3", "openpyxl>=3.1,<4"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "PII scan"
+summary = "Flag columns that look like e-mails, Vietnamese phone, CCCD/CMND or tax numbers, or payment cards, with masked examples."
+engine = "files"
+script = "piiscan.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "data", "duckdb", "pii", "privacy"]
