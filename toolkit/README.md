@@ -115,6 +115,13 @@ uncommitted changes.
 | `dynamodb` | AWS keys, profile or default chain, `ListTables`, identity, table, limits | DynamoDB Local |
 | `cosmosdb` | account key or Entra ID, databases, `SELECT VALUE 1` on a container, account facts | NoSQL API (use `mongodb` or `cassandra` for those APIs) |
 | `influxdb` | ping, login, organizations, buckets or databases, `SELECT 1` on 3.x | InfluxDB 1.x, 2.x, Cloud, 3.x Core / Enterprise |
+| `sftp` | host key (known_hosts or fingerprint), password, key file or keyboard-interactive login, folder listing, optional write test | |
+| `ftp` | explicit or implicit FTPS (or plain FTP), login, data-connection listing, features, optional write test | |
+| `smb` | SMB 2/3 login (NTLM, Kerberos), share and folder listing, dialect, signing, encryption, optional write test | Samba, NAS, Azure Files |
+| `s3` | keys, profile or default chain, bucket open and listing (or buckets), region, versioning, optional write test | MinIO, Ceph RGW, Cloudflare R2, Wasabi, SeaweedFS |
+| `azureblob` | connection string, key, SAS or Entra ID, container listing (or containers), account facts, optional write test | ADLS Gen2, Azurite |
+| `gcs` | service account key or ADC, bucket listing (or buckets), object permissions, optional write test | fake-gcs-server |
+| `webhdfs` | active NameNode, home folder, status and listing, access checks, optional write test through the DataNodes | HttpFS, Apache Knox |
 
 Every tool behaves the same way:
 

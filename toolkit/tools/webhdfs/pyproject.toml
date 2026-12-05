@@ -1,0 +1,15 @@
+[project]
+name = "kit-webhdfs"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["requests>=2.31"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "HDFS (WebHDFS) connection check"
+summary = "Find the active NameNode, read and list a folder over WebHDFS, HttpFS or Knox, check access, optionally create and delete a test file."
+engine = "webhdfs"
+script = "webhdfs.py"
+tags = ["files", "connection", "hdfs", "hadoop", "webhdfs"]

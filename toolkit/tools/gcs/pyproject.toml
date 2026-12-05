@@ -1,0 +1,15 @@
+[project]
+name = "kit-gcs"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["google-cloud-storage>=2.14"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Google Cloud Storage connection check"
+summary = "Sign in with a service account key or ADC, list a bucket (or buckets), test object permissions, optionally upload and delete a test object."
+engine = "gcs"
+script = "gcs.py"
+tags = ["files", "connection", "gcs", "google-cloud", "object-storage"]

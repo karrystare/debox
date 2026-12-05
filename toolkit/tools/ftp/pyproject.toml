@@ -1,0 +1,15 @@
+[project]
+name = "kit-ftp"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "FTP and FTPS connection check"
+summary = "Log in over FTP, explicit or implicit FTPS, list a folder over a data connection, optionally upload and delete a test file."
+engine = "ftp"
+script = "ftp.py"
+tags = ["files", "connection", "ftp", "ftps"]

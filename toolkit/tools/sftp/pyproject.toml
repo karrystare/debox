@@ -1,0 +1,15 @@
+[project]
+name = "kit-sftp"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["paramiko>=3.4"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "SFTP connection check"
+summary = "Check the host key, log in with a password or key, list a folder, optionally write and delete a test file."
+engine = "sftp"
+script = "sftp.py"
+tags = ["files", "connection", "sftp", "ssh"]

@@ -123,6 +123,7 @@ class FakeResponse:
         self.status_code = status
         self._data = data
         self.headers = headers or {}
+        self.content = b"" if data is None else b"{}"
 
     def json(self) -> Any:
         if self._data is None:
@@ -132,7 +133,8 @@ class FakeResponse:
 
 class FakeRequests(types.SimpleNamespace):
     """A fake ``requests`` module. ``routes`` maps a path (the URL after the host, without
-    the query string) to a FakeResponse; ``calls`` records (method, url, kwargs)."""
+    the query string), or ``path?op=NAME`` for a WebHDFS-style ``op`` parameter, to a
+    FakeResponse; ``calls`` records (method, url, kwargs)."""
 
     def __init__(self, routes: dict[str, FakeResponse], error: BaseException | None = None) -> None:
         super().__init__(__version__="2.0", routes=routes, error=error, calls=[])
@@ -151,7 +153,13 @@ class FakeRequests(types.SimpleNamespace):
                     raise fake.error
                 path = "/" + url.split("://", 1)[1].split("/", 1)[1] if url.count("/") > 2 else "/"
                 path = path.split("?", 1)[0]
+                op = (kwargs.get("params") or {}).get("op")
+                if op and f"{path}?op={op}" in fake.routes:
+                    return fake.routes[f"{path}?op={op}"]
                 return fake.routes.get(path, FakeResponse(404, {}))
+
+            def put(self, url: str, **kwargs: Any) -> FakeResponse:
+                return self.request("PUT", url, **kwargs)
 
             def get(self, url: str, **kwargs: Any) -> FakeResponse:
                 return self.request("GET", url, **kwargs)
