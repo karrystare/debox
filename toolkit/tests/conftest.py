@@ -74,3 +74,12 @@ def make_tool_in_git_repo(tmp_path, make_tool):
         return get_tool(ToolsSource(path.parent, "override"), path.name)
 
     return make
+
+
+@pytest.fixture(autouse=True)
+def _no_proxy_env(monkeypatch):
+    """Tools check the proxy from the environment; tests must not depend on the runner's."""
+    for name in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+    monkeypatch.setattr("urllib.request.getproxies_registry", lambda: {}, raising=False)

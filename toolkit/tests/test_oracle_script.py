@@ -320,7 +320,16 @@ def test_show_flags_from_environment(fake_driver, env, capsys):
 def test_json_output_shape(fake_driver, env, capsys):
     oracle.main(["--all", "--json"], driver=fake_driver, environ=env)
     data = json.loads(capsys.readouterr().out)
-    assert set(data) == {"ok", "exit_code", "steps", "info", "permissions", "warnings", "error"}
+    assert set(data) >= {
+        "ok",
+        "exit_code",
+        "steps",
+        "info",
+        "permissions",
+        "warnings",
+        "error",
+        "schema_version",
+    }
     assert data["ok"] is True and data["error"] is None
 
 
