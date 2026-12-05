@@ -212,3 +212,17 @@ def test_no_network_helper(monkeypatch):
     report = kc.Report()
     kc.check_tcp([("x", 1)], 1.0, report)
     assert report.steps
+
+
+def test_require_driver_skips_the_script_folder(tmp_path, monkeypatch):
+    (tmp_path / "json.py").write_text("raise RuntimeError('imported the script itself')\n")
+    monkeypatch.setattr(kc, "SCRIPT_DIR", tmp_path.resolve())
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.delitem(__import__("sys").modules, "json")
+    assert kc.require_driver("json", "json.py").dumps(1) == "1"
+
+
+def test_require_driver_missing_exit_4():
+    with pytest.raises(kc.CheckError) as err:
+        kc.require_driver("no_such_driver_xyz", "x.py")
+    assert err.value.exit_code == 4 and "uv run x.py" in err.value.hint

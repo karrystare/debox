@@ -280,6 +280,10 @@ def classify_error(exc: BaseException, rules: Sequence[Rule], secrets: Sequence[
 
 
 def require_driver(import_name: str, script: str) -> Any:
+    """Import a driver, never this script: a tool named like its driver (redis.py) would
+    otherwise import itself, because Python puts the script's folder first on sys.path."""
+    saved = sys.path[:]
+    sys.path[:] = [p for p in sys.path if Path(p or ".").resolve() != SCRIPT_DIR]
     try:
         return importlib.import_module(import_name)
     except ImportError:
@@ -289,6 +293,8 @@ def require_driver(import_name: str, script: str) -> Any:
             f"The {import_name} package is not installed.",
             f"Run with `uv run {script}`, not `python {script}`.",
         ) from None
+    finally:
+        sys.path[:] = saved
 
 
 @dataclass
