@@ -11,6 +11,8 @@ package = false
 title = "Kafka tail"
 summary = "Print messages from a Kafka topic from an offset, a time or the last N, filtered, with JSON and Schema Registry Avro decoded. Read-only."
 engine = "kafka"
+# confluent-kafka ships Linux wheels for glibc 2.28+ only (manylinux_2_28).
+glibc = "2.28"
 script = "kafkatail.py"
 kind = "utility"
 shape = "check"
