@@ -1,0 +1,15 @@
+[project]
+name = "kit-mssql"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["pymssql>=2.3"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "SQL Server connection check"
+summary = "Log in, select 1, print login, roles and permissions. Also Azure SQL, Managed Instance, Synapse, Fabric warehouse."
+engine = "mssql"
+script = "mssql.py"
+tags = ["database", "connection", "mssql", "sqlserver", "azure-sql", "synapse"]
