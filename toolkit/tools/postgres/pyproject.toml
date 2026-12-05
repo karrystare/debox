@@ -1,0 +1,15 @@
+[project]
+name = "kit-postgres"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["psycopg[binary]>=3.2"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "PostgreSQL connection check"
+summary = "Log in, select 1, print role, settings and privileges. Also CockroachDB, YugabyteDB, Greenplum, TimescaleDB, AlloyDB, Aurora."
+engine = "postgres"
+script = "postgres.py"
+tags = ["database", "connection", "postgres", "cockroachdb", "yugabytedb", "greenplum", "timescaledb", "aurora", "alloydb"]

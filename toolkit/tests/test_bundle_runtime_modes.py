@@ -112,6 +112,7 @@ def test_package_contains_python_and_wheels_and_offline_toml(oracle_tool, tmp_pa
         "no-index": True,
         "find-links": ["wheels"],
         "python-downloads": "never",
+        "environments": ["sys_platform == 'linux'"],
     }
     assert z.read("oracle/.env") == (oracle_tool.path / ".env").read_bytes()
 
@@ -258,3 +259,9 @@ def test_uncommented_client_block_turns_on_thick_mode(oracle_tool, tmp_path, fak
     env: dict[str, str] = {}
     module.load_env(env_file, env)
     assert env["ORACLE_MODE"] == "thick" and env["ORACLE_CLIENT_LIB_DIR"] == "./instantclient"
+
+
+@pytest.mark.parametrize(("target", "marker"), [("linux", "linux"), ("windows", "win32")])
+def test_package_pyproject_limits_resolution_to_target(target, marker):
+    out = tomllib.loads(package_pyproject('[project]\nname = "x"\n', target))
+    assert out["tool"]["uv"]["environments"] == [f"sys_platform == '{marker}'"]
