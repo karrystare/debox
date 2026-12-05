@@ -81,7 +81,14 @@ class WorkbenchHandler(Handler):
         try:
             for view, spec in views.items():
                 ws.input_files(spec, verify=verify)
-                con.execute(ws.view_sql(view, spec))
+                try:
+                    con.execute(ws.view_sql(view, spec))
+                except _duckdb().Error as exc:
+                    raise HandlerError(
+                        ErrorCategory.INVALID_INPUT,
+                        "INPUT_UNREADABLE",
+                        f"{view}: {str(exc).splitlines()[0][:300]}",
+                    ) from exc
         finally:
             con.close()
 

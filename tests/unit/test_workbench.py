@@ -104,7 +104,7 @@ def test_a_writer_in_another_process_makes_the_workspace_busy(run, ws):
 def test_scope_files_are_pinned_and_changes_are_caught(run, home, ws):
     scope = open_scope(home, "inbox", create=True)
     scope.path("a/one.csv").write_text("id,name\n1,An\n")
-    scope.path("a/two.csv").write_text("id,name\n2,Bình\n")
+    scope.path("a/two.csv").write_text("id,name\n2,Bình\n", encoding="utf-8")
     out = run("ws.attach", workspace="w", scope="inbox", pattern="a/*.csv", **{"as": "people"})
     assert out.result.status is Status.SUCCESS, out.result.errors
     assert [f["path"] for f in out.report["input"]["files"]] == ["a/one.csv", "a/two.csv"]
@@ -112,6 +112,9 @@ def test_scope_files_are_pinned_and_changes_are_caught(run, home, ws):
     scope.path("a/two.csv").write_text("id,name\n2,changed\n")
     assert code(run("ws.attach", workspace="w", all=True)) == "SCOPE_INPUT_CHANGED"
     assert code(run("ws.attach", workspace="w", scope="inbox", pattern="*.txt")) == "NO_FILES"
+    scope.path("bad.csv").write_bytes(b"id,name\n1,B\xecnh\n")  # cp1252, not UTF-8
+    bad = run("ws.attach", workspace="w", scope="inbox", pattern="bad.csv")
+    assert code(bad) == "INPUT_UNREADABLE"
 
 
 def test_rebuild_from_workspace_toml_gives_the_same_results(run, home, ws):
