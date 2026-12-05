@@ -605,11 +605,14 @@ CREATE TABLE artifacts (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, bytes INTEG
 
 ### Task 2.14: Phase 2 acceptance (milestone 2)
 
-- [ ] Integration (`oracle` + `notebook` extra): init → profile + fake-keyring bind → extract `DEBOX_OWNER.CUSTOMERS` → workspace → notebook. Then **unset the keyring and password env** and run `nb.reproduce`; it succeeds offline.
-- [ ] Interrupted extract → no version; `clean_staging` cleans up; the cache tests pass.
-- [ ] `grep -r debox_reader_pw "$DEBOX_HOME"` finds nothing.
-- [ ] Every file written during the run sits under `files/`, `datasets/` or `artifacts/`.
-- [ ] Commit: `test: milestone 2 acceptance`.
+- [x] Integration (`oracle` + `notebook` extra): init → profile + fake-keyring bind → extract `DEBOX_OWNER.CUSTOMERS` → workspace → notebook. Then **unset the keyring and password env** and run `nb.reproduce`; it succeeds offline.
+- [x] Interrupted extract → no version; `clean_staging` cleans up; the cache tests pass.
+- [x] `grep -r debox_reader_pw "$DEBOX_HOME"` finds nothing.
+- [x] Every file written during the run sits under `files/`, `datasets/` or `artifacts/`.
+- [x] Commit: `test: milestone 2 acceptance`.
+
+  *As built:* `tests/integration/oracle/test_milestone2.py` (runs with `-m oracle`; the Oracle workflow now installs the `vault` and `notebook` extras too). In-memory keyring for the bind; before `nb.reproduce` the keyring is emptied, `DEBOX_ORACLE_PASSWORD` is unset and the kernel gets the failing keyring backend. The interrupted extract raises `KeyboardInterrupt` after the first real batch with cleanup disabled (a crash), so `clean_staging` has something to remove. "Every file under `files/`, `datasets/` or `artifacts/`" is checked as: every file under DEBOX_HOME is a declared state item (`classify`), and the source tree gains no untracked files.
+
 
 ---
 
