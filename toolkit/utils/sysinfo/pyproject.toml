@@ -1,0 +1,17 @@
+[project]
+name = "kit-sysinfo"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["psutil>=6,<8"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "System facts"
+summary = "Print OS, CPU, memory, disks, network, Python, Java, ODBC, Oracle client, proxy and CA facts."
+engine = "system"
+script = "sysinfo.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "system", "host", "support"]

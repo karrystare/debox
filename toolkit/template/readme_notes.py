@@ -420,6 +420,18 @@ NOTES: dict[str, list[str]] = {
 
 # Notes for utilities in toolkit/utils, same rules as NOTES.
 UTIL_NOTES: dict[str, list[str]] = {
+    "sysinfo": [
+        "**For a ticket:** `./run.sh --json > facts.json` and attach it; run it on the working "
+        "and the broken machine and diff the two files.",
+        "**Safe to share:** proxy passwords are replaced by `***`. Host names, user name and IP "
+        "addresses are shown, so check before posting publicly.",
+        "**Java:** shows the `java` on PATH and JAVA_HOME separately; when they differ, tools "
+        "that use JAVA_HOME (Spark, Maven, many launchers) run another Java than your shell.",
+        "**ODBC:** on Windows the 64-bit drivers registered in the registry; on Linux and macOS "
+        "the sections of `odbcinst.ini`.",
+        "**Disks:** mounts under 1 GB (snap, squashfs) are left out; add a folder to "
+        "SYSINFO_PATHS to see the space where it lives.",
+    ],
     "certgen": [
         "**Self-signed or a local CA?** A self-signed certificate must be trusted one by one. "
         "For a team, make one CA (`--mode ca`), trust its `.crt` once on each machine, and sign "
