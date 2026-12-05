@@ -284,3 +284,68 @@ def test_old_name_reused_keeps_its_own_runs(stocked):
     scopes = {i["name"]: i["uses"] for i in ok(stocked("items.recent", kind="scope"))["items"]}
     assert scopes["finance/q3"] == 2  # create and ls after the rename
     assert scopes["finance/q3-old"] == 3  # create, ls and the rename itself
+
+
+# -- review findings ------------------------------------------------------------------------
+
+
+def test_rename_over_a_stale_mark(stocked):
+    ok(stocked("storage.create", scope="x"))
+    ok(stocked("items.set", kind="scope", name="x", pin=True))
+    ok(stocked("storage.delete", scope="x"))
+    ok(stocked("storage.rename", scope="finance/q3", new_name="x"))
+    got = ok(stocked("items.get", kind="scope", name="x"))
+    assert got["renamed_from"] == ["finance/q3"] and not got["pinned"]  # the stale pin is gone
+    ok(stocked("query.save", name="gone", engine="oracle", sql="SELECT 1 FROM dual"))
+    ok(stocked("items.set", kind="query", name="gone", pin=True))
+    ok(stocked("query.rename", name="orders", new_name="gone2"))
+    ok(stocked("items.set", kind="query", name="gone2", note="n"))
+    ok(stocked("query.rename", name="gone", new_name="orders"))
+
+
+def test_failed_move_leaves_nothing_half_done(stocked, home, monkeypatch):
+    import os
+
+    ok(stocked("storage.create", scope="finance/q3/raw"))
+
+    def locked(src, dst):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(os, "rename", locked)
+    out = stocked("storage.rename", scope="finance/q3", new_name="new/q3")
+    assert out.result.errors[0].code == "SCOPE_MOVE_FAILED"
+    monkeypatch.undo()
+    assert Scope(home, "finance/q3/raw").record_path.exists()
+    assert not Scope(home, "new").record_path.exists() and not (home / "files/new/q3").exists()
+
+
+def test_profile_marks_follow_vault_renames_and_aliases(stocked):
+    ok(stocked("items.set", kind="profile", name="dev", pin=True))
+    ok(stocked("vault.rename", name="dev", new_name="dev2"))
+    assert ok(stocked("items.get", kind="profile", name="dev2"))["pinned"]
+    ok(stocked("items.archive", kind="profile", name="dev"))  # the old name is an alias
+    assert ok(stocked("items.recent", kind="profile"))["items"] == []
+
+
+def test_native_archive_hides_too(stocked):
+    ok(stocked("storage.mark", scope="finance/q3", status="archived"))
+    ok(stocked("vault.archive", name="dev"))
+    names = {(i["kind"], i["name"]) for i in ok(stocked("items.recent"))["items"]}
+    assert ("scope", "finance/q3") not in names and ("profile", "dev") not in names
+    found = {(i["kind"], i["name"]) for i in ok(stocked("items.find", text="dev"))["items"]}
+    assert ("profile", "dev") not in found
+
+
+def test_undo_archive_restores_previous_status(stocked, home):
+    ok(stocked("storage.mark", scope="finance/q3", status="done"))
+    ok(stocked("items.archive", kind="scope", name="finance/q3"))
+    ok(stocked("items.archive", kind="scope", name="finance/q3", undo=True))
+    assert Scope(home, "finance/q3").record()["status"] == "done"
+
+
+def test_workspace_names_stay_inside_home(stocked, tmp_path):
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "workspace.toml").write_text('description = "outside"\n', encoding="utf-8")
+    out = stocked("items.get", kind="workspace", name=str(outside))
+    assert out.result.errors[0].code == "ITEM_NOT_FOUND"

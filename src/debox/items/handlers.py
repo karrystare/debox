@@ -42,6 +42,15 @@ class ItemsHandler(Handler):
         if "kind" in params:
             core.check_kind(params["kind"])
         self.home = paths.home(self.context.settings)
+        if params.get("kind") == "profile":  # marks are kept under the current name
+            params = {
+                **params,
+                **{
+                    k: core.canonical(self.home, "profile", params[k])
+                    for k in ("name", "new")
+                    if k in params
+                },
+            }
         return self.run(params)
 
     def run(self, params: Mapping[str, Any]) -> Outcome:
@@ -90,7 +99,7 @@ class GetHandler(ItemsHandler):
         kind, name = params["kind"], params["name"]
         report = {
             **core.describe(self.home, kind, name),
-            **core._mark_view(core.marks(self.home).get((kind, name))),
+            **core.mark_view(core.marks(self.home).get((kind, name))),
             **core.last_use(self.home, kind, name),
             "renamed_from": core.renamed_from(self.home, kind, name),
             "supersedes": core.supersedes(self.home, kind, name),

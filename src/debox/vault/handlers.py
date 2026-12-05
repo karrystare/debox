@@ -62,7 +62,7 @@ class VaultHandler(Handler):
         if "tags" in params and not _is_strings(params["tags"]):
             raise _invalid("INVALID_PARAMS", "tags must be a list of strings")
         self.run_id = request.run_id
-        home = paths.home(self.context.settings)
+        self.home = home = paths.home(self.context.settings)
         with ProfileStore.open(home) as store:
             return self.run(store, params)
 
@@ -172,7 +172,20 @@ class RenameHandler(VaultHandler):
     requires = frozenset({"name", "new_name"})
 
     def run(self, store, params):
-        return _one(store, store.rename(params["name"], params["new_name"]))
+        from debox.items import core as items
+        from debox.registry.db import open_registry
+        from debox.state.sqlite import transaction
+
+        old = store.get(params["name"]).name
+        profile = store.rename(params["name"], params["new_name"])
+        if profile.name != old and (self.home / "state").is_dir():  # marks follow the name
+            con = open_registry(self.home)
+            try:
+                with transaction(con):
+                    items.record_rename(con, "profile", old, profile.name)
+            finally:
+                con.close()
+        return _one(store, profile)
 
 
 class CloneHandler(VaultHandler):

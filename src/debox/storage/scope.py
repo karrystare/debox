@@ -147,6 +147,24 @@ class Scope:
             raise _invalid("INVALID_PARAMS", f"status must be one of {', '.join(STATUSES)}")
         self._write_record({**self.record(), "status": status, "updated_at": _now()})
 
+    def archive(self, *, undo: bool = False) -> None:
+        """Status ``archived``; undo puts back the status it had before."""
+        record = self.record()
+        if undo:
+            if record.get("status") == "archived":
+                status = record.pop("status_before_archive", "open")
+                self._write_record({**record, "status": status, "updated_at": _now()})
+        elif record.get("status") != "archived":
+            before = record.get("status", "open")
+            self._write_record(
+                {
+                    **record,
+                    "status": "archived",
+                    "status_before_archive": before,
+                    "updated_at": _now(),
+                }
+            )
+
     def set_kind(self, kind: str) -> None:
         if kind not in KINDS:
             raise _invalid("INVALID_PARAMS", f"kind must be one of {', '.join(KINDS)}")
@@ -341,20 +359,34 @@ def rename(scope: Scope, new_name: str) -> Scope:
     if (project := project_ancestor(target)) is not None:
         raise _invalid("INSIDE_PROJECT", f"{project.name} is a project; it holds plain folders.")
     records = {s.name: s.record() for s in moving}
+    # os.rename only: shutil.move would copy then delete, and a locked file or another
+    # device would leave two half copies. Refuse instead, and undo what was done.
+    old_state = home / PROJECTS_DIR / scope.name
+    new_state = home / PROJECTS_DIR / target.name
+    done: list[tuple[Path, Path]] = []
+    try:
+        target.root.parent.mkdir(parents=True, exist_ok=True)
+        if scope.root.exists():
+            os.rename(scope.root, target.root)
+            done.append((target.root, scope.root))
+        if old_state.exists():
+            new_state.parent.mkdir(parents=True, exist_ok=True)
+            os.rename(old_state, new_state)
+            done.append((new_state, old_state))
+    except OSError as exc:
+        for moved, back in reversed(done):
+            os.rename(moved, back)
+        raise _invalid(
+            "SCOPE_MOVE_FAILED",
+            f"Could not move {scope.name} ({type(exc).__name__}): close files open in it; "
+            "a scope cannot move to another drive.",
+        ) from exc
+    target.root.mkdir(parents=True, exist_ok=True)
     parts = target.name.split("/")
     for depth in range(1, len(parts)):  # parents exist as scopes too, as in open_scope
         parent = Scope(home, "/".join(parts[:depth]))
         if not parent.record_path.exists():
             parent._write_record({"status": "open", "created_at": _now()})
-    target.root.parent.mkdir(parents=True, exist_ok=True)
-    if scope.root.exists():
-        shutil.move(scope.root, target.root)  # os.rename, or copy and delete across devices
-    else:
-        target.root.mkdir()
-    state = home / PROJECTS_DIR / scope.name
-    if state.exists():
-        (home / PROJECTS_DIR / target.name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(state, home / PROJECTS_DIR / target.name)
     for name, record in records.items():
         Scope(home, target.name + name[len(scope.name) :])._write_record(
             {**record, "updated_at": _now()}

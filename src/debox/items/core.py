@@ -115,10 +115,11 @@ def recent(
                 )
                 entry["uses"] += 1
         marks = _all_marks(con)
+    hidden = set() if archived else _archived(home, marks)
     out = []
     for entry in seen.values():
-        entry.update(_mark_view(marks.get((entry["kind"], entry["name"]))))
-        if archived or not entry["archived_at"]:
+        entry.update(mark_view(marks.get((entry["kind"], entry["name"]))))
+        if (entry["kind"], entry["name"]) not in hidden:
             out.append(entry)
     return out[:limit]
 
@@ -193,6 +194,12 @@ def _resolver(home: Path, con: sqlite3.Connection):
 def record_rename(con: sqlite3.Connection, kind: str, old: str, new: str) -> None:
     """Move marks to the new name (a scope's children too) and remember the rename so run
     history under the old name still counts. Call inside the caller's transaction."""
+    # the target does not exist, so marks already under its name are stale leftovers
+    con.execute(
+        "DELETE FROM item_marks WHERE kind = ?1 AND (name = ?2 OR "
+        "(?1 = 'scope' AND substr(name, 1, length(?2) + 1) = ?2 || '/'))",
+        (kind, new),
+    )
     rows = con.execute(
         "SELECT name FROM item_marks WHERE kind = ?1 AND (name = ?2 OR "
         "(?1 = 'scope' AND substr(name, 1, length(?2) + 1) = ?2 || '/'))",
@@ -224,6 +231,29 @@ def renamed_from(home: Path, kind: str, name: str) -> list[str]:
                 (kind, name),
             )
         ]
+
+
+def canonical(home: Path, kind: str, name: str) -> str:
+    """A profile alias or id -> the profile's current name; other kinds as given."""
+    return _profile_names(home).get(name, name) if kind == "profile" else name
+
+
+def _archived(home: Path, all_marks: Mapping[tuple[str, str], Mapping]) -> set[tuple[str, str]]:
+    """Archived by a mark, by scope status, or in the vault."""
+    from debox.storage.scope import all_scopes
+    from debox.vault.profiles import VAULT_FILE, ProfileStore
+
+    out = {key for key, mark in all_marks.items() if mark.get("archived_at")}
+    out |= {("scope", s.name) for s in all_scopes(home) if s.record().get("status") == "archived"}
+    if (Path(home) / VAULT_FILE).exists():
+        with ProfileStore.open(Path(home), create=False) as store:
+            out |= {
+                ("profile", r[0])
+                for r in store.con.execute(
+                    "SELECT name FROM profiles WHERE archived_at IS NOT NULL"
+                )
+            }
+    return out
 
 
 def _profile_names(home: Path) -> dict[str, str]:
@@ -290,7 +320,7 @@ def set_mark(
             )
     finally:
         con.close()
-    return _mark_view(row)
+    return mark_view(row)
 
 
 def archive(home: Path, kind: str, name: str, *, undo: bool = False) -> dict[str, Any]:
@@ -322,7 +352,7 @@ def _native_archive(home: Path, kind: str, name: str, *, undo: bool) -> None:
     if kind == "scope":
         from debox.storage.scope import Scope
 
-        Scope(home, name).mark("open" if undo else "archived")
+        Scope(home, name).archive(undo=undo)
     elif kind == "profile":
         from debox.vault.profiles import ProfileStore
 
@@ -342,7 +372,7 @@ def _all_marks(con: sqlite3.Connection) -> dict[tuple[str, str], dict[str, Any]]
     }
 
 
-def _mark_view(row: Mapping[str, Any] | None) -> dict[str, Any]:
+def mark_view(row: Mapping[str, Any] | None) -> dict[str, Any]:
     row = row or {}
     return {
         "pinned": bool(row.get("pinned")),
@@ -473,10 +503,11 @@ def find(
         if matches(mark.get("note"), mark.get("category")):
             hits.setdefault((kind, name), None)
     rows = [
-        {"kind": k, "name": n, "summary": s, **_mark_view(all_marks.get((k, n)))}
+        {"kind": k, "name": n, "summary": s, **mark_view(all_marks.get((k, n)))}
         for (k, n), s in hits.items()
     ]
-    rows = [r for r in rows if archived or not r["archived_at"]]
+    hidden = set() if archived else _archived(home, all_marks)
+    rows = [r for r in rows if (r["kind"], r["name"]) not in hidden]
     rows.sort(key=lambda r: (not r["pinned"], KINDS.index(r["kind"]), r["name"]))
     return rows[:limit]
 
@@ -486,7 +517,7 @@ def listing(
 ) -> list[dict[str, Any]]:
     rows = []
     for (k, n), mark in marks(home).items():
-        view = _mark_view(mark)
+        view = mark_view(mark)
         if kind is not None and k != kind:
             continue
         if category is not None and view["category"] != " ".join(category.lower().split()):
@@ -518,6 +549,10 @@ def _profile(home: Path, name: str) -> dict[str, Any] | None:
 
 
 def _workspace(home: Path, name: str) -> dict[str, Any] | None:
+    from debox.datasets.publish import DATASET_NAME
+
+    if not DATASET_NAME.match(name):  # workspace names; also keeps the path inside home
+        return None
     path = home / "workspaces" / name / "workspace.toml"
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))

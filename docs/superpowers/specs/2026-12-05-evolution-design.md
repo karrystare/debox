@@ -40,7 +40,7 @@ Work grows and changes shape. The owner wants to rename, regroup, retire and rep
 **`storage.rename`** (in `storage/handlers.py`, using a new `scope.rename(home, old, new)`):
 1. Check both names, that `new` and its folder don't exist, that it isn't the old scope or inside it, and the nesting rules.
 2. Refuse when any project being moved is running (`projects.busy`).
-3. `os.replace` the folder, which falls back to `shutil.move` across devices. Create missing parent records, then rename the records of the scope and its children, then `state/projects/<old>` → `<new>`.
+3. `os.rename` the folder and then the project state, rolling back on error. A locked file or another drive gives `SCOPE_MOVE_FAILED`, because a copy-then-delete fallback could leave two half copies. Create missing parent records, then rename the records of the scope and its children, then `state/projects/<old>` → `<new>`.
 4. Update `item_marks` (kind `scope`, the name and every child), and add one `item_renames` row for the scope. Its children follow by prefix when reading.
 
 The report warns `VENV_MOVED` when a moved project has a `.venv`, because console scripts hold absolute paths; `storage sync` rebuilds it.

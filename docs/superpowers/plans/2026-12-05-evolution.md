@@ -26,3 +26,13 @@
   - rename chains;
   - an old name reused keeps its own runs.
 - [x] README paragraph.
+
+### Task 2: review findings
+
+- [x] Stale marks at a rename target are dropped first; they used to fail the rename after the files had moved.
+- [x] Scope rename uses `os.rename` only and rolls back on error, so nothing is left half moved. A locked file or a move to another drive is refused with `SCOPE_MOVE_FAILED`.
+- [x] `vault.rename` moves the profile's marks; `items.*` resolve profile aliases to the current name.
+- [x] `recent` and `find` also hide scopes archived with `storage mark` and profiles archived with `vault.archive`.
+- [x] Undoing an archive restores the scope's previous status.
+- [x] Workspace names are checked before reading `workspace.toml`.
+- [x] A test for each.
