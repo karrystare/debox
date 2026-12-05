@@ -908,7 +908,7 @@ def write_results(out: Path, files: dict[str, ResultSet]) -> None:
     try:
         for name, result in files.items():
             with (staging / name).open("w", encoding="utf-8", newline="") as handle:
-                writer = csv.writer(handle)
+                writer = csv.writer(handle, lineterminator="\n")
                 writer.writerow(result.columns)
                 writer.writerows([cell(v) for v in row] for row in result.rows)
         if out.exists():
@@ -919,7 +919,15 @@ def write_results(out: Path, files: dict[str, ResultSet]) -> None:
 
 
 def first_line(exc: BaseException) -> str:
-    return ((str(exc).strip().splitlines() or [type(exc).__name__])[0])[:300]
+    # pymssql puts the message in the args as bytes; str() would show their repr.
+    if any(isinstance(arg, bytes) for arg in exc.args):
+        text = " ".join(
+            arg.decode("utf-8", "replace") if isinstance(arg, bytes) else str(arg)
+            for arg in exc.args
+        )
+    else:
+        text = str(exc)
+    return ((text.strip().splitlines() or [type(exc).__name__])[0])[:300]
 
 
 def run_one(con: Any, statement: Statement, max_rows: int) -> tuple[list[ResultSet], int]:

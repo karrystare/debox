@@ -283,3 +283,16 @@ def test_postgres_continue_uses_savepoints(monkeypatch, capsys):
         "SAVEPOINT sqlrun_3", "update a set x = 1", "RELEASE SAVEPOINT sqlrun_3",
     ]  # fmt: skip
     assert "s3cret" not in str(data)
+
+
+def test_csv_lines_end_with_lf(tmp_path, capsys):
+    _, environ = db(tmp_path)
+    out = tmp_path / "res"
+    code, _, _ = run_util(sr, ["--sql", "select 5 as total", "--out", str(out)], environ, capsys)
+    assert code == 0 and (out / "001.csv").read_bytes() == b"total\n5\n"
+
+
+def test_first_line_decodes_driver_bytes():
+    exc = RuntimeError(208, b"Invalid object name 'x'.DB-Lib error message 20018\nGeneral error\n")
+    assert sr.first_line(exc) == "208 Invalid object name 'x'.DB-Lib error message 20018"
+    assert sr.first_line(RuntimeError("line one\nline two")) == "line one"
