@@ -190,6 +190,10 @@ class DatabaseAdapter(ABC):
     extract: BatchReader | None = None
     ddl: DdlExporter | None = None
 
+    def driver_version(self) -> str | None:
+        """The driver's version, part of the extraction cache key. ``None`` if unknown."""
+        return None
+
     @abstractmethod
     def check_driver(self) -> None:
         """Raise ``HandlerError(UNSUPPORTED, "DRIVER_MISSING", ...)`` if the driver is absent."""

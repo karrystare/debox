@@ -163,6 +163,19 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     extract.add_argument(
         "--dry-run", action="store_true", help="show the plan and column types; fetch nothing"
     )
+    extract.add_argument(
+        "--reuse",
+        action="store_true",
+        help="reuse the newest identical, intact version instead of extracting again",
+    )
+    extract.add_argument("--ttl", help="with --reuse: only versions newer than this (24h, 7d)")
+    extract.add_argument(
+        "--freshness-sql",
+        help="with --reuse: a one-value query (no binds) that must return what it did before",
+    )
+    extract.add_argument(
+        "--verify", action="store_true", help="with --reuse: re-hash files, not just sizes"
+    )
     extract.set_defaults(build=_extract_request)
 
     ddl = commands.add_parser(
@@ -202,7 +215,13 @@ def _extract_request(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
         "exclude_columns": args.exclude_columns,
         "dry_run": args.dry_run,
     }
+    if args.reuse:
+        params["reuse"] = True
+    if args.verify:
+        params["verify"] = True
     for key in (
+        "ttl",
+        "freshness_sql",
         "table",
         "sql",
         "where",

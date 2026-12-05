@@ -590,10 +590,18 @@ CREATE TABLE artifacts (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, bytes INTEG
 
 ### Task 2.13: Explainable extraction cache
 
-- [ ] Cache components are stored in the additive manifest field `source.cache`: `profile_id`, `user`, `classification`, `platform`, `extractor` (debox + driver version), `query_hash` or `{table, columns, where}`, `bind_hashes`, limits, type-policy options. `cache_key` = sha256 of the canonical JSON.
-- [ ] `db.extract --reuse [--ttl 24h] [--freshness-sql F]` takes the newest version with the same key that is not expired, is inside the TTL, and passes a quick validate (`--verify` re-hashes). The current `describe` schema must equal the manifest columns, and a freshness probe value must equal the stored one.
-- [ ] A miss names its first reason: `PARAMS_CHANGED:<bind>`, `AUTH_SCOPE_CHANGED`, `CLASSIFICATION_CHANGED`, `SCHEMA_CHANGED:<col>`, `SOURCE_CHANGED`, `EXPIRED`, `INTEGRITY_FAILED`, `EXTRACTOR_CHANGED`. It is reported in `report.cache`.
-- [ ] Commit: `feat: explainable extraction cache`.
+- [x] Cache components are stored in the additive manifest field `source.cache`: `profile_id`, `user`, `classification`, `platform`, `extractor` (debox + driver version), `query_hash` or `{table, columns, where}`, `bind_hashes`, limits, type-policy options. `cache_key` = sha256 of the canonical JSON.
+- [x] `db.extract --reuse [--ttl 24h] [--freshness-sql F]` takes the newest version with the same key that is not expired, is inside the TTL, and passes a quick validate (`--verify` re-hashes). The current `describe` schema must equal the manifest columns, and a freshness probe value must equal the stored one.
+- [x] A miss names its first reason: `PARAMS_CHANGED:<bind>`, `AUTH_SCOPE_CHANGED`, `CLASSIFICATION_CHANGED`, `SCHEMA_CHANGED:<col>`, `SOURCE_CHANGED`, `EXPIRED`, `INTEGRITY_FAILED`, `EXTRACTOR_CHANGED`. It is reported in `report.cache`.
+- [x] Commit: `feat: explainable extraction cache`.
+
+  *As built:*
+  - **Recorded on every extract** (with or without `--reuse`): `source.cache = {key, components, truncated[, freshness]}`; the index stores `cache_key`. Components: `platform`, `profile_id`, `user` (upper-cased), `classification` (from the vault profile), `extractor` (`{debox, driver}`, new `DatabaseAdapter.driver_version()`), `query_hash` of the final planned SQL (covers table, columns, where and the pushed-down limit), `bind_hashes`, and `options` (`max_rows`, `max_bytes`, `run_date`, type-policy options; not `call_timeout`).
+  - **Reuse order:** newest same-key version → `EXPIRED` (marked expired, or older than `--ttl`) → `INCOMPLETE` (truncated versions are never reused) → `INTEGRITY_FAILED` (sizes; `--verify` re-hashes) → `SCHEMA_CHANGED:<col>` (current plan columns vs manifest) → freshness (`SOURCE_CHANGED`, or `NO_FRESHNESS_RECORDED` when the old version had no probe).
+  - **No same-key version:** the reason compares with the newest keyed version in this order: `AUTH_SCOPE_CHANGED`, `CLASSIFICATION_CHANGED`, `EXTRACTOR_CHANGED`, `PARAMS_CHANGED:<option>`, `PARAMS_CHANGED:<bind>`, `PARAMS_CHANGED:query`; `NO_PREVIOUS_VERSION` if there is none.
+  - **Freshness probe** runs through the adapter's reader (`plan_query` + first batch, no binds) and stores `{sql_hash, value}` as text. A probe failure is `FRESHNESS_FAILED`.
+  - `report.cache = {requested, hit, key, reason}`. A hit returns the existing version in the usual report shape; no new version is written.
+
 
 ### Task 2.14: Phase 2 acceptance (milestone 2)
 

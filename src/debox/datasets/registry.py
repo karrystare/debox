@@ -47,10 +47,11 @@ class DatasetIndex:
             )
             self.con.execute(
                 "INSERT INTO dataset_versions (version_id, dataset, version, run_id, format, path, "
-                "row_count, bytes, manifest_sha256, extracted_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (version_id) DO UPDATE SET "
+                "row_count, bytes, manifest_sha256, extracted_at, cache_key) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (version_id) DO UPDATE SET "
                 "path = excluded.path, row_count = excluded.row_count, bytes = excluded.bytes, "
-                "manifest_sha256 = excluded.manifest_sha256",  # expired_at survives a re-index
+                "manifest_sha256 = excluded.manifest_sha256, cache_key = excluded.cache_key",
+                # expired_at survives a re-index
                 (
                     manifest.version_id,
                     manifest.dataset,
@@ -62,6 +63,7 @@ class DatasetIndex:
                     manifest.size_bytes,
                     sha256_file(directory / MANIFEST_FILENAME),
                     manifest.extracted_at.isoformat(),
+                    (manifest.source.cache or {}).get("key"),
                 ),
             )
             for input_id in manifest.source.input_version_ids:
@@ -233,6 +235,24 @@ class DatasetIndexer:
             DatasetIndex(con, home).index(directory)
         finally:
             con.close()
+
+    def versions(self, settings: Mapping[str, Any] | None, dataset: str) -> list[dict[str, Any]]:
+        """Indexed versions of ``dataset``, newest first, with absolute ``path``."""
+        home = Path(self._home) if self._home is not None else paths.home(settings)
+        if not (home / "state").is_dir():
+            return []
+        con = open_registry(home)
+        try:
+            rows = con.execute(
+                "SELECT * FROM dataset_versions WHERE dataset = ? ORDER BY version DESC",
+                (dataset,),
+            ).fetchall()
+        finally:
+            con.close()
+        return [
+            {**_version(r), "cache_key": r["cache_key"], "path": str(home / r["path"])}
+            for r in rows
+        ]
 
 
 def _version(row: sqlite3.Row) -> dict[str, Any]:

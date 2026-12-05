@@ -52,6 +52,7 @@ class SourceReference:
     query_hash: str | None = None
     run_date: str | None = None
     input_version_ids: tuple[str, ...] = ()
+    cache: dict[str, Any] | None = None  # additive: extraction cache key and components
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
@@ -60,6 +61,8 @@ class SourceReference:
                 out[key] = getattr(self, key)
         if self.input_version_ids:
             out["input_version_ids"] = list(self.input_version_ids)
+        if self.cache is not None:
+            out["cache"] = self.cache
         return out
 
     @classmethod
@@ -74,6 +77,7 @@ class SourceReference:
             query_hash=optional(data, "query_hash", str, where),
             run_date=optional(data, "run_date", str, where),
             input_version_ids=tuple(optional(data, "input_version_ids", list, where, default=[])),
+            cache=optional(data, "cache", dict, where),
         )
 
 

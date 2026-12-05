@@ -70,6 +70,13 @@ class OracleAdapter(DatabaseAdapter):
         self.extract = OracleBatchReader()
         self.ddl = OracleDdlExporter()
 
+    def driver_version(self) -> str | None:
+        try:
+            import oracledb
+        except ImportError:
+            return None
+        return f"oracledb {oracledb.__version__}"
+
     def check_driver(self) -> None:
         try:
             import oracledb  # noqa: F401

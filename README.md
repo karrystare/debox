@@ -68,6 +68,10 @@ Every published dataset version is indexed. `debox dataset list|search|show|prev
 annotate|expire` find and inspect them (`customers`, `customers@2` or a version id), and
 `debox dataset rebuild` re-creates the index from the manifests on disk.
 
+`debox db extract ... --reuse [--ttl 24h] [--freshness-sql "SELECT max(updated_at) FROM t"]`
+returns the newest identical, intact version instead of extracting again. When it cannot,
+`report.cache.reason` says why (for example `PARAMS_CHANGED:run_date` or `SCHEMA_CHANGED:AMOUNT`).
+
 `debox ws create|attach|sql|materialize|load-file|export` is a DuckDB workbench. A
 workspace pins exact dataset versions and scope files in `workspace.toml`; `ws sql` is
 read-only and can only see files in DEBOX_HOME. Deleting `workspace.duckdb` loses nothing:

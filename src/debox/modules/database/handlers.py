@@ -32,7 +32,7 @@ import re
 import shutil
 import threading
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
@@ -42,7 +42,9 @@ from debox.datasets.publish import DatasetWriter, check_dataset_name, parquet_mo
 from debox.runtime import Handler, HandlerContext, HandlerError, Outcome, Request
 from debox.state import paths
 from debox.state.guard import ensure_outside_worktree
+from debox.storage.scope import parse_age
 
+from . import cache
 from .adapter import (
     CATALOG,
     CONNECTION_TEST,
@@ -81,11 +83,15 @@ class DatasetIndexHook(Protocol):
 
     def index(self, settings: Mapping[str, Any], directory: Path) -> None: ...
 
+    def versions(self, settings: Mapping[str, Any], dataset: str) -> list[dict[str, Any]]: ...
+
 
 class ProfileParams(dict):
-    """Merged request params. ``secret_ref`` rides along as an attribute, never a param."""
+    """Merged request params. Profile facts ride along as attributes, never as params."""
 
     secret_ref: str | None = None
+    profile_id: str | None = None
+    classification: str | None = None
 
 
 def register(
@@ -180,6 +186,8 @@ class DatabaseHandler(Handler):
         )
         if "password_env" not in params:  # an explicit env var wins over the keyring
             merged.secret_ref = profile.secret_ref
+        merged.profile_id = getattr(profile, "id", None)
+        merged.classification = getattr(profile, "classification", None)
         return merged
 
     def _adapter(self, params: Mapping[str, Any]) -> tuple[DatabaseAdapter, Any]:
@@ -539,6 +547,10 @@ class ExtractHandler(DatabaseHandler):
             "call_timeout",
             "run_date",
             "dry_run",
+            "reuse",
+            "ttl",
+            "freshness_sql",
+            "verify",
         }
     )
 
@@ -613,9 +625,99 @@ class ExtractHandler(DatabaseHandler):
                         "columns": [c.to_dict() for c in plan.columns],
                     },
                 )
+            spec["cache"] = self._cache_parts(adapter, params, spec, plan)
+            if spec["freshness_sql"] is not None:
+                spec["cache"]["freshness"] = self._freshness(
+                    adapter, settings, reader, connection, spec
+                )
+            if spec["reuse"]:
+                hit = self._reuse(spec, plan, target)
+                if hit is not None:
+                    return hit
             return self._extract(request, adapter, settings, reader, connection, plan, spec, home)
         finally:
             self._release(connection)
+
+    def _cache_parts(self, adapter, params, spec, plan) -> dict[str, Any]:
+        parts = cache.components(
+            platform=adapter.platform,
+            profile_id=getattr(params, "profile_id", None),
+            user=params.get("user"),
+            classification=getattr(params, "classification", None),
+            extractor={"debox": self.version, "driver": adapter.driver_version()},
+            sql=plan.sql,
+            binds=plan.binds,
+            options={
+                "max_rows": spec["max_rows"],
+                "max_bytes": spec["max_bytes"],
+                "run_date": spec["run_date"],
+                **{k: v for k, v in spec["options"].items() if k != "call_timeout"},
+            },
+        )
+        return {"key": cache.key_of(parts), "components": parts}
+
+    def _freshness(self, adapter, settings, reader, connection, spec) -> dict[str, Any]:
+        """Run the freshness probe (no binds) and keep its first value, as text."""
+        sql = spec["freshness_sql"]
+        try:
+            probe = reader.plan_query(connection, sql, binds={}, options={})
+            batches = reader.batches(connection, probe, 1)
+            with contextlib.closing(batches):
+                first = next(iter(batches), None)
+        except Exception as exc:  # noqa: BLE001
+            raise HandlerError(
+                ErrorCategory.EXECUTION,
+                "FRESHNESS_FAILED",
+                adapter.diagnose(exc, settings).to_issue("FRESHNESS_FAILED").message,
+            ) from exc
+        value = None
+        if first is not None and first.num_rows and first.num_columns:
+            value = first.column(0)[0].as_py()
+        return {"sql_hash": hashlib.sha256(sql.encode()).hexdigest(), "value": str(value)}
+
+    def _reuse(self, spec, plan, target) -> Outcome | None:
+        """An outcome for a reusable version, or ``None`` with ``spec['reuse_miss']`` set."""
+        info = spec["cache"]
+        versions = (
+            self._datasets.versions(self.context.settings, spec["dataset"])
+            if self._datasets is not None
+            else []
+        )
+        manifest, directory, reason = cache.find(
+            versions,
+            key=info["key"],
+            parts=info["components"],
+            ttl=spec["ttl"],
+            columns=plan.columns,
+            verify=spec["verify"],
+        )
+        stored = (manifest.source.cache or {}).get("freshness") if manifest else None
+        if manifest is not None and "freshness" in info and stored != info["freshness"]:
+            reason = "SOURCE_CHANGED" if stored else "NO_FRESHNESS_RECORDED"
+            manifest = None
+        if manifest is None:
+            spec["reuse_miss"] = reason
+            return None
+        return Outcome(
+            status=Status.SUCCESS,
+            target=target,
+            metrics={"rows": manifest.row_count, "columns": len(manifest.columns)},
+            artifacts=(
+                Artifact(
+                    "dataset", "parquet", f"datasets/{manifest.dataset}/{manifest.version_id}"
+                ),
+            ),
+            report={
+                "dataset": manifest.dataset,
+                "version": manifest.version,
+                "version_id": manifest.version_id,
+                "path": str(directory),
+                "row_count": manifest.row_count,
+                "truncated": False,
+                "columns": [c.to_dict() for c in manifest.columns],
+                "cache": {"requested": True, "hit": True, "key": info["key"], "reason": None},
+            },
+        )
 
     def _extract(self, request, adapter, settings, reader, connection, plan, spec, home):
         target = settings.result_target()
@@ -676,6 +778,7 @@ class ExtractHandler(DatabaseHandler):
                     connection=getattr(settings, "profile", None),
                     query_hash=hashlib.sha256(plan.sql.encode()).hexdigest(),
                     run_date=spec["run_date"],
+                    cache={**spec["cache"], "truncated": truncated},
                 ),
                 tool=self.name,
                 tool_version=self.version,
@@ -718,6 +821,12 @@ class ExtractHandler(DatabaseHandler):
                 "truncated": truncated,
                 "limit_pushed_down": plan.limit_pushed_down,
                 "columns": [c.to_dict() for c in plan.columns],
+                "cache": {
+                    "requested": spec["reuse"],
+                    "hit": False,
+                    "key": spec["cache"]["key"],
+                    "reason": spec.get("reuse_miss"),
+                },
             },
         )
 
@@ -930,7 +1039,15 @@ def _extract_spec(params: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(dry_run, bool):
         raise bad("dry_run must be true or false")
     columns = _strings(params, "columns") or None
+    for flag in ("reuse", "verify"):
+        if not isinstance(params.get(flag, False), bool):
+            raise bad(f"{flag} must be true or false")
+    ttl = text("ttl")
     return {
+        "reuse": params.get("reuse", False),
+        "verify": params.get("verify", False),
+        "ttl": timedelta(seconds=parse_age(ttl)) if ttl is not None else None,
+        "freshness_sql": text("freshness_sql"),
         "dataset": dataset,
         "table": table,
         "sql": sql,
