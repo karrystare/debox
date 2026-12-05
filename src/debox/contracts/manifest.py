@@ -53,6 +53,7 @@ class SourceReference:
     run_date: str | None = None
     input_version_ids: tuple[str, ...] = ()
     cache: dict[str, Any] | None = None  # additive: extraction cache key and components
+    files: dict[str, Any] | None = None  # additive: {scope_uri, inputs, format, options}
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
@@ -63,6 +64,8 @@ class SourceReference:
             out["input_version_ids"] = list(self.input_version_ids)
         if self.cache is not None:
             out["cache"] = self.cache
+        if self.files is not None:
+            out["files"] = self.files
         return out
 
     @classmethod
@@ -78,6 +81,7 @@ class SourceReference:
             run_date=optional(data, "run_date", str, where),
             input_version_ids=tuple(optional(data, "input_version_ids", list, where, default=[])),
             cache=optional(data, "cache", dict, where),
+            files=optional(data, "files", dict, where),
         )
 
 

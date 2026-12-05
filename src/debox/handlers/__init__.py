@@ -10,12 +10,17 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from debox.connectors import ConnectorRegistry
 from debox.datasets import handlers as dataset_handlers
 from debox.datasets.registry import DatasetIndexer
 from debox.handlers.system import ListOperations
 from debox.mapping import handlers as mapping_handlers
 from debox.modules.database import AdapterRegistry
 from debox.modules.database import handlers as database_handlers
+from debox.modules.files import FormatRegistry
+from debox.modules.files import handlers as file_handlers
+from debox.modules.transfer import TransportRegistry
+from debox.modules.transfer import handlers as transfer_handlers
 from debox.queries import handlers as query_handlers
 from debox.registry import handlers as registry_handlers
 from debox.runs import handlers as runs_handlers
@@ -38,10 +43,22 @@ def default_adapters() -> AdapterRegistry:
     return AdapterRegistry([OracleAdapter(), PostgresAdapter()])
 
 
+def default_transports() -> TransportRegistry:
+    """Every built-in transport. Libraries are only imported when used."""
+    return TransportRegistry([])
+
+
+def default_formats() -> FormatRegistry:
+    """Every built-in file format reader."""
+    return FormatRegistry([])
+
+
 def build_dispatcher(
     settings: Mapping[str, Any] | None = None,
     *,
     adapters: AdapterRegistry | None = None,
+    transports: TransportRegistry | None = None,
+    formats: FormatRegistry | None = None,
     profiles: database_handlers.ProfileResolver | None = None,
     storage: StorageProvider | None = None,
     runs: RunStore | None = None,
@@ -50,26 +67,32 @@ def build_dispatcher(
     hands out storage scopes and ``runs`` records run history (defaults: under
     ``DEBOX_HOME``)."""
     registry = adapters if adapters is not None else default_adapters()
+    transports = transports if transports is not None else default_transports()
+    formats = formats if formats is not None else default_formats()
+    storage = storage if storage is not None else StorageProvider()
+    profiles = profiles if profiles is not None else VaultResolver()
     run_store = runs if runs is not None else RunStore(settings=settings)
     dispatcher = Dispatcher(settings, run_store=run_store)
     dispatcher.register(ListOperations.name, lambda: ListOperations(dispatcher, registry))
     database_handlers.register(
         dispatcher,
         registry,
-        profiles if profiles is not None else VaultResolver(),
+        profiles,
         DatasetIndexer(),
     )
     dataset_handlers.register(dispatcher)
     workbench_handlers.register(dispatcher)
     state_init.register(dispatcher)
-    vault_handlers.register(dispatcher, registry)
+    vault_handlers.register(dispatcher, ConnectorRegistry(registry, transports))
     registry_handlers.register(dispatcher)
     query_handlers.register(dispatcher)
     mapping_handlers.register(dispatcher)
     runs_handlers.register(dispatcher, run_store)
-    storage_handlers.register(dispatcher, storage if storage is not None else StorageProvider())
+    storage_handlers.register(dispatcher, storage)
+    transfer_handlers.register(dispatcher, transports, profiles, storage)
+    file_handlers.register(dispatcher, formats, storage)
     toolkit_handlers.register(dispatcher)
     return dispatcher
 
 
-__all__ = ["build_dispatcher", "default_adapters"]
+__all__ = ["build_dispatcher", "default_adapters", "default_formats", "default_transports"]

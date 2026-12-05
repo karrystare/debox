@@ -810,12 +810,24 @@ Fetches land in a run scope that stays `open` until marked done, so nothing is d
 
 **Files:** `src/debox/modules/transfer/{adapter,handlers,cli}.py`, `src/debox/modules/files/{reader,handlers,cli}.py`, `src/debox/connectors.py`, tests.
 
-- [ ] `TransportAdapter` (platform, `connection_params`, `check_driver`, `resolve_settings`, `diagnose`) with capability components `PROBE` (stage-by-stage like `db.connection_test`), `LIST(settings, location, filters) -> [RemoteEntry{id, name, size, modified, kind}]` and `FETCH(settings, entry, dest: Path, resume)` (dest handed out by a scope). Pushing or uploading to remotes is out of scope (§6).
-- [ ] `FormatReader` with `SNIFF(path) -> confidence`, `DESCRIBE(path, options) -> columns + sheets/members`, `BATCHES(path, plan, size) -> Arrow batches`, and `MEMBERS(path)` for containers. Readers receive a plain `Path`.
-- [ ] A `ConnectorRegistry` gathers database adapters and transports. The vault (Task 2.3) checks profile params against it, so `vault add bank --platform sftp --param host=…` works the same way as for databases. Secrets (password, key passphrase, OAuth client secret, refresh token) live only in the keyring (Task 2.4).
-- [ ] Handlers: `transfer.test` (S1), `transfer.list` (S1: metadata), `transfer.fetch` (S2: data), `file.inspect` (S0: format, schema, 20-row sample, sheets or members) and `file.ingest` (S0: a scope file or glob → dataset version). `file.ingest` records `source = {scope_uri, input sha256 list, format, options}` in the manifest.
-- [ ] `transfer.fetch` writes to `<file>.part` and renames it on completion, verifies the size, appends `{remote id, size, modified, path}` to the scope's `fetched.jsonl`, and with `--skip-fetched` skips entries already fetched unchanged. Fetches are bounded by `--max-files` and `--max-bytes` and the free-disk check from `db.extract`.
-- [ ] Commit: `feat: transport and format connector interfaces`.
+- [x] `TransportAdapter` (platform, `connection_params`, `check_driver`, `resolve_settings`, `diagnose`) with capability components `PROBE` (stage-by-stage like `db.connection_test`), `LIST(settings, location, filters) -> [RemoteEntry{id, name, size, modified, kind}]` and `FETCH(settings, entry, dest: Path, resume)` (dest handed out by a scope). Pushing or uploading to remotes is out of scope (§6).
+- [x] `FormatReader` with `SNIFF(path) -> confidence`, `DESCRIBE(path, options) -> columns + sheets/members`, `BATCHES(path, plan, size) -> Arrow batches`, and `MEMBERS(path)` for containers. Readers receive a plain `Path`.
+- [x] A `ConnectorRegistry` gathers database adapters and transports. The vault (Task 2.3) checks profile params against it, so `vault add bank --platform sftp --param host=…` works the same way as for databases. Secrets (password, key passphrase, OAuth client secret, refresh token) live only in the keyring (Task 2.4).
+- [x] Handlers: `transfer.test` (S1), `transfer.list` (S1: metadata), `transfer.fetch` (S2: data), `file.inspect` (S0: format, schema, 20-row sample, sheets or members) and `file.ingest` (S0: a scope file or glob → dataset version). `file.ingest` records `source = {scope_uri, input sha256 list, format, options}` in the manifest.
+- [x] `transfer.fetch` writes to `<file>.part` and renames it on completion, verifies the size, appends `{remote id, size, modified, path}` to the scope's `fetched.jsonl`, and with `--skip-fetched` skips entries already fetched unchanged. Fetches are bounded by `--max-files` and `--max-bytes` and the free-disk check from `db.extract`.
+- [x] Commit: `feat: transport and format connector interfaces`.
+
+  *As built:* `src/debox/connectors.py`, `src/debox/modules/transfer/{adapter,handlers,cli}.py` and `src/debox/modules/files/{reader,handlers,cli}.py`. `build_dispatcher(transports=, formats=)`; the built-in registries are empty until 3.12.
+  - **`ConnectorHandler`** (moved out of `DatabaseHandler`) holds profile expansion, adapter lookup, settings and tracked connections; `db.*` and `transfer.*` both subclass it. `ConnectorRegistry` gives the vault one view over database and transport registries, so `vault add bank --platform <transport>` checks params the same way.
+  - **Transports** `connect()` returns a session, so one connection serves the listing and every fetch. Components are `connection_probe` / `lister` / `fetcher`. Errors go through `adapter.diagnose`.
+  - **`transfer.fetch`:**
+    - the default scope is a run scope `transfer/<date>/<run8>`;
+    - `fetched.jsonl` records also hold the file's sha256;
+    - per-file failures (e.g. `SIZE_MISMATCH`, with the `.part` kept for `--resume`) make the run `partial`;
+    - the disk check needs the known bytes plus 512 MiB free.
+  - **Readers** report problems through `warn(Issue)`. `batches` always yields at least one batch, so even an empty file has a schema. `file.ingest` writes one Parquet part per input; inputs that read with a different schema fail `SCHEMA_MISMATCH`. The manifest gets the additive `source.files` field.
+  - CLI: `debox transfer test|list|fetch --platform P --param k=v --path DIR --glob '*.csv'` and `debox file inspect|ingest SCOPE …`.
+
 
 ### Task 3.12: Local files, CSV and Parquet
 

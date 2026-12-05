@@ -1,7 +1,7 @@
 """``vault.*`` operations: manage connection profiles. Local only (S0).
 
 Params are checked against the platform adapter's ``connection_params``, which come
-from the ``AdapterRegistry`` injected by ``build_dispatcher``.
+from the ``ConnectorRegistry`` (databases and transports) injected by ``build_dispatcher``.
 """
 
 from __future__ import annotations
