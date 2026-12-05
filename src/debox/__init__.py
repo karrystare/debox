@@ -8,5 +8,6 @@ except PackageNotFoundError:  # running from a source tree without install
     __version__ = "0.0.0"
 
 from debox.api import run, session  # noqa: E402  (needs __version__ defined first)
+from debox.workbench.facade import OperationError, Workspace  # noqa: E402
 
-__all__ = ["__version__", "run", "session"]
+__all__ = ["OperationError", "Workspace", "__version__", "run", "session"]

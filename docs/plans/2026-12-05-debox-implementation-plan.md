@@ -557,8 +557,11 @@ CREATE TABLE artifacts (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, bytes INTEG
 
 ### Task 2.10: Python facade over the Dispatcher
 
-- [ ] `debox.Workspace(name)` methods (`extract`, `load_file`, `materialize`, `sql`, `export`) dispatch `ws.*` / `db.extract` through `debox.session(...)`, never core functions (`CLAUDE.md` rule). The test is the docs' worked example with a fake adapter.
-- [ ] Commit: `feat: Workspace facade`.
+- [x] `debox.Workspace(name)` methods (`extract`, `load_file`, `materialize`, `sql`, `export`) dispatch `ws.*` / `db.extract` through `debox.session(...)`, never core functions (`CLAUDE.md` rule). The test is the docs' worked example with a fake adapter.
+- [x] Commit: `feat: Workspace facade`.
+
+  *As built:* `from debox import Workspace` (also `OperationError`). Methods `extract` (dispatches `db.extract`, then `ws.attach` of the new version), `attach`, `load_file`, `materialize`, `sql` (returns rows), `export` (`dataset=` a view or `query=`), `show`, `close`; usable as a context manager. One `debox.session` per `Workspace`; a failed operation raises `OperationError` with the full result. `connection=` is a vault profile and `params=` are bind values, as in the docs' example. The test runs the worked example (CSV instead of xlsx, D14) and checks run history shows every call went through the Dispatcher.
+
 
 ### Task 2.11: Notebook template and recipes
 
@@ -1030,6 +1033,7 @@ Gaps found while building, kept here so none is lost. Tick an item when it is do
 | D11 | 2.8 | The CLI prints non-ASCII text as `\u` escapes (data is correct). `ensure_ascii=False` risks encoding errors on Windows consoles; needs a UTF-8 stdout check. | Small fix, any time |
 | D12 | 1.4 | Extract progress was deferred to 2.7 and is now done (rows and bytes per batch). | Done in 2.7 |
 | D13 | 3.19 | Verify the current status of EWS for Exchange Online before building the `owa` transport. | 3.19 |
+| D14 | 2.9 | `ws.load_file` and `ws.export` do not handle `.xlsx` yet (`UNSUPPORTED_FORMAT` with a hint). Needs `openpyxl`. | 3.15 (excel format) |
 
 ## R. Review log
 

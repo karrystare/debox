@@ -73,6 +73,9 @@ workspace pins exact dataset versions and scope files in `workspace.toml`; `ws s
 read-only and can only see files in DEBOX_HOME. Deleting `workspace.duckdb` loses nothing:
 `debox ws attach NAME --all` rebuilds it.
 
+From Python, `debox.Workspace("name")` wraps the same operations (`extract`, `load_file`,
+`materialize`, `sql`, `export`); every call still goes through the Dispatcher.
+
 ## Layout
 
 | Path | Contents |

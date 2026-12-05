@@ -107,6 +107,8 @@ class Workspace:
         import duckdb  # the 'data' extra; checked by the handlers
 
         try:
+            if read_only and not self.db_path.exists():  # read-only cannot create the file
+                duckdb.connect(str(self.db_path)).close()
             con = duckdb.connect(str(self.db_path), read_only=read_only)
         except (duckdb.IOException, duckdb.ConnectionException) as exc:
             raise HandlerError(
