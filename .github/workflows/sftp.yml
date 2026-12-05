@@ -1,0 +1,70 @@
+name: SFTP integration
+
+# Runs automatically only when SFTP-specific files change (the SFTP transport,
+# its fixture, its integration tests or this workflow). For changes to shared code that
+# SFTP relies on (transfer handlers, runtime, dependencies), start it by
+# hand: Actions -> SFTP integration -> Run workflow, or
+# `gh workflow run sftp.yml --ref <branch>`.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/debox/modules/transfer/types/sftp.py"
+      - "src/debox/modules/transfer/handlers.py"
+      - "connections/sftp/**"
+      - "tests/integration/sftp/**"
+      - ".github/workflows/sftp.yml"
+  pull_request:
+    paths:
+      - "src/debox/modules/transfer/types/sftp.py"
+      - "src/debox/modules/transfer/handlers.py"
+      - "connections/sftp/**"
+      - "tests/integration/sftp/**"
+      - ".github/workflows/sftp.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sftp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sftp:
+    name: SFTP integration
+    runs-on: ubuntu-latest
+    services:
+      sftp:
+        image: atmoz/sftp:alpine
+        env:
+          # user:password:uid:gid:dir. Throwaway password for the disposable container.
+          SFTP_USERS: debox:debox_sftp_pw:1001:100:upload
+        ports:
+          - 2222:22
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # See the test job: actions/checkout cannot fetch a SHA-256 repository.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+            fetch -q --depth=1 --no-tags origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install pinned environment
+        run: uv sync --locked --extra sftp --extra data
+      - name: Wait for the SFTP server
+        run: for i in $(seq 1 30); do nc -z localhost 2222 && break; sleep 1; done
+      - name: SFTP tests against the disposable server
+        env:
+          DEBOX_TEST_SFTP: localhost:2222
+        run: uv run pytest -m sftp

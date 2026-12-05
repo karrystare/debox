@@ -1,0 +1,10 @@
+# Disposable SFTP server for local development and tests (atmoz/sftp).
+# Never point debox tests at a shared or production server.
+services:
+  sftp:
+    image: atmoz/sftp:alpine
+    container_name: debox-sftp
+    ports:
+      - "${DEBOX_SFTP_PORT:-2222}:22"
+    # user:password:uid:gid:dir. Throwaway password for the disposable container only.
+    command: "debox:debox_sftp_pw:1001:100:upload"

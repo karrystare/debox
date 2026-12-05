@@ -65,8 +65,17 @@ class TransferHandler(ConnectorHandler):
         for key, value in (("location", location), ("pattern", pattern)):
             if value is not None and not isinstance(value, str):
                 raise _invalid("INVALID_PARAMS", f"{key} must be a string")
+        cutoff = _since(params.get("since"))
         entries = self._guarded(adapter, settings, lambda: lister.list(session, location, pattern))
-        return sorted((e for e in entries if e.kind == "file"), key=lambda e: e.name)
+        return sorted(
+            (
+                e
+                for e in entries
+                if e.kind == "file"
+                and (cutoff is None or e.modified is None or e.modified >= cutoff)
+            ),
+            key=lambda e: e.name,
+        )
 
 
 class TestHandler(TransferHandler):
@@ -109,13 +118,13 @@ class ListHandler(TransferHandler):
     name = "transfer.list"
     safety_tier = "S1"
     capability = LIST
-    extra_params = frozenset({"location", "pattern"})
+    extra_params = frozenset({"location", "pattern", "since"})
 
     def on_handle(self, request: Request) -> Outcome:
         params = self._params(request)
         adapter, _ = self._adapter(params)
         settings = self._settings(adapter, params)
-        session = self._connect(adapter, settings)
+        session = self._guarded(adapter, settings, lambda: self._connect(adapter, settings))
         try:
             entries = self._listing(adapter, settings, session, params)
         finally:
@@ -138,7 +147,16 @@ class FetchHandler(TransferHandler):
     safety_tier = "S2"  # reads file contents
     capability = FETCH
     extra_params = frozenset(
-        {"location", "pattern", "scope", "skip_fetched", "max_files", "max_bytes", "resume"}
+        {
+            "location",
+            "pattern",
+            "since",
+            "scope",
+            "skip_fetched",
+            "max_files",
+            "max_bytes",
+            "resume",
+        }
     )
 
     def on_handle(self, request: Request) -> Outcome:
@@ -152,7 +170,7 @@ class FetchHandler(TransferHandler):
         if params.get("scope") is not None and not isinstance(params["scope"], str):
             raise _invalid("INVALID_PARAMS", "scope must be a string")
         settings = self._settings(adapter, params)
-        session = self._connect(adapter, settings)
+        session = self._guarded(adapter, settings, lambda: self._connect(adapter, settings))
         try:
             entries = self._listing(adapter, settings, session, params)
             scope = self._storage.for_run(
@@ -294,3 +312,24 @@ def register(
 
 def _invalid(code: str, message: str) -> HandlerError:
     return HandlerError(ErrorCategory.INVALID_INPUT, code, message)
+
+
+def _since(value) -> str | None:
+    """``since`` (an age like ``7d`` or an ISO date/time) as an ISO-8601 UTC cutoff."""
+    from datetime import UTC, datetime, timedelta
+
+    from debox.storage.scope import parse_age
+
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise _invalid("INVALID_PARAMS", "since must be an age (7d) or an ISO date")
+    try:
+        when = datetime.now(UTC) - timedelta(seconds=parse_age(value))
+    except HandlerError:
+        try:
+            when = datetime.fromisoformat(value)
+        except ValueError as exc:
+            raise _invalid("INVALID_PARAMS", "since must be an age (7d) or an ISO date") from exc
+        when = when.replace(tzinfo=UTC) if when.tzinfo is None else when.astimezone(UTC)
+    return when.isoformat()

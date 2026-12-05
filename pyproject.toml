@@ -22,6 +22,9 @@ data = [
 vault = [
     "keyring>=25",  # OS keyring for profile secrets
 ]
+sftp = [
+    "paramiko>=3.5",  # transfer --platform sftp
+]
 toolkit = [
     "debox-kit",  # instant toolkit: `debox toolkit list|show|fetch` (toolkit/)
 ]
@@ -57,6 +60,7 @@ markers = [
     "integration: needs a disposable database or installed driver (not run in default CI)",
     "oracle: needs the disposable Oracle database (connections/oracle)",
     "postgres: needs the disposable PostgreSQL database (connections/postgres)",
+    "sftp: needs the disposable SFTP server (connections/sftp)",
 ]
 
 [tool.ruff]

@@ -19,7 +19,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ls = _command(commands, "list", "remote files under a location (metadata only)")
     _connection(ls)
     _where(ls)
-    ls.set_defaults(build=lambda a: ("transfer.list", _params(a, "location", "pattern")))
+    ls.set_defaults(build=lambda a: ("transfer.list", _params(a, "location", "pattern", "since")))
 
     fetch = _command(commands, "fetch", "copy remote files into a storage scope")
     _connection(fetch)
@@ -40,6 +40,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
                 a,
                 "location",
                 "pattern",
+                "since",
                 "scope",
                 "skip_fetched",
                 "resume",
@@ -66,6 +67,7 @@ def _connection(parser: argparse.ArgumentParser) -> None:
 def _where(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--path", dest="location", help="remote folder")
     parser.add_argument("--glob", dest="pattern", help="file name pattern, e.g. '*.csv'")
+    parser.add_argument("--since", help="only files modified since: an age (7d) or ISO date")
 
 
 def _params(args: argparse.Namespace, *keys: str) -> dict[str, Any]:

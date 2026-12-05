@@ -950,10 +950,18 @@ Fetches land in a run scope that stays `open` until marked done, so nothing is d
 
 **Extra:** `sftp = ["paramiko>=3.5"]`, imported lazily. **CI:** a path-filtered `sftp` job with an `atmoz/sftp` service container, like the Oracle job.
 
-- [ ] Profile params: `host`, `port`, `user`, `key_file` (a path; any passphrase is in the keyring), `host_key_sha256`, `base_dir`, `timeout`. A password, if used, is in the keyring.
-- [ ] **Host keys are verified, never auto-added.** A key is checked against `~/.ssh/known_hosts` and the profile's `host_key_sha256`. An unknown key fails `HOST_KEY_UNKNOWN`, showing the fingerprint and a `vault edit --param host_key_sha256=…` hint. A changed key fails `HOST_KEY_CHANGED` (PERMISSION).
-- [ ] `list` takes a glob and `--since`. `fetch` resumes `.part` files by offset, then verifies the size, and records the remote mtime. Errors are classified: auth, permission, missing path and transport.
-- [ ] Commit: `feat: SFTP transport`.
+- [x] Profile params: `host`, `port`, `user`, `key_file` (a path; any passphrase is in the keyring), `host_key_sha256`, `base_dir`, `timeout`. A password, if used, is in the keyring.
+- [x] **Host keys are verified, never auto-added.** A key is checked against `~/.ssh/known_hosts` and the profile's `host_key_sha256`. An unknown key fails `HOST_KEY_UNKNOWN`, showing the fingerprint and a `vault edit --param host_key_sha256=…` hint. A changed key fails `HOST_KEY_CHANGED` (PERMISSION).
+- [x] `list` takes a glob and `--since`. `fetch` resumes `.part` files by offset, then verifies the size, and records the remote mtime. Errors are classified: auth, permission, missing path and transport.
+- [x] Commit: `feat: SFTP transport`.
+
+  *As built:* `modules/transfer/types/sftp.py` (paramiko 5), `connections/sftp/` (atmoz/sftp on port 2222), `.github/workflows/sftp.yml`.
+  - Besides the keyring, `password_env` names an environment variable holding the password (or the key passphrase), as for databases.
+  - Host keys are checked before login, via `Transport.start_client` and `get_remote_server_key`. A pinned `host_key_sha256` wins over `known_hosts`, and `known_hosts` is never written.
+  - `since` (an age like `7d`, or an ISO date) is a generic `transfer.list` / `transfer.fetch` filter on the entry's modified time, so every transport has it.
+  - Connect errors now go through the adapter's `diagnose` too (`AUTH_FAILED`, `NOT_FOUND`, `PERMISSION_DENIED`, `TRANSPORT_FAILED`, `HOST_KEY_*`).
+  - Listing does not follow symlinks.
+
 
 ### Task 3.19: Exchange mail attachments (`owa`)
 
