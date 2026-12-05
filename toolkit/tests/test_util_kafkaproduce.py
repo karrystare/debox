@@ -32,8 +32,9 @@ class FakeProducer:
         self.topics = topics if topics is not None else {"orders": NS(error=None)}
         self.fail_every, self.sent, self.pending, self.config = fail_every, [], [], None
 
-    def list_topics(self, topic, timeout=None):
-        return NS(topics={k: v for k, v in self.topics.items() if k == topic})
+    def list_topics(self, topic=None, timeout=None):
+        assert topic is None, "naming the topic can auto-create it"
+        return NS(topics=self.topics)
 
     def produce(self, topic, value=None, key=None, headers=None, on_delivery=None, **extra):
         self.sent.append({"topic": topic, "value": value, "key": key, "headers": headers, **extra})

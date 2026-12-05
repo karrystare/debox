@@ -722,7 +722,8 @@ def make_producer(config: dict[str, Any]) -> Any:
 
 
 def check_topic(producer: Any, topic: str, timeout: float) -> None:
-    metadata = producer.list_topics(topic, timeout=timeout)
+    # Asking for one topic by name makes brokers with auto.create.topics.enable create it.
+    metadata = producer.list_topics(timeout=timeout)
     found = metadata.topics.get(topic)
     error = found.error if found is not None else None
     if found is None or (error is not None and "UNKNOWN_TOPIC" in str(error.name())):
