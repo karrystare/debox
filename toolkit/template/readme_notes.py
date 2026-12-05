@@ -420,6 +420,18 @@ NOTES: dict[str, list[str]] = {
 
 # Notes for utilities in toolkit/utils, same rules as NOTES.
 UTIL_NOTES: dict[str, list[str]] = {
+    "uuidulid": [
+        "**Which version for database keys?** v7 (or a ULID): random enough to be unguessable, "
+        "but ordered by time, so B-tree indexes stay compact. v4 is fully random; v1 and v6 "
+        "carry the machine's MAC address unless it is random.",
+        "**Repeatable IDs:** v5 (SHA-1) or v3 (MD5) always give the same UUID for the same "
+        "namespace and name, e.g. `--namespace url --name https://example.com/order/42`.",
+        "**ULID vs UUID:** a ULID is the same 128 bits written as 26 Crockford base32 letters; "
+        "`decode` shows the UUID form, which fits a `uuid` column.",
+        "**Windows GUIDs:** `--upper --braces` prints `{XXXXXXXX-...}`; decode accepts braces, "
+        "`urn:uuid:` and hex without dashes.",
+        "**Bulk:** `--count 100000` writes one per line, ready to pipe into a file or a loader.",
+    ],
     "jwtdecode": [
         "**The token stays private.** It is never printed, and neither is the secret. The claims "
         "are, so mind what you paste them into: they can hold names and emails.",
