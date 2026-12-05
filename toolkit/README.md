@@ -296,9 +296,11 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 |---|---|---|
 | `certexpiry` | List the certificates of TLS endpoints and certificate files or folders that expire within N days, or already have. | check |
 | `certgen` | Make a key plus a self-signed certificate, a CSR, a local CA or a certificate signed by it. | oneshot |
+| `charsetcheck` | Database and client character sets, and a Vietnamese text round trip to catch mojibake. | check |
 | `convert` | Convert between CSV, Parquet, JSON, JSONL, Excel and Arrow, with the format taken from the file names. | oneshot |
 | `csvdoctor` | Detect a CSV's encoding, BOM, delimiter and quoting, list broken rows, and write a repaired UTF-8 copy. | oneshot |
 | `dataprofile` | Per-column statistics for CSV, Parquet, JSON or Excel: nulls, distinct counts, min/max, top values and pattern shapes like 999-AAA. | oneshot |
+| `dbspace` | Largest tables and indexes, and tablespace, file or database use, with a fill limit. | check |
 | `dedupe` | Find duplicate rows by key or fuzzy match and write keep and drop lists. | oneshot |
 | `diffdata` | Compare two CSV, Parquet or JSON files by key: added, removed and changed rows, with the changed columns named. | oneshot |
 | `dnscheck` | Look up A, AAAA, CNAME, MX, TXT, SRV and PTR records and compare this machine's resolver with named DNS servers to spot split-horizon DNS. | check |
@@ -309,6 +311,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `grantdiff` | Compare the grants of two users or roles, on one database or two. | check |
 | `hashverify` | Write a SHA-256 (or MD5, SHA-1, SHA-512) manifest for a folder, check files against one, or hash a single file. | oneshot |
 | `httptrace` | Make one HTTP(S) request and time each step (DNS, connect, proxy, TLS, first byte, download), following redirects, with headers shown and proxies honoured. | check |
+| `invalidobjects` | Oracle invalid objects with their compile errors, and a recompile script. | check |
 | `jsonflatten` | Flatten nested JSON or JSON Lines into a CSV table, with arrays exploded into rows. | oneshot |
 | `jwtdecode` | Decode a JWT: header, claims, expiry in local time, and the signature when a key is given. | oneshot |
 | `kafkatail` | Print messages from a Kafka topic from an offset, a time or the last N, filtered, with JSON and Schema Registry Avro decoded. Read-only. | check |
@@ -332,6 +335,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `schemainfer` | CREATE TABLE for Oracle, PostgreSQL, SQL Server, MySQL or Spark from a sample CSV, Parquet, JSON or Excel file. | oneshot |
 | `secretscan` | Find keys, passwords and tokens in a folder or its git history, masked in the report. | oneshot |
 | `seqcheck` | Sequences, identity and auto-increment columns close to their maximum value. | check |
+| `sessiontop` | Active sessions, blockers and waiters, and the longest-running queries of a database. | check |
 | `snapshot` | Collect host facts, network checks, environment variables (secrets hidden) and log tails into one scrubbed zip to attach to a ticket. | oneshot |
 | `splitfile` | Split a big CSV by rows, size or a column value, with the header in every part. | oneshot |
 | `sqlformat` | Format and lint SQL files for any dialect: SELECT *, UPDATE or DELETE without WHERE, comma joins. | oneshot |

@@ -1,0 +1,17 @@
+[project]
+name = "kit-sessiontop"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["oracledb>=3.4,<27", "psycopg[binary]>=3.2,<4", "pymysql>=1.1,<2", "pymssql>=2.3,<3"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Session top"
+summary = "Active sessions, blockers and waiters, and the longest-running queries of a database."
+engine = "database"
+script = "sessiontop.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "database"]

@@ -1,0 +1,17 @@
+[project]
+name = "kit-invalidobjects"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["oracledb>=3.4,<27"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Invalid objects"
+summary = "Oracle invalid objects with their compile errors, and a recompile script."
+engine = "database"
+script = "invalidobjects.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "database", "oracle"]
