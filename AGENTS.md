@@ -66,9 +66,10 @@ request in the conversation conflicts with it, ask, then do what the person says
 
 - `toolkit/` is a separate project (`debox-kit`). Tools never import debox or `debox_kit`.
 - Each tool is one folder under `toolkit/tools/<name>/` with exactly: `.env`, `<name>.py`,
-  `pyproject.toml`, optional generated `README.md`. It runs with `uv run`.
-- Utilities live in their own folder, `toolkit/utils/<name>/`, with the same four-file
-  contract and `kind = "utility"` in `[tool.kit]` (see the utility box design).
+  `pyproject.toml`, optional generated `README.md`, and its tests in `tests/` (never
+  bundled). It runs with `uv run`.
+- Utilities live in their own folder, `toolkit/utils/<name>/`, with the same contract and
+  `kind = "utility"` in `[tool.kit]` (see the utility box design).
 - `.env` holds empty values or `<placeholders>` only. Never commit real values.
 - The shared block (`template/kit_common.py`, and `kit_util.py` for utilities) is edited in
   the template, then copied with `template/sync_common.py`. Never edit a copy in a script.
@@ -98,7 +99,9 @@ request in the conversation conflicts with it, ask, then do what the person says
   refactor, commit.
 - Unit tests in `tests/unit/` (mirroring the package), integration tests in
   `tests/integration/` marked `integration` plus the engine marker (`oracle`, `postgres`,
-  `sftp`). Toolkit tests in `toolkit/tests/`, built on `tool_harness.py`.
+  `sftp`). A toolkit tool's or utility's tests live in its own `tests/` folder
+  (`toolkit/utils/<name>/tests/test_<name>.py`); the kit's own tests and the shared harness
+  (`tool_harness.py`) live in `toolkit/tests/`.
 - Unit tests need no network, no database and no driver: inject fake adapters or fake
   drivers. Use `tmp_path` and a temporary `DEBOX_HOME`.
 - Test behaviour through the Dispatcher when you test an operation end to end; drive a
@@ -185,8 +188,9 @@ request in the conversation conflicts with it, ask, then do what the person says
 uv sync
 uv run ruff check . && uv run ruff format --check .
 uv run pytest -m "not integration"
-# toolkit changes, from toolkit/:
+# toolkit changes, from toolkit/ (all tests, or only the items you changed):
 uv run pytest -m "not integration"
+uv run pytest -m "not integration" tests utils/<name>/tests
 uv run python template/sync_common.py --check
 uv run python template/gen_readmes.py --check
 ```

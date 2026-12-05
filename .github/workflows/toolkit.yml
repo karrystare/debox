@@ -1,0 +1,222 @@
+name: Toolkit
+
+# The instant toolkit (toolkit/): lint, the kit's own tests, each changed tool's or utility's
+# tests (toolkit/<tools|utils>/<name>/tests) and a real package bundle of each changed item.
+# Only what a change touches runs: template/changed_items.py picks the items, and a change to
+# code they all share (the kit package, the test harness, the toolkit's pyproject.toml or
+# uv.lock, this workflow) selects everything. The main CI skips toolkit-only changes.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "toolkit/**"
+      - ".github/workflows/toolkit.yml"
+  pull_request:
+    paths:
+      - "toolkit/**"
+      - ".github/workflows/toolkit.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: toolkit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Changed toolkit items
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.pick.outputs.run }}
+      everything: ${{ steps.pick.outputs.everything }}
+      names: ${{ steps.pick.outputs.names }}
+      tests: ${{ steps.pick.outputs.tests }}
+    steps:
+      # The repository uses the SHA-256 object format, which actions/checkout
+      # cannot fetch (it initializes a SHA-1 repository). Check out with git directly.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+            fetch -q --depth=1 --no-tags origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - name: Pick the changed items
+        id: pick
+        env:
+          TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Fetch the commit to compare with; when it cannot be fetched, test everything.
+          args="--everything"
+          if [ "$EVENT" != workflow_dispatch ] && [ -n "$BASE" ] && [ "${BASE//0/}" != "" ]; then
+            auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+            if git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+                fetch -q --depth=1 --no-tags origin "$BASE"; then
+              args="--base $BASE --head HEAD"
+            fi
+          fi
+          python3 toolkit/template/changed_items.py $args --github-output "$GITHUB_OUTPUT"
+
+  test:
+    name: Toolkit tests (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: toolkit
+    steps:
+      # The repository uses the SHA-256 object format, which actions/checkout
+      # cannot fetch (it initializes a SHA-1 repository). Check out with git directly.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        working-directory: .
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+            fetch -q --depth=1 --no-tags origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install pinned environment
+        run: uv sync --locked
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Shared blocks and generated READMEs are current
+        run: |
+          uv run python template/sync_common.py --check
+          uv run python template/gen_readmes.py --check
+      - name: Tests of the changed items (${{ needs.changes.outputs.names || 'none' }})
+        if: needs.changes.outputs.tests != ''
+        run: uv run pytest -m "not integration" ${{ needs.changes.outputs.tests }}
+
+  # Builds real package bundles (uv, Python and wheels downloaded) for every tool and runs them
+  # as a user would. Each package must create its venv without network; the run then stops at
+  # the placeholder .env with exit code 2, which proves the bundled runtime and wheels work.
+  bundles:
+    name: Toolkit bundles (${{ matrix.target }})
+    needs: changes
+    if: needs.changes.outputs.names != ''
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux
+          - os: windows-latest
+            target: windows
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBOX_KIT_CACHE: ${{ github.workspace }}/.kit-cache
+    steps:
+      # See the test job: actions/checkout cannot fetch a SHA-256 repository.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+            fetch -q --depth=1 --no-tags origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/cache@v4
+        with:
+          path: .kit-cache
+          key: kit-${{ matrix.target }}-${{ hashFiles('toolkit/tools/*/pyproject.toml', 'toolkit/utils/*/pyproject.toml', 'toolkit/src/debox_kit/runtimes.py') }}
+          restore-keys: kit-${{ matrix.target }}-
+      - name: Build a package bundle for each changed item
+        env:
+          NAMES: ${{ needs.changes.outputs.names }}
+        run: |
+          for tool in $NAMES; do
+            echo "::group::$tool"
+            uv run --locked --project toolkit kit fetch "$tool" --mode package \
+              --target ${{ matrix.target }} --out "$RUNNER_TEMP/kit"
+            echo "::endgroup::"
+          done
+      - name: Run them offline (Linux, network namespace without interfaces)
+        if: matrix.target == 'linux'
+        run: |
+          failed=0
+          for zip in "$RUNNER_TEMP"/kit/*-package-linux.zip; do
+            tool=$(basename "$zip" -package-linux.zip)
+            unzip -q "$zip" -d "$RUNNER_TEMP/pkg"
+            if [ -d "toolkit/utils/$tool" ]; then
+              # Utilities have no required settings: --help and --self-test must pass offline.
+              for flag in --help --self-test; do
+                if ! sudo unshare --net -- "$RUNNER_TEMP/pkg/$tool/run.sh" $flag > "$RUNNER_TEMP/err.txt" 2>&1; then
+                  echo "::error::$tool: $flag failed"; cat "$RUNNER_TEMP/err.txt"; failed=1
+                fi
+              done
+              echo "$tool: ok"
+              continue
+            fi
+            set +e
+            sudo unshare --net -- "$RUNNER_TEMP/pkg/$tool/run.sh" 2> "$RUNNER_TEMP/err.txt"
+            code=$?
+            set -e
+            if [ "$code" -eq 2 ] && grep -q PLACEHOLDER_SETTING "$RUNNER_TEMP/err.txt"; then
+              echo "$tool: ok"
+            else
+              echo "::error::$tool: exit $code"; cat "$RUNNER_TEMP/err.txt"; failed=1
+            fi
+            # --self-test imports every bundled driver, so a missing native library fails here.
+            if ! sudo unshare --net -- "$RUNNER_TEMP/pkg/$tool/run.sh" --self-test > "$RUNNER_TEMP/err.txt" 2>&1; then
+              echo "::error::$tool: --self-test failed"; cat "$RUNNER_TEMP/err.txt"; failed=1
+            fi
+          done
+          exit $failed
+      - name: Run them (Windows, offline settings)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          # Native stderr must not stop the step; the exit code is checked below.
+          $ErrorActionPreference = 'Continue'
+          $failed = 0
+          foreach ($zip in Get-ChildItem "$env:RUNNER_TEMP\kit\*-package-windows.zip") {
+            $tool = $zip.Name -replace '-package-windows\.zip$', ''
+            Expand-Archive $zip.FullName "$env:RUNNER_TEMP\pkg"
+            if (Test-Path "toolkit\utils\$tool") {
+              # Utilities have no required settings: --help and --self-test must pass offline.
+              foreach ($flag in @('--help', '--self-test')) {
+                & cmd.exe /d /c "$env:RUNNER_TEMP\pkg\$tool\run.cmd $flag >$env:RUNNER_TEMP\err.txt 2>&1"
+                if ($LASTEXITCODE -ne 0) { Write-Output "::error::${tool}: $flag failed"; Get-Content "$env:RUNNER_TEMP\err.txt"; $failed = 1 }
+              }
+              Write-Output "${tool}: ok"
+              continue
+            }
+            & cmd.exe /d /c "$env:RUNNER_TEMP\pkg\$tool\run.cmd 2>$env:RUNNER_TEMP\err.txt"
+            $code = $LASTEXITCODE
+            $placeholder = Select-String -Quiet -Path "$env:RUNNER_TEMP\err.txt" -Pattern PLACEHOLDER_SETTING
+            if ($code -eq 2 -and $placeholder) { Write-Output "${tool}: ok" }
+            else { Write-Output "::error::${tool}: exit $code"; Get-Content "$env:RUNNER_TEMP\err.txt"; $failed = 1 }
+            # --self-test imports every bundled driver, so a missing native library fails here.
+            & cmd.exe /d /c "$env:RUNNER_TEMP\pkg\$tool\run.cmd --self-test >$env:RUNNER_TEMP\err.txt 2>&1"
+            if ($LASTEXITCODE -ne 0) { Write-Output "::error::${tool}: --self-test failed"; Get-Content "$env:RUNNER_TEMP\err.txt"; $failed = 1 }
+          }
+          exit $failed

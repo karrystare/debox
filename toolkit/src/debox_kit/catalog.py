@@ -1,6 +1,7 @@
 """Find tools and utilities and read their metadata.
 
-A tool is a folder with exactly three files: ``.env``, one script and ``pyproject.toml``.
+A tool is a folder with exactly three files: ``.env``, one script and ``pyproject.toml``, plus
+an optional ``README.md`` and an optional ``tests/`` folder, which is never bundled.
 Its metadata lives in the ``[tool.kit]`` table of that ``pyproject.toml``. Connection checks
 live in ``tools/``; utilities (``kind = "utility"``) live in the sibling ``utils/`` folder and
 are fetched the same way.
@@ -17,8 +18,9 @@ from typing import Literal
 
 from debox_kit.errors import InvalidInput
 
-# Folders a tool may contain after it has been run in place; they never count as files.
-IGNORED_DIRS = frozenset({"__pycache__", ".venv", ".python", ".uv-cache"})
+# Folders that never count as files and are never bundled: what running a tool in place
+# creates, and the tool's own tests (tests/), which stay in the source tree.
+IGNORED_DIRS = frozenset({"__pycache__", ".venv", ".python", ".uv-cache", "tests"})
 # Files that running a tool in place creates; never bundled either.
 IGNORED_FILES = frozenset({"uv.lock"})
 # Files a tool may have besides its three; bundled when present.

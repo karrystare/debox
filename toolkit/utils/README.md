@@ -43,12 +43,13 @@ Names are unique across `tools/` and `utils/`: `kit` refuses a name used in both
 5. **Add notes** to `UTIL_NOTES` in `template/readme_notes.py`, then run
    `uv run python template/gen_readmes.py`.
 6. **Add a row** to the Utilities table in [`../README.md`](../README.md).
-7. **Write tests** in `tests/test_util_<name>.py` with real inputs (the `utils` dependency group
+7. **Write tests** in `<name>/tests/test_<name>.py` with real inputs (the `utils` dependency group
    installs the libraries utilities use): call `module.main(["--json", ...], environ)` and read
    the JSON. Cover the happy path, each error code, no input, and that no secret is printed.
    `tests/test_util_scripts.py` checks the contract for every utility.
 
 ## What CI runs
 
-The toolkit tests, the block and README checks, then a package bundle of every utility for
-Linux and Windows, run with no network: `--help` and `--self-test` must pass.
+`toolkit.yml` runs when something under `toolkit/` changes: lint, the block and README
+checks, the tests of the utilities the change touches, then a package bundle of each of them
+for Linux and Windows, run with no network: `--help` and `--self-test` must pass.

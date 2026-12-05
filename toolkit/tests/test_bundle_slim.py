@@ -93,3 +93,12 @@ def test_to_dict_is_json_ready(oracle_tool, tmp_path):
     d = build(oracle_tool, out_dir=tmp_path).to_dict()
     assert d["path"] == str(tmp_path / "oracle-slim.zip") and d["mode"] == "slim"
     assert isinstance(d["warnings"], list)
+
+
+def test_tests_folder_is_allowed_and_never_bundled(make_tool, tmp_path):
+    path = make_tool()
+    (path / "tests").mkdir()
+    (path / "tests" / "test_demo.py").write_text("def test_x():\n    pass\n", encoding="utf-8")
+    r = build(load(path), out_dir=tmp_path / "out")
+    names = zipfile.ZipFile(r.path).namelist()
+    assert names and not [n for n in names if "/tests/" in n or n.endswith("test_demo.py")]

@@ -17,11 +17,13 @@ mysql/
   mysql.py        the script: docstring, the shared common block, RULES, check(), main()
   pyproject.toml  dependencies, [tool.uv] package = false, and [tool.kit] metadata
   README.md       generated user guide, with a hand-written notes section
+  tests/          the tool's tests (test_mysql.py); never bundled
 ```
 
-Those four names are the whole contract. `kit` refuses a folder with anything else in it
+Those names are the whole contract. `kit` refuses a folder with anything else in it
 (`unexpected: ...`), and folders that start with `.` or `_` are skipped. `README.md` is the only
-optional file, and it ships in the zip next to the script.
+optional file, and it ships in the zip next to the script. `tests/` stays in the source tree:
+no zip, package or wheel install ever contains it.
 
 | File | Who writes it | Rules |
 |---|---|---|
@@ -104,9 +106,11 @@ learn one tool and know them all.
 7. **Add the tool to the table for its kind** in [`../README.md`](../README.md) (Databases,
    Files, Messaging and so on), and give it that kind as its first tag. The README generator
    reads the "Checks" and "Also covers" columns from there.
-8. **Write tests** in `toolkit/tests/test_<tool>.py`, with a fake driver built on
-   `tests/tool_harness.py` (`load_script`, `run_json`, `FakeCursor`, `FakeConnection`,
-   `FakeRequests`). Cover a good
+8. **Write tests** in `toolkit/tools/<tool>/tests/test_<tool>.py`, with a fake driver built
+   on `toolkit/tests/tool_harness.py` (`load_script`, `run_json`, `FakeCursor`,
+   `FakeConnection`, `FakeRequests`) and the helpers in `toolkit/tests/tool_checks.py`. A DB-API
+   tool imports the shared checks from `toolkit/tests/sql_checks.py` and only defines its
+   `SPEC` (see `tools/db2/tests/test_db2.py`). Cover a good
    login with `--all`, each `RULES` code, missing settings, and that no secret appears in the
    output.
 
@@ -141,10 +145,13 @@ values could be committed.
 
 ## What CI runs
 
-- **CI** (`.github/workflows/ci.yml`), on Linux and Windows: lint, the toolkit tests, the
-  common block and README checks. Then it builds a package bundle of every tool for both
-  targets and runs each one with no network: it must stop at `PLACEHOLDER_SETTING` (exit 2)
-  and pass `--self-test` (exit 0).
+- **Toolkit CI** (`.github/workflows/toolkit.yml`), only when something under `toolkit/`
+  changes, on Linux, macOS and Windows: lint, the common block and README checks, and the
+  tests of the tools and utilities the change touches (`template/changed_items.py` picks
+  them; a change to the kit package, the test harness, `pyproject.toml` or `uv.lock` runs
+  everything). Then it builds a package bundle of each changed item for Linux and Windows and
+  runs it with no network: it must stop at `PLACEHOLDER_SETTING` (exit 2) and pass
+  `--self-test` (exit 0). The main CI (`ci.yml`) skips toolkit-only changes.
 - **Live checks** (`.github/workflows/toolkit-live.yml`): real servers in containers. Add a
   step for your tool if its server runs in a container: one good run with `--all`, one wrong
   password (exit 3), and one bad setting (exit 2). The helper `live.sh TOOL EXIT [ARGS]` runs
