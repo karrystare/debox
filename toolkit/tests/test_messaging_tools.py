@@ -1249,3 +1249,14 @@ def test_pulsar_errors(error, code, exit_code, monkeypatch, tmp_path):
 def test_pulsar_settings(env, monkeypatch, tmp_path):
     got, data = run(pulsar, PULSAR_ENV | env, pulsar_driver(), monkeypatch, tmp_path)
     assert got == 2, data
+
+
+def test_pulsar_exits_without_running_the_client_library_teardown(monkeypatch, capsys):
+    # pulsar-client's C++ threads can abort the interpreter at exit (exit 134,
+    # "terminate called without an active exception") after a passing check.
+    calls = []
+    monkeypatch.setattr(pulsar.os, "_exit", calls.append)
+    print("report line", end="")
+    pulsar.exit_now(3)
+    assert calls == [3]
+    assert capsys.readouterr().out == "report line"

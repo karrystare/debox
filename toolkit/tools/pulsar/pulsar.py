@@ -1194,5 +1194,17 @@ def main(
     )
 
 
+def exit_now(code: int) -> None:
+    """Flush the output and leave without interpreter teardown.
+
+    pulsar-client's C++ worker threads can still be joinable when static destructors run,
+    which aborts the process (exit 134) after a check that passed. Everything the tool owns
+    is already closed by the time main returns, so skipping the teardown loses nothing.
+    """
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    exit_now(main())
