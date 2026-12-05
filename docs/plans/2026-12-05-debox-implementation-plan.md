@@ -582,8 +582,11 @@ CREATE TABLE artifacts (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, bytes INTEG
 
 ### Task 2.12: Staging cleanup
 
-- [ ] `dataset.clean_staging [--older-than 24h] [--dry-run]` only touches `.staging`. Claims without versions are left alone (gaps are fine).
-- [ ] Commit: `feat: staging cleanup`.
+- [x] `dataset.clean_staging [--older-than 24h] [--dry-run]` only touches `.staging`. Claims without versions are left alone (gaps are fine).
+- [x] Commit: `feat: staging cleanup`.
+
+  *As built:* `debox dataset clean-staging [--older-than 24h] [--dry-run]`. A folder is kept while anything in it changed within the age, or while its run (the id after `--` in the folder name) is still `running` in run history. Reports removed and kept folders and bytes freed. `storage.scope` now exports `parse_age`.
+
 
 ### Task 2.13: Explainable extraction cache
 

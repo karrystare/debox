@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+import time
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -10,8 +12,9 @@ from debox.contracts.manifest import MANIFEST_FILENAME, sha256_file
 from debox.registry.db import open_registry
 from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import paths
+from debox.storage.scope import parse_age
 
-from .publish import parquet_module
+from .publish import STAGING_DIR, parquet_module
 from .registry import DatasetIndex
 
 if TYPE_CHECKING:
@@ -196,6 +199,52 @@ class ExpireHandler(DatasetHandler):
         return Outcome(metrics={"expired": len(expired)}, report={"expired": expired})
 
 
+class CleanStagingHandler(DatasetHandler):
+    """Delete abandoned staging folders under ``datasets/.staging`` (and nothing else).
+
+    A folder is left alone while anything in it changed within ``older_than`` (default
+    24h) or while its run is still ``running`` in the run history. Version claims without
+    a published version are kept: gaps in version numbers are fine.
+    """
+
+    name = "dataset.clean_staging"
+    accepts = frozenset({"older_than", "dry_run"})
+
+    def run(self, index, params):
+        older_than = params.get("older_than", "24h")
+        if not isinstance(older_than, str):
+            raise _invalid("INVALID_PARAMS", "older_than must be an age like 24h")
+        cutoff = time.time() - parse_age(older_than)
+        running = {
+            r[0] for r in index.con.execute("SELECT run_id FROM runs WHERE status = 'running'")
+        }
+        staging = index.home / "datasets" / STAGING_DIR
+        removed, kept, freed = [], [], 0
+        for folder in sorted(staging.iterdir()) if staging.is_dir() else []:
+            if not folder.is_dir() or folder.is_symlink():
+                continue
+            entries = [folder, *folder.rglob("*")]
+            newest = max(p.lstat().st_mtime for p in entries)
+            run_id = folder.name.rpartition("--")[2]
+            if newest > cutoff or run_id in running:
+                kept.append(folder.name)
+                continue
+            size = sum(p.lstat().st_size for p in entries if p.is_file())
+            if not params.get("dry_run"):
+                shutil.rmtree(folder)
+            removed.append(folder.name)
+            freed += size
+        return Outcome(
+            metrics={"removed": len(removed), "kept": len(kept), "bytes": freed},
+            report={
+                "removed": removed,
+                "kept": kept,
+                "bytes": freed,
+                "dry_run": bool(params.get("dry_run")),
+            },
+        )
+
+
 HANDLERS = (
     ListHandler,
     SearchHandler,
@@ -205,6 +254,7 @@ HANDLERS = (
     AnnotateHandler,
     RebuildHandler,
     ExpireHandler,
+    CleanStagingHandler,
 )
 
 

@@ -57,6 +57,16 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         )
     )
 
+    clean = _command(commands, "clean-staging", "delete abandoned staging folders")
+    clean.add_argument("--older-than", default="24h", help="untouched for this long (24h)")
+    clean.add_argument("--dry-run", action="store_true", help="only list what would go")
+    clean.set_defaults(
+        build=lambda a: (
+            "dataset.clean_staging",
+            {"older_than": a.older_than, **({"dry_run": True} if a.dry_run else {})},
+        )
+    )
+
     rebuild = _command(commands, "rebuild", "re-index every published version from its manifest")
     rebuild.set_defaults(build=lambda a: ("dataset.rebuild", {}))
 

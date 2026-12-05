@@ -174,3 +174,45 @@ def test_cli_show_and_preview(home, monkeypatch, capsys):
     monkeypatch.setenv("DEBOX_HOME", str(home))
     assert main(["dataset", "preview", "customers", "--limit", "2"]) == 0
     assert json.loads(capsys.readouterr().out)["rows"] == [{"x": 0}, {"x": 1}]
+
+
+def _age_tree(path, seconds):
+    import os
+    import time
+
+    then = time.time() - seconds
+    for p in [path, *path.rglob("*")]:
+        os.utime(p, (then, then))
+
+
+def test_clean_staging_removes_only_old_abandoned_folders(run, home):
+    published, final = publish(home)
+    old = DatasetWriter(home, "customers", "oldrun01")
+    (old.staging / "part-0000.parquet").write_bytes(b"x" * 10)
+    _age_tree(old.staging, 2 * 86400)
+    fresh = DatasetWriter(home, "customers", "freshrun")
+    live = DatasetWriter(home, "customers", "liverun1")
+    _age_tree(live.staging, 2 * 86400)
+    con = sqlite3.connect(home / "state" / "registry.sqlite")
+    con.execute(
+        "INSERT INTO runs (run_id, operation, status, params_json, started_at) "
+        "VALUES ('liverun1', 'db.extract', 'running', '{}', '2026-12-05')"
+    )
+    con.commit()
+    con.close()
+    claims = sorted(p.name for p in (home / "datasets" / "customers" / ".claims").iterdir())
+
+    preview = run("dataset.clean_staging", dry_run=True).report
+    assert preview["removed"] == [old.staging.name] and old.staging.exists()
+
+    out = run("dataset.clean_staging").report
+    assert out["removed"] == [old.staging.name] and out["bytes"] == 10
+    assert sorted(out["kept"]) == sorted([fresh.staging.name, live.staging.name])
+    assert not old.staging.exists() and fresh.staging.exists() and final.is_dir()
+    assert sorted(p.name for p in (home / "datasets" / "customers" / ".claims").iterdir()) == (
+        claims
+    )
+    assert run("dataset.clean_staging", older_than="0m").report["removed"] == [
+        fresh.staging.name
+    ]  # the running run's folder is still kept
+    assert code(run("dataset.clean_staging", older_than="soon")) == "INVALID_PARAMS"

@@ -176,8 +176,8 @@ class Scope:
     ) -> tuple[list[dict[str, Any]], bool]:
         """Matching files, and whether the limit cut the list short."""
         now = time.time()
-        newer = now - _age(newer_than) if newer_than else None
-        older = now - _age(older_than) if older_than else None
+        newer = now - parse_age(newer_than) if newer_than else None
+        older = now - parse_age(older_than) if older_than else None
         needle = text.lower().encode() if text else None
         hits: list[dict[str, Any]] = []
         for path in self.files():
@@ -370,7 +370,8 @@ def empty_trash(home: Path, older_than_days: int, *, dry_run: bool) -> list[str]
     return removed
 
 
-def _age(text: str) -> float:
+def parse_age(text: str) -> float:
+    """Seconds in an age like ``30m``, ``24h`` or ``7d``."""
     match = AGE.match(text or "")
     if not match:
         raise _invalid("INVALID_PARAMS", "ages look like 30m, 24h or 7d")
