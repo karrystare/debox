@@ -96,7 +96,8 @@ size and Delta version; `lake describe sales.orders` shows its columns and recen
 `lake read sales.orders [--version N] [--limit 20]` prints its first rows; `lake history
 sales.orders` lists its commits with the debox run that wrote each. Writing happens from
 Python (`debox.run("lake.write", {"table": "sales.orders", "mode": "append"}, value=table)`):
-appending data with other columns is refused (`SCHEMA_MISMATCH`), and data read from a
+appending data with other columns is refused (`SCHEMA_MISMATCH`; `mode="overwrite"` replaces
+the table, columns included, and older versions stay readable), and data read from a
 stricter lake can't be written into a less strict one without `allow_classification`.
 Arrow data stays in the process: run history records names, versions and counts only.
 

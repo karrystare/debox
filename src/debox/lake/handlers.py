@@ -167,6 +167,8 @@ class WriteHandler(LakeHandler):
                 str(ref.path),
                 data.replace_schema_metadata(None),
                 mode=mode,
+                # overwrite replaces the table, columns included; old versions stay readable
+                **({"schema_mode": "overwrite"} if mode == "overwrite" else {}),
                 commit_properties=deltalake.CommitProperties(
                     custom_metadata={core.RUN_ID_KEY: self.request.run_id}
                 ),
@@ -174,7 +176,8 @@ class WriteHandler(LakeHandler):
         except deltalake.exceptions.SchemaMismatchError as exc:
             raise _invalid(
                 "SCHEMA_MISMATCH",
-                f"The data's columns don't match {ref.name}; overwrite it, or write another table.",
+                f"The data's columns don't match {ref.name}; write with mode overwrite to replace "
+                "the table, or write another table.",
             ) from exc
         version = _delta(ref).version()
         self.engine.refresh_table(ref)  # this session's view sees the new commit

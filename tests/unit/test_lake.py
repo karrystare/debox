@@ -91,6 +91,18 @@ def test_schema_mismatch_refused(lake):
     )
 
 
+def test_overwrite_replaces_columns(lake):
+    ok(lake("lake.write", table="sales.orders", value=orders()))
+    new = pa.table({"x": pa.array([1, 2, 3], pa.int32())})
+    out = ok(lake("lake.write", table="sales.orders", value=new, mode="overwrite"))
+    assert out.report["version"] == 1
+    assert ok(lake("lake.read", table="sales.orders")).value.select(["x"]).equals(new)
+    old = ok(lake("lake.read", table="sales.orders", version=0)).value
+    assert "amt" in old.column_names and old.num_rows == 2
+    seen = ok(lake("lake.sql", sql="SELECT sum(x) AS s FROM sales.orders")).value.to_pylist()
+    assert seen == [{"s": 6}]
+
+
 def test_history_has_run_id(lake):
     first = ok(lake("lake.write", table="sales.orders", value=orders()))
     second = ok(lake("lake.write", table="sales.orders", value=orders()))
