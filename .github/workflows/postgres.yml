@@ -1,0 +1,73 @@
+name: PostgreSQL integration
+
+# Runs automatically only when PostgreSQL-specific files change (the PostgreSQL adapter,
+# its fixture, its integration tests or this workflow). For changes to shared code that
+# PostgreSQL relies on (contracts, runtime, database handlers, dependencies), start it by
+# hand: Actions -> PostgreSQL integration -> Run workflow, or
+# `gh workflow run postgres.yml --ref <branch>`.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/debox/modules/database/types/postgres/**"
+      - "connections/postgres/**"
+      - "tests/integration/postgres/**"
+      - ".github/workflows/postgres.yml"
+  pull_request:
+    paths:
+      - "src/debox/modules/database/types/postgres/**"
+      - "connections/postgres/**"
+      - "tests/integration/postgres/**"
+      - ".github/workflows/postgres.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgres-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  postgres:
+    name: PostgreSQL integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          # Throwaway superuser password for the disposable service container.
+          POSTGRES_PASSWORD: debox_super
+          POSTGRES_DB: debox
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d debox"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # See the test job: actions/checkout cannot fetch a SHA-256 repository.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+            fetch -q --depth=1 --no-tags origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install pinned environment
+        run: uv sync --locked --extra postgres --extra data
+      - name: PostgreSQL tests against the disposable database
+        env:
+          DEBOX_TEST_POSTGRES_DSN: localhost:5432/debox
+          DEBOX_TEST_POSTGRES_SUPERUSER_PASSWORD: debox_super
+        run: uv run pytest -m postgres

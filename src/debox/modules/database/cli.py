@@ -256,19 +256,24 @@ def _connection_arguments(parser: argparse.ArgumentParser) -> None:
     group = parser.add_argument_group("connection")
     group.add_argument(
         "--platform",
-        help="database platform, e.g. oracle (see `debox operations`); taken from --profile "
-        "when given",
+        help="database platform, e.g. oracle or postgres (see `debox operations`); taken from "
+        "--profile when given",
     )
-    group.add_argument("--dsn", help="Easy Connect string, TNS alias or descriptor")
-    group.add_argument("--host", help="database host (with --service)")
-    group.add_argument("--port", type=int, help="listener port (default 1521)")
-    group.add_argument("--service", dest="service_name", help="service name (with --host)")
+    group.add_argument(
+        "--dsn",
+        help="Oracle: Easy Connect string, TNS alias or descriptor; "
+        "PostgreSQL: host[:port]/database",
+    )
+    group.add_argument("--host", help="database host (with --service or --database)")
+    group.add_argument("--port", type=int, help="listener port (default 1521 or 5432)")
+    group.add_argument("--service", dest="service_name", help="Oracle service name (with --host)")
+    group.add_argument("--database", help="PostgreSQL database name (with --host)")
     group.add_argument("--user", help="database user")
     group.add_argument(
         "--password-env",
         metavar="VAR",
-        help="environment variable holding the password (Oracle default "
-        "DEBOX_ORACLE_PASSWORD); without it, you are prompted on a terminal",
+        help="environment variable holding the password (default DEBOX_ORACLE_PASSWORD or "
+        "DEBOX_POSTGRES_PASSWORD); without it, you are prompted on a terminal",
     )
     group.add_argument("--timeout", type=float, help="connect timeout in seconds (default 10)")
     group.add_argument(
@@ -291,6 +296,7 @@ def _connection_params(args: argparse.Namespace) -> dict[str, Any]:
         "host": args.host,
         "port": args.port,
         "service_name": args.service_name,
+        "database": args.database,
         "user": args.user,
         "password_env": args.password_env,
         "timeout": args.timeout,

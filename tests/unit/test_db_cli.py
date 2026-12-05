@@ -67,3 +67,33 @@ def test_unknown_platform_is_unsupported(capsys):
 def test_oracle_command_group_is_gone(capsys):
     with pytest.raises(SystemExit):
         main(["oracle", "test-connection"])
+
+
+def test_postgres_is_listed_without_ddl(capsys):
+    assert main(["operations"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["platforms"]["postgres"] == [
+        "connection_test",
+        "permissions",
+        "catalog",
+        "extract",
+    ]
+
+
+def test_database_flag_is_a_postgres_param(capsys, monkeypatch):
+    monkeypatch.delenv("DEBOX_POSTGRES_PASSWORD", raising=False)
+    base = ["db", "test-connection", "--host", "db", "--database", "sales", "--user", "u"]
+    # Accepted for postgres: it fails later, for the missing password.
+    assert main([*base, "--platform", "postgres", "--json"]) == 2
+    error = json.loads(capsys.readouterr().out)["errors"][0]
+    assert error["code"] == "INVALID_SETTINGS"
+    assert "DEBOX_POSTGRES_PASSWORD" in error["message"]
+    # Not an Oracle param.
+    assert main([*base, "--platform", "oracle", "--json"]) == 2
+    assert json.loads(capsys.readouterr().out)["errors"][0]["code"] == "UNKNOWN_PARAMS"
+
+
+def test_postgres_ddl_is_unsupported(capsys):
+    argv = ["db", "ddl", "--platform", "postgres", "--dsn", "db/sales", "--user", "u", "--json"]
+    assert main(argv) == 4
+    assert json.loads(capsys.readouterr().out)["status"] == "failed"

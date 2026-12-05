@@ -10,6 +10,9 @@ dependencies = []
 oracle = [
     "oracledb>=3.4",  # per-call fetch_decimals / requested_schema for exact types
 ]
+postgres = [
+    "psycopg[binary]>=3.2",
+]
 data = [
     "pyarrow>=17",
     "duckdb>=1.1",
@@ -46,6 +49,7 @@ addopts = "-ra --strict-markers"
 markers = [
     "integration: needs a disposable database or installed driver (not run in default CI)",
     "oracle: needs the disposable Oracle database (connections/oracle)",
+    "postgres: needs the disposable PostgreSQL database (connections/postgres)",
 ]
 
 [tool.ruff]

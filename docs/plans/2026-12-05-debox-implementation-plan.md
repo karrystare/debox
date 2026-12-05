@@ -622,12 +622,22 @@ CREATE TABLE artifacts (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, bytes INTEG
 
 **Files:** `src/debox/modules/database/types/postgres/{adapter,settings,errors,connection_test,permissions,catalog,extract}.py`, `connections/postgres/{README.md,docker-compose.yml,fixture/setup.sql}`, CI job `postgres` (service container `postgres:17`), extra `postgres = ["psycopg[binary]>=3.2"]`
 
-- [ ] The fixture mirrors the Oracle model (`debox_owner` schema, the same tables and view, `debox_read_role` → `debox_reader`, `debox_minimal`).
-- [ ] Error diagnosis by SQLSTATE: `28P01` auth, `42501` permission, `42P01` invisible, `08*` transport, `42601` invalid, `57014` timeout/cancel.
-- [ ] Batch reader: a server-side cursor with `fetchmany`, then `pa.Table.from_pylist(rows, schema=schema)` with an explicit schema from catalog types. Unconstrained `numeric` follows the Oracle `NUMBER` policy; `timestamptz` becomes UTC.
-- [ ] `ddl`: only when `pg_dump` is on PATH. Otherwise the capability is absent and the dispatcher reports `unsupported` (exit 4).
-- [ ] Register in `default_adapters()`.
-- [ ] Commit: `feat: PostgreSQL adapter`.
+- [x] The fixture mirrors the Oracle model (`debox_owner` schema, the same tables and view, `debox_read_role` → `debox_reader`, `debox_minimal`).
+- [x] Error diagnosis by SQLSTATE: `28P01` auth, `42501` permission, `42P01` invisible, `08*` transport, `42601` invalid, `57014` timeout/cancel.
+- [x] Batch reader: a server-side cursor with `fetchmany`, then `pa.Table.from_pylist(rows, schema=schema)` with an explicit schema from catalog types. Unconstrained `numeric` follows the Oracle `NUMBER` policy; `timestamptz` becomes UTC.
+- [x] `ddl`: only when `pg_dump` is on PATH. Otherwise the capability is absent and the dispatcher reports `unsupported` (exit 4).
+- [x] Register in `default_adapters()`.
+- [x] Commit: `feat: PostgreSQL adapter`.
+
+  *As built:*
+  - **Settings:** `dsn` is `host[:port]/database` only (no user, password, URI or options; the refused DSN is never echoed back), or `--host/--port/--database`. Password from the vault, `DEBOX_POSTGRES_PASSWORD` or a prompt. Sessions are `autocommit` with `default_transaction_read_only=on`.
+  - **Binds** are psycopg `%(name)s` placeholders; a literal `%` must be `%%` when binds are passed (always for `--table`, whose limit is a bind).
+  - **Types:** int2/4/8 keep their width, `numeric(p,s)` → decimal128/256, unconstrained `numeric` follows the Oracle NUMBER policy, `timestamptz` → UTC, `time` → time64. json/jsonb/uuid/inet/interval/arrays/enums are read as their text form, so no type is refused. Batches use `pa.Table.from_arrays` (row dicts would drop duplicate column names).
+  - **Errors:** SQLSTATE rules, plus libpq message matching at connect time (psycopg gives no SQLSTATE there). `call_timeout` sets `statement_timeout` (57014).
+  - **DDL is not shipped** (`ddl = None`, exit 4): `pg_dump` needs a client matching the server version (D17).
+  - **Catalog** reads `pg_catalog` (visibility `all`); dependencies cover view references only; NOT NULL is reported on columns.
+  - Also fixed: `SCHEMA_DRIFT` and `OUTPUT_FAILED` extract errors had no category, which raised `ContractError` instead of failing cleanly (Oracle too).
+
 
 ### Task 3.2: Adapter contract suite
 
@@ -1059,6 +1069,8 @@ Gaps found while building, kept here so none is lost. Tick an item when it is do
 | D13 | 3.19 | Verify the current status of EWS for Exchange Online before building the `owa` transport. | 3.19 |
 | D14 | 2.9 | `ws.load_file` and `ws.export` do not handle `.xlsx` yet (`UNSUPPORTED_FORMAT` with a hint). Needs `openpyxl`. | 3.15 (excel format) |
 | D15 | 2.11 | Recipes have no optional quality rules file yet (no rule engine exists). Scope-file views are not recipe inputs. Starting JupyterLab from `ws.notebook` is not covered by a test. | Quality task (Phase 4/5) |
+| D16 | 2.7 | Every extract logs `run history: progress failed (IntegrityError)` when the run row is missing (e.g. DEBOX_HOME created during the run). Harmless but noisy. | Small fix, any time |
+| D17 | 3.1 | PostgreSQL DDL export (`pg_dump`, version matching) is not implemented. Cancelling a running PostgreSQL extract (`cancel_safe`) is untested. | 3.2 or later |
 
 ## R. Review log
 

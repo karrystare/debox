@@ -30,8 +30,9 @@ from debox.workbench import handlers as workbench_handlers
 def default_adapters() -> AdapterRegistry:
     """Every built-in database adapter. Drivers are only imported when used."""
     from debox.modules.database.types.oracle.adapter import OracleAdapter
+    from debox.modules.database.types.postgres.adapter import PostgresAdapter
 
-    return AdapterRegistry([OracleAdapter()])
+    return AdapterRegistry([OracleAdapter(), PostgresAdapter()])
 
 
 def build_dispatcher(

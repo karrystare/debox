@@ -1,0 +1,17 @@
+# Disposable PostgreSQL for local development and tests.
+# Never point debox tests at a shared or production database.
+services:
+  postgres:
+    image: postgres:17
+    container_name: debox-postgres
+    ports:
+      - "${DEBOX_POSTGRES_PORT:-5433}:5432"
+    environment:
+      # Throwaway superuser password for the disposable container only.
+      POSTGRES_PASSWORD: "${DEBOX_POSTGRES_SUPERUSER_PASSWORD:-debox_super}"
+      POSTGRES_DB: debox
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d debox"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

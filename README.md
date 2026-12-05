@@ -20,6 +20,14 @@ Database drivers are optional extras (`uv sync --extra oracle`) and disposable t
 databases run in Docker; tests that need them are marked `integration` and are skipped
 unless selected. See [`connections/oracle/`](connections/oracle/README.md) for the Oracle tools.
 
+PostgreSQL works the same way with `--platform postgres` (`uv sync --extra postgres`): start
+the disposable database with `docker compose -f connections/postgres/docker-compose.yml up -d
+--wait` (port 5433), then connect with `--dsn localhost:5433/debox` (or `--host`, `--port`,
+`--database`) and `--user`, or set `DEBOX_POSTGRES_DSN` and `DEBOX_POSTGRES_USER`; the
+password comes from `DEBOX_POSTGRES_PASSWORD`, the vault or a prompt. Run its tests with
+`DEBOX_TEST_POSTGRES_DSN=localhost:5433/debox uv run pytest -m postgres`. See
+[`connections/postgres/`](connections/postgres/README.md).
+
 `uv run debox init` creates the debox home (`$DEBOX_HOME`, default `~/.debox`, mode 0700)
 with `config/settings.toml` copied from the pristine `src/debox/templates/`. It never
 overwrites a file and reports unknown or mistyped settings. The home must be outside every
@@ -102,6 +110,8 @@ headless. `debox nb reproduce PATH` re-runs a notebook in a fresh kernel.
 | `src/debox/modules/database/` | Database adapter interface, adapter registry, engine-neutral `db.*` handlers, catalog snapshot writer and `debox db ...` CLI |
 | `src/debox/modules/database/types/oracle/` | Oracle adapter: settings, error diagnosis, connection test, permissions probes and catalog collector |
 | `connections/oracle/` | Oracle setup notes, disposable Docker database and fixture SQL |
+| `src/debox/modules/database/types/postgres/` | PostgreSQL adapter: settings, error diagnosis, connection test, permissions probes, catalog collector and batch reader |
+| `connections/postgres/` | PostgreSQL setup notes, disposable Docker database and fixture SQL |
 | `tests/unit/` | Fast tests with no external services |
 | `tests/fixtures/` | Synthetic, version-controlled fixtures |
 | `docs/proposal/` | Proposal, design notes and decisions |

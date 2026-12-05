@@ -8,7 +8,8 @@ not writing new handlers.
 
 Request params: ``platform`` (required) plus the adapter's connection params
 (for Oracle: ``dsn``, ``host``, ``port``, ``service_name``, ``user``,
-``password_env``, ``timeout``, ``profile``). ``db.permissions`` also takes
+``password_env``, ``timeout``, ``profile``; PostgreSQL takes ``database`` instead of
+``service_name``). ``db.permissions`` also takes
 ``tables``, ``routines`` and ``required_privileges`` (lists of strings).
 ``db.catalog`` takes ``schemas`` (list of strings; default every visible user
 schema) and ``output`` (snapshot directory; default
@@ -754,12 +755,17 @@ class ExtractHandler(DatabaseHandler):
                 self._fetching = None
                 sink.close()
         except OSError as exc:  # includes Arrow I/O errors
-            failure = Issue("OUTPUT_FAILED", f"Could not write the dataset: {type(exc).__name__}")
+            failure = Issue(
+                "OUTPUT_FAILED",
+                f"Could not write the dataset: {type(exc).__name__}",
+                ErrorCategory.EXECUTION,
+            )
         except pa.ArrowException as exc:
             failure = Issue(
                 "SCHEMA_DRIFT",
                 f"A batch did not fit the planned column types ({type(exc).__name__}); "
                 "for unconstrained NUMBER columns, raise number_scale or use number_as=double.",
+                ErrorCategory.EXECUTION,
             )
         except Exception as exc:  # noqa: BLE001 - classified by the adapter
             failure = adapter.diagnose(exc, settings).to_issue("EXTRACT_FAILED")
