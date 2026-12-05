@@ -97,7 +97,8 @@ def test_bytes_flow_both_ways_and_are_logged(start, echo):
 
 def test_target_down_is_logged_and_relay_keeps_serving(start, echo):
     port, dead = free_port(), free_port()
-    start([str(port), f"127.0.0.1:{dead}"], {"TCPRELAY_TIMEOUT": "1"})
+    # Windows retries a refused connect for about 2 s, so leave room for two of them.
+    start([str(port), f"127.0.0.1:{dead}"], {"TCPRELAY_TIMEOUT": "3"}, duration=8)
     for _ in range(2):
         with connect(port) as conn:
             conn.settimeout(3)
@@ -149,3 +150,22 @@ def test_endpoints():
     assert tr.parse_endpoint("8443", need_host=False) == ("", 8443)
     assert tr.parse_endpoint("db1:1521", need_host=True) == ("db1", 1521)
     assert tr.parse_endpoint("[fe80::1]:22", need_host=True) == ("fe80::1", 22)
+
+
+def test_no_event_after_the_summary_when_stopped_mid_connect(start, monkeypatch):
+    real = socket.create_connection
+
+    def slow_to_target(address, timeout=None, *args, **kwargs):
+        if address[1] == 9:  # only the relay's connection to the target is slow
+            time.sleep(2.5)  # longer than the stop takes (duration plus the accept poll)
+            raise ConnectionRefusedError("refused")
+        return real(address, timeout, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "create_connection", slow_to_target)
+    port = free_port()
+    start([str(port), "127.0.0.1:9"], duration=0.6)
+    with connect(port):
+        code, events, summary = start.finish()
+    assert code == 0
+    assert "result" in summary
+    assert [e["event"] for e in events] == ["failed"]

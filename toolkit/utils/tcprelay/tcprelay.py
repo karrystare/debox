@@ -594,6 +594,7 @@ class Relay:
         self.slots = threading.BoundedSemaphore(cfg["max_clients"])
         self.lock = threading.Lock()
         self.totals = {"connections": 0, "failed": 0, "denied": 0, "bytes_up": 0, "bytes_down": 0}
+        self.workers: set[threading.Thread] = set()
 
     def count(self, **add: int) -> None:
         with self.lock:
@@ -628,7 +629,18 @@ class Relay:
                 self.report.event("busy", f"{client} over {self.cfg['max_clients']} clients")
                 conn.close()
                 continue
-            threading.Thread(target=self.handle, args=(conn, client), daemon=True).start()
+            worker = threading.Thread(target=self.handle, args=(conn, client), daemon=True)
+            with self.lock:
+                self.workers.add(worker)
+            worker.start()
+
+    def drain(self) -> None:
+        """Wait for open connections to log their end, so no event follows the summary."""
+        with self.lock:
+            workers = list(self.workers)
+        deadline = time.monotonic() + self.cfg["timeout"] + 2
+        for worker in workers:
+            worker.join(timeout=max(0.0, deadline - time.monotonic()))
 
     def handle(self, conn: socket.socket, client: str) -> None:
         host, port = self.cfg["target"]
@@ -661,6 +673,8 @@ class Relay:
         finally:
             conn.close()
             self.slots.release()
+            with self.lock:
+                self.workers.discard(threading.current_thread())
 
     def pump(self, client: socket.socket, upstream: socket.socket) -> tuple[int, int, str]:
         """Copy both ways until both sides finish, the idle limit passes or the relay stops."""
@@ -737,6 +751,7 @@ def work(ctx: Ctx) -> None:
     finally:
         relay.stop.set()
         thread.join(timeout=2)
+        relay.drain()
     report.result.update({"stopped": why, **relay.totals})
     t = relay.totals
     report.say(
