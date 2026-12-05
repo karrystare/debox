@@ -30,7 +30,6 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
     "integration: needs a disposable database or installed driver (not run in default CI)",
-    "oracle: needs the disposable Oracle database (connections/oracle)",
 ]
 
 [tool.ruff]

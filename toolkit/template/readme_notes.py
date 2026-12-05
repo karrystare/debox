@@ -272,6 +272,11 @@ NOTES: dict[str, list[str]] = {
         "**Autonomous Database:** unzip the wallet and set `ORACLE_WALLET_DIR` (and its "
         "password) or use a TLS connect string.",
         "**ORA-28002** (password expires soon) is a warning, not a failure.",
+        "**Instant Client on Linux:** `run.sh` puts the bundled `instantclient/` on "
+        "`LD_LIBRARY_PATH`, but the system still needs `libaio` (package `libaio1`, or "
+        "`libaio1t64` on Ubuntu 24.04, where `libaio.so.1t64` must be linked to "
+        "`libaio.so.1`). Instant Client is under Oracle's own licence, shown the first time "
+        "`kit` downloads it and included in the bundle.",
     ],
     "postgres": [
         "**DSN or fields:** `PG_DSN` (URI or `key=value`) or host, port, database and user. "

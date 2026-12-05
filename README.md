@@ -137,12 +137,13 @@ headless. `debox nb reproduce PATH` re-runs a notebook in a fresh kernel.
 
 ## Instant toolkit
 
-`toolkit/` holds self-contained check scripts (Oracle first). Each one is a folder with exactly
-`.env`, a script and `pyproject.toml`, runnable with `uv run`. Fetch one as a ready-to-copy zip
-with the standalone CLI, `uv run --project toolkit kit fetch oracle`, or through debox with
-`uv sync --extra toolkit` and `debox toolkit fetch oracle`. Both write `./dist/oracle-slim.zip`.
-Box and package modes add uv, Python and the wheels for offline machines. See
-[toolkit/README.md](toolkit/README.md).
+`toolkit/` holds self-contained check scripts for databases, file transfer and object
+storage, mail, LDAP, Exchange, HTTP and gRPC APIs, message brokers, caches, ZooKeeper, Spark
+and Flink. Each one is a folder with `.env`, a script, `pyproject.toml` and a README, runnable
+with `uv run`. Fetch one as a ready-to-copy zip with the standalone CLI,
+`uv run --project toolkit kit fetch <tool>`, or through debox with `uv sync --extra toolkit`
+and `debox toolkit fetch <tool>`. Both write `./dist/<tool>-slim.zip`. Box and package modes
+add uv, Python and the wheels for offline machines. See [toolkit/README.md](toolkit/README.md).
 
 ## Layout
 

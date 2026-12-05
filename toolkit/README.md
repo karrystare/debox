@@ -1,18 +1,30 @@
 # debox-kit: the instant toolkit
 
-Small, self-contained scripts for quick checks, such as "can I log in to this Oracle database,
-and what can my account do?". Each tool is one folder with three files and a README:
+Small, self-contained scripts that answer one question about one system: "can I reach it,
+log in, and what can my account do?". The tools cover:
+
+- **Databases:** relational, warehouse, query-engine, NoSQL, search, graph and time-series
+  (PostgreSQL, MySQL, SQL Server, Oracle, Snowflake, BigQuery, MongoDB, Cassandra and more).
+- **Files:** SFTP, FTP/FTPS, SMB, S3, Azure Blob, Google Cloud Storage and WebHDFS.
+- **Mail and directory:** SMTP, IMAP, Exchange (EWS or Microsoft Graph) and LDAP.
+- **APIs:** any HTTP(S) endpoint and gRPC.
+- **Messaging:** Kafka, RabbitMQ, ActiveMQ, MQTT, NATS and Pulsar.
+- **Caches and coordination:** Redis, Memcached and ZooKeeper.
+- **Compute:** Spark (standalone, history server, Livy), Spark Connect and Flink.
+
+The full list is in [Tools](#tools). Each tool is one folder with three files and a README:
 
 ```
-oracle/
+postgres/
   .env            settings, with placeholders
-  oracle.py       the script
+  postgres.py     the script
   pyproject.toml  its dependencies, plus [tool.kit] metadata
   README.md       how to use it, what to expect, troubleshooting and FAQ
 ```
 
 `kit` lists, shows, fetches and verifies them as ready-to-copy zips. It needs nothing from
-debox. debox offers the same commands as `debox toolkit list|show|fetch|verify|cache|doctor`.
+debox. debox offers the same commands as `debox toolkit list|show|fetch|verify|cache|doctor`,
+which go through its dispatcher.
 
 Where to read next:
 
@@ -25,28 +37,42 @@ Where to read next:
 From the repository:
 
 ```sh
-uv run --project toolkit kit list
-uv run --project toolkit kit show oracle
-uv run --project toolkit kit fetch oracle          # writes ./dist/oracle-slim.zip
-uv run --project toolkit kit list --tag database   # filter by tag or --engine
-uv run --project toolkit kit fetch oracle mysql postgres --mode package --target linux
+uv run --project toolkit kit list                  # every tool, with its engine and summary
+uv run --project toolkit kit list --tag messaging  # filter by tag (database, files, mail,
+                                                   # directory, api, messaging, cache,
+                                                   # coordination, compute) or --engine
+uv run --project toolkit kit show <tool>           # settings, run commands, files
+uv run --project toolkit kit show sftp --file .env # print one of the tool's files
+uv run --project toolkit kit fetch <tool>          # writes ./dist/<tool>-slim.zip
+uv run --project toolkit kit fetch postgres kafka s3 --mode package --target linux
 uv run --project toolkit kit fetch --all --mode box --target windows
-uv run --project toolkit kit verify dist/oracle-slim.zip
+uv run --project toolkit kit verify dist/postgres-slim.zip
 uv run --project toolkit kit doctor                # uv, cache, and whether the download hosts answer
 uv run --project toolkit kit cache list            # what is cached, and how big
 uv run --project toolkit kit cache clean --what wheels
 ```
 
-`kit fetch` with several names (or `--all`) prints one line per tool and exits 1 if any
-failed. Each zip gets a `<zip>.sha256` file next to it. `kit verify` checks a zip against
-that checksum, refuses one with filled-in settings, and says when the tool has changed in the
-checkout since the zip was built.
+`kit fetch` takes one or more tool names, or `--all`. It writes to `./dist` (`--out` picks
+another folder) and refuses to replace an existing zip unless you pass `--force`. Zips are
+named by mode and target:
+
+| Mode | Zip |
+|---|---|
+| slim | `<tool>-slim.zip` |
+| box | `<tool>-box-linux.zip`, `<tool>-box-windows.zip` |
+| package | `<tool>-package-linux.zip`, `<tool>-package-windows.zip` |
+
+With several names (or `--all`) it prints one line per tool and exits 1 if any failed. Each
+zip gets a `<zip>.sha256` file next to it. `kit verify` checks a zip against that checksum,
+refuses one with filled-in settings, and says when the tool has changed in the checkout since
+the zip was built. `kit --json <command>` prints the result as JSON, and `kit doctor
+--offline` skips the network checks.
 
 Or install `kit` once and use it from any folder:
 
 ```sh
 uv tool install ./toolkit
-kit fetch oracle
+kit fetch <tool>
 ```
 
 Inside a debox checkout, `kit` uses that checkout's `toolkit/tools/`. Anywhere else, it uses
@@ -58,9 +84,9 @@ how it was built in `[tool.kit.build]` of its `pyproject.toml` (commit, mode, ta
 
 ## Modes
 
-| Mode | `kit fetch oracle ...` | The machine needs | Run with |
+| Mode | `kit fetch <tool> ...` | The machine needs | Run with |
 |---|---|---|---|
-| slim (default) | | Python 3.12+, uv, internet | `uv run oracle.py` |
+| slim (default) | | Python 3.12+, uv, internet | `uv run <tool>.py` |
 | box | `--mode box --target linux\|windows` | internet | `./run.sh` or `run.cmd` |
 | package | `--mode package --target linux\|windows` | nothing (offline) | `./run.sh` or `run.cmd` |
 
@@ -88,22 +114,12 @@ how it was built in `[tool.kit.build]` of its `pyproject.toml` (commit, mode, ta
   unblock it (file Properties) before unzipping.
 - ARM Linux and macOS targets are not built.
 
-### Oracle Instant Client (`--with-client`)
+### Extras for one tool
 
-Some Oracle setups need the driver's thick mode: databases older than 12.1, servers that
-require native network encryption or checksumming, and accounts with 10G password verifiers.
-`kit fetch oracle --mode package --with-client` adds Oracle Instant Client Basic Light (about
-80 MB) in `instantclient/`. To use it, uncomment the two lines at the end of `.env`:
-
-```
-ORACLE_MODE=thick
-ORACLE_CLIENT_LIB_DIR=./instantclient
-```
-
-`run.sh` puts the bundled client on `LD_LIBRARY_PATH`. Linux also needs the system library
-`libaio` (package `libaio1`, or `libaio1t64` on Ubuntu 24.04, where `libaio.so.1t64` must be
-linked to `libaio.so.1`). Instant Client is under Oracle's own licence, which `kit` shows the
-first time it downloads it. The licence file is in the bundle.
+`--with-client` (package mode only) adds Oracle Instant Client to the `oracle` tool, for the
+setups that need the driver's thick mode. Any other tool, or another mode, refuses it. See
+[`tools/oracle/README.md`](tools/oracle/README.md) for when you need it, how to turn it on and
+what Linux needs. `kit cache clean --what instantclient` removes the cached download.
 
 ### Proxies and mirrors
 
@@ -122,12 +138,14 @@ uncommitted changes.
 
 ## Tools
 
+### Databases
+
 | Tool | Checks | Also covers |
 |---|---|---|
-| `oracle` | login, `select 1 from dual`, account info, roles and privileges | Autonomous DB (wallet), RAC (multi-host DSN) |
 | `postgres` | login, `select 1`, session info, role attributes, database, schema and table privileges | CockroachDB, YugabyteDB, Greenplum, TimescaleDB, AlloyDB, Aurora |
 | `mysql` | login, `select 1`, account info, `SHOW GRANTS`, visible databases | MariaDB, Percona, TiDB, SingleStore, Aurora MySQL |
 | `mssql` | login, `select 1`, login info, server and database roles, `fn_my_permissions` | Azure SQL, Managed Instance, Synapse, Fabric warehouse |
+| `oracle` | login, `select 1 from dual`, account info, roles and privileges | Autonomous DB (wallet), RAC (multi-host DSN) |
 | `sqlite` | opens the file read-only, `select 1`, pragmas, file access rights | |
 | `duckdb` | opens the file read-only, `select 1`, databases, extensions | MotherDuck (`md:` paths) |
 | `db2` | login, `select 1 from sysibm.sysdummy1`, server and session info, authorities | Db2 LUW, Db2 on Cloud, Db2 Warehouse |
@@ -150,6 +168,11 @@ uncommitted changes.
 | `dynamodb` | AWS keys, profile or default chain, `ListTables`, identity, table, limits | DynamoDB Local |
 | `cosmosdb` | account key or Entra ID, databases, `SELECT VALUE 1` on a container, account facts | NoSQL API (use `mongodb` or `cassandra` for those APIs) |
 | `influxdb` | ping, login, organizations, buckets or databases, `SELECT 1` on 3.x | InfluxDB 1.x, 2.x, Cloud, 3.x Core / Enterprise |
+
+### Files
+
+| Tool | Checks | Also covers |
+|---|---|---|
 | `sftp` | host key (known_hosts or fingerprint), password, key file or keyboard-interactive login, folder listing, optional write test | |
 | `ftp` | explicit or implicit FTPS (or plain FTP), login, data-connection listing, features, optional write test | |
 | `smb` | SMB 2/3 login (NTLM, Kerberos), share and folder listing, dialect, signing, encryption, optional write test | Samba, NAS, Azure Files |
@@ -157,24 +180,51 @@ uncommitted changes.
 | `azureblob` | connection string, key, SAS or Entra ID, container listing (or containers), account facts, optional write test | ADLS Gen2, Azurite |
 | `gcs` | service account key or ADC, bucket listing (or buckets), object permissions, optional write test | fake-gcs-server |
 | `webhdfs` | active NameNode, home folder, status and listing, access checks, optional write test through the DataNodes | HttpFS, Apache Knox |
+
+### Mail and directory
+
+| Tool | Checks | Also covers |
+|---|---|---|
 | `smtp` | STARTTLS, SSL or plain, login (auto, PLAIN, LOGIN, XOAUTH2), server extensions, optional envelope check or test message | Microsoft 365, Gmail, Postfix, Exchange |
 | `imap` | SSL or STARTTLS, login or XOAUTH2, read-only folder open, folders, quota, rights | Microsoft 365, Gmail, Dovecot |
-| `ldap` | LDAPS or StartTLS, simple, NTLM or anonymous bind, who-am-i, base DN, server facts, your groups | Active Directory, OpenLDAP, FreeIPA |
-| `httpapi` | any HTTP(S) URL with none, basic, digest, bearer, API key, OAuth 2 (client credentials, password), NTLM, Kerberos, AWS SigV4 or mutual TLS; status, certificate, allowed methods | REST, GraphQL and SOAP endpoints, API gateways |
 | `exchange` | EWS (NTLM, basic, OAuth) or Microsoft Graph login, read-only inbox, folders, token roles | Exchange Server (OWA hosts), Exchange Online |
+| `ldap` | LDAPS or StartTLS, simple, NTLM or anonymous bind, who-am-i, base DN, server facts, your groups | Active Directory, OpenLDAP, FreeIPA |
+
+### APIs
+
+| Tool | Checks | Also covers |
+|---|---|---|
+| `httpapi` | any HTTP(S) URL with none, basic, digest, bearer, API key, OAuth 2 (client credentials, password), NTLM, Kerberos, AWS SigV4 or mutual TLS; status, certificate, allowed methods | REST, GraphQL and SOAP endpoints, API gateways |
 | `grpc` | TLS, mutual TLS or plaintext channel, bearer token or metadata, standard health check, services through reflection | |
+
+### Messaging
+
+| Tool | Checks | Also covers |
+|---|---|---|
 | `kafka` | plain, TLS or SASL (PLAIN, SCRAM, OAuth, Kerberos) login, metadata, every advertised broker reachable, topic offsets, allowed operations, ACLs, optional write test | Confluent Cloud, Azure Event Hubs, Redpanda, Amazon MSK (SCRAM, mutual TLS) |
 | `rabbitmq` | AMQP login (password or certificate, TLS), virtual host, queue counts, tags and permissions from the management API, optional write test | Amazon MQ for RabbitMQ, CloudAMQP |
 | `activemq` | STOMP login (TLS), broker facts, optional send and receive test | ActiveMQ Classic, Artemis, Amazon MQ for ActiveMQ |
 | `mqtt` | TCP or WebSockets, TLS or mutual TLS, CONNACK reason, subscribe rights, broker facts, optional publish test | Mosquitto, EMQX, HiveMQ, AWS IoT Core, Azure IoT Hub and Event Grid |
 | `nats` | TLS; user, token, NKey or .creds login; round trip, server facts, JetStream account, subject rights, optional publish test | Synadia Cloud |
 | `pulsar` | TLS; token, OAuth 2, basic or certificate login; topic lookup, admin API facts and permissions, optional write test | StreamNative Cloud |
+
+### Caches and coordination
+
+| Tool | Checks | Also covers |
+|---|---|---|
 | `redis` | single server, cluster or Sentinel, TLS, password or ACL login, `PING`, server facts, ACL rules, optional write test | Valkey, KeyDB, Dragonfly, Azure Cache, ElastiCache, MemoryDB |
 | `memcached` | one or more servers, TLS and login optional, stats, memory, hit rate, optional write test | ElastiCache for Memcached |
 | `zookeeper` | ensemble session (TLS, digest or SASL), znode read, children and ACL, server version and mode, optional ephemeral write test | |
+
+### Compute
+
+| Tool | Checks | Also covers |
+|---|---|---|
 | `spark` | standalone master, history server or Livy REST API (none, basic, bearer or Kerberos login); workers, cores, applications, sessions; optional Livy session test | Spark on YARN (history server), Apache Knox, Amazon EMR (Livy) |
 | `sparkconnect` | Spark Connect (`sc://`) with TLS, token and headers; `SELECT 1`, catalog and database, visible catalogs and databases | Databricks Connect endpoints, Spark 4 servers |
 | `flink` | JobManager REST API (TLS, mutual TLS, basic or bearer); version, task managers, free slots, jobs; SQL Gateway, optional `SELECT 1` | Flink on YARN or Kubernetes |
+
+## How every tool behaves
 
 Every tool behaves the same way:
 
@@ -219,15 +269,8 @@ worked) next to the steps, info, permissions, warnings and error.
 Each error prints a hint that names the `.env` key to change. Settings with several hosts
 (`db1,db2:5433`) are pre-checked one by one; the check passes when one answers.
 
-### Oracle notes
-
-| Code | Exit | |
-|---|---|---|
-| ORA-28002 | 0 | password expires soon (warning) |
-| ORA-12541, ORA-12170, DPY-6005 | 1 | no listener, timeout |
-| ORA-12514, ORA-12505, ORA-12154 | 2 | wrong service, SID or alias |
-| ORA-01017, ORA-28000, ORA-28001, ORA-01045 | 3 | login, locked, expired, no CREATE SESSION |
-| DPY-3010, DPY-3001, DPY-3015, DPI-1047 | 4 | needs thick mode or Instant Client |
+Each tool's README lists the driver error codes it recognises, with the exit code and what
+to do.
 
 ### Driver versions in package mode
 

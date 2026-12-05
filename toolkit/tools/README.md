@@ -1,9 +1,10 @@
 # toolkit/tools: one folder per tool
 
 Each folder here is a **tool**: one small script that answers a single question about one kind
-of system, such as "can I log in to this Oracle database, and what can my account do?". A tool
-runs by itself on any machine with `uv`, or with no Python or network at all when it is fetched
-as a package bundle. It never imports debox or `debox_kit`.
+of system, such as "can I log in to this server, and what can my account do?". Tools cover
+databases, file transfer and object storage, mail, directories, HTTP and gRPC APIs, message
+brokers, caches, coordination services, and Spark and Flink. A tool runs by itself on any
+machine with `uv`, or with no Python or network at all when it is fetched as a package bundle. It never imports debox or `debox_kit`.
 
 This page is for people who add or change tools. To *use* a tool, read the `README.md` inside
 its folder, or the [toolkit README](../README.md).
@@ -100,8 +101,9 @@ learn one tool and know them all.
    hand-written notes for the tool in `template/readme_notes.py` (or directly between the
    notes markers in its `README.md`): the questions people really ask, such as which port, which
    auth mode, or what a cloud variant needs.
-7. **Add the tool to the table** in [`../README.md`](../README.md). The README generator reads
-   the "Checks" and "Also covers" columns from there.
+7. **Add the tool to the table for its kind** in [`../README.md`](../README.md) (Databases,
+   Files, Messaging and so on), and give it that kind as its first tag. The README generator
+   reads the "Checks" and "Also covers" columns from there.
 8. **Write tests** in `toolkit/tests/test_<tool>.py`, with a fake driver built on
    `tests/tool_harness.py` (`load_script`, `run_json`, `FakeCursor`, `FakeConnection`,
    `FakeRequests`). Cover a good
