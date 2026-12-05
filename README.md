@@ -105,6 +105,14 @@ reports the Python version and whether `uv.lock` is current; `storage open SCOPE
 code]` opens the folder in an editor. In Python: `Workspace.run_in(...)` and
 `Workspace.open_project(...)`.
 
+`debox items` keeps the pile findable. `items recent [--kind K] [--scope S]` lists the
+profiles, saved queries, scopes, datasets and workspaces you used last (read from the run
+history, so nothing extra is logged; `--scope` shows what was used together with that
+scope). `items find TEXT` searches all of them plus your notes and categories. `items get
+KIND NAME` shows one item: its record, last use, use count and what it was used with.
+`items set KIND NAME [--pin|--unpin] [--category C] [--note N]` is the setter, and `items
+list [--pinned] [--category C]` browses what you marked.
+
 Once `DEBOX_HOME` exists, every operation is recorded in the run history with its params
 (bind values and secrets stored only as hashes), progress and result. `debox runs list
 [--failed]`, `debox runs show RUN_ID` and `debox runs retry RUN_ID [--bind NAME=VALUE]` read
@@ -195,6 +203,7 @@ add uv, Python and the wheels for offline machines. See [toolkit/README.md](tool
 | `src/debox/cli.py` | `debox` command entry point, which dispatches every command |
 | `src/debox/registry/` | Lookup registry (`registry.*`) in `state/registry.sqlite` |
 | `src/debox/storage/` | Storage scopes (`storage.*`): persistent, searchable folders under `files/` |
+| `src/debox/items/` | Everyday helpers (`items.*`): recents, pins, categories, notes and one search |
 | `src/debox/vault/` | Connection profiles (`vault.*`) and their resolution for `db.*` |
 | `src/debox/modules/` | Feature modules, one per kind of source (`database` now; files, APIs and others later) |
 | `src/debox/modules/database/` | Database adapter interface, adapter registry, engine-neutral `db.*` handlers, catalog snapshot writer and `debox db ...` CLI |

@@ -26,6 +26,7 @@ from debox import __version__
 from debox.contracts import ErrorCategory, ExecutionResult, ExitCode, Issue, Status
 from debox.datasets import cli as dataset_cli
 from debox.handlers import build_dispatcher
+from debox.items import cli as items_cli
 from debox.mapping import cli as mapping_cli
 from debox.modules.api import cli as api_cli
 from debox.modules.database import cli as db_cli
@@ -62,6 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
     vault_cli.register(sub)
     registry_cli.register(sub)
     storage_cli.register(sub)
+    items_cli.register(sub)
     toolkit_cli.register(sub)
     runs_cli.register(sub)
     query_cli.register(sub)

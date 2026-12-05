@@ -76,6 +76,13 @@ MIGRATIONS = (
       status TEXT NOT NULL,  -- draft | in_review | approved | rejected | superseded
       note TEXT, created_at TEXT NOT NULL, decided_at TEXT, PRIMARY KEY (project, rev));
     """,
+    # 6: item marks (everyday helpers). Primary state: never rebuilt from anything else.
+    """
+    CREATE TABLE item_marks (kind TEXT NOT NULL, name TEXT NOT NULL,
+      pinned INTEGER NOT NULL DEFAULT 0, category TEXT, note TEXT, updated_at TEXT NOT NULL,
+      PRIMARY KEY (kind, name));
+    CREATE INDEX item_marks_category ON item_marks (category);
+    """,
 )
 
 
