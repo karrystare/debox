@@ -121,6 +121,19 @@ under an old name still count toward the new one in `items`. `items archive KIND
 nothing is deleted and it still works by name. `items supersede KIND OLD NEW` records that
 NEW replaces OLD and archives OLD; `items get` shows `superseded_by` and `supersedes`.
 
+In a notebook the same helpers are `debox.Items()` (or `ws.items` on a `Workspace`), and
+their results render as tables:
+
+```python
+from debox import Items
+
+items = Items()
+items.recent(kind="query")  # what you used last
+items.find("ledger")  # every registry, notes and categories
+items.set("query", "orders", pin=True, category="finance", note="Q3 close")
+items.get("query", "orders")  # record, marks, uses, used with
+```
+
 Once `DEBOX_HOME` exists, every operation is recorded in the run history with its params
 (bind values and secrets stored only as hashes), progress and result. `debox runs list
 [--failed]`, `debox runs show RUN_ID` and `debox runs retry RUN_ID [--bind NAME=VALUE]` read

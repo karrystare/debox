@@ -22,6 +22,7 @@ from typing import Any
 
 from debox.api import session
 from debox.contracts import ExecutionResult, Status
+from debox.items.facade import Items
 from debox.modules.database import AdapterRegistry
 from debox.runtime import Dispatcher
 
@@ -148,6 +149,11 @@ class Workspace:
 
     def show(self) -> dict[str, Any]:
         return self._ws("ws.show")
+
+    @property
+    def items(self) -> Items:
+        """``debox.Items`` on this workspace's session: recents, search, pins and notes."""
+        return Items(dispatcher=self._dispatcher)
 
     def close(self) -> None:
         self._dispatcher.shutdown()

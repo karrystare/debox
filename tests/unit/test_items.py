@@ -349,3 +349,33 @@ def test_workspace_names_stay_inside_home(stocked, tmp_path):
     (outside / "workspace.toml").write_text('description = "outside"\n', encoding="utf-8")
     out = stocked("items.get", kind="workspace", name=str(outside))
     assert out.result.errors[0].code == "ITEM_NOT_FOUND"
+
+
+# -- notebook facade -----------------------------------------------------------------------
+
+
+def test_items_facade_and_display(stocked, home):
+    from debox import Items, OperationError, Workspace
+
+    with Items(settings={"home": str(home)}) as items:
+        mark = items.set("query", "orders", pin=True, note="<script>alert(1)</script>")
+        assert mark["pinned"]
+        recent = items.recent(kind="query")
+        assert [r["name"] for r in recent] == ["orders"]
+        table = recent._repr_html_()
+        assert "<table>" in table and "&#9733;" in table
+        assert "<script>" not in table and "&lt;script&gt;" in table
+        card = items.get("query", "orders")._repr_html_()
+        assert "<b>orders</b>" in card and "<script>" not in card
+        assert [r["name"] for r in items.find("orders")] == ["orders"]
+        assert [r["name"] for r in items.list(pinned=True)] == ["orders"]
+        items.archive("query", "orders")
+        assert items.recent(kind="query") == [] and items.recent(kind="query", all=True)
+        assert items.list()._repr_html_().startswith("<table>")
+        with pytest.raises(OperationError, match="ITEM_NOT_FOUND"):
+            items.get("query", "nope")
+    assert Items(settings={"home": str(home)}).find("zzz-none")._repr_html_() == (
+        "<p><em>No items.</em></p>"
+    )
+    with Workspace("recon", settings={"home": str(home)}) as ws:
+        assert ws.items.get("workspace", "recon")["summary"] == "ledger reconciliation"
