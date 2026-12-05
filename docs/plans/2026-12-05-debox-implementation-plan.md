@@ -867,10 +867,18 @@ Fetches land in a run scope that stays `open` until marked done, so nothing is d
 
 **Extra:** `files = ["openpyxl>=3.1"]` (shared with Task 2.9's xlsx fallback).
 
-- [ ] `openpyxl` in `read_only=True, data_only=True` mode. Options: sheet name or index, header row, cell range, and skip rows. `file.inspect` lists the sheets with their dimensions.
-- [ ] Types per column: dates use the workbook's 1900 or 1904 epoch, and text-formatted cells stay strings so leading zeros are kept. A formula cell with no cached value gives `FORMULA_NOT_CACHED` (the file was saved by a tool that does not calculate). Merged cells give the top-left value with a warning.
-- [ ] `.xls` (BIFF) returns `UNSUPPORTED` / `XLS_NOT_SUPPORTED` with a hint to save as `.xlsx` (§6 trigger). Macro-enabled `.xlsm` is read as data only, and macros never run.
-- [ ] Commit: `feat: Excel reader`.
+- [x] `openpyxl` in `read_only=True, data_only=True` mode. Options: sheet name or index, header row, cell range, and skip rows. `file.inspect` lists the sheets with their dimensions.
+- [x] Types per column: dates use the workbook's 1900 or 1904 epoch, and text-formatted cells stay strings so leading zeros are kept. A formula cell with no cached value gives `FORMULA_NOT_CACHED` (the file was saved by a tool that does not calculate). Merged cells give the top-left value with a warning.
+- [x] `.xls` (BIFF) returns `UNSUPPORTED` / `XLS_NOT_SUPPORTED` with a hint to save as `.xlsx` (§6 trigger). Macro-enabled `.xlsm` is read as data only, and macros never run.
+- [x] Commit: `feat: Excel reader`.
+
+  *As built:* `modules/files/formats/excel.py`. `openpyxl` lives in the `data` extra (added in 3.9), not in a separate `files` extra.
+  - Read-only openpyxl cannot see formulas or merged ranges, so the reader streams the sheet XML with `iterparse` to find both.
+  - A formula without a cached value is an **error**, not a warning: reading it as empty would be silent data loss.
+  - Options: `sheet` (name or 0-based index), `header_row`, `range` (its first row is the header) and `skip_rows`.
+  - Types are inferred over the first 10,000 rows. Excel numbers are doubles, so non-integers are `double`.
+  - D14 (`ws.load_file` / `ws.export` xlsx) is still open: the reader exists now, but the workbench does not use it yet.
+
 
 ### Task 3.15: Zip and tar containers
 
