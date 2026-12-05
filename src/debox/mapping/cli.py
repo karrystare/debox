@@ -75,6 +75,26 @@ def register(subparsers: argparse._SubParsersAction) -> None:
             )
         )
 
+    exp = _command(commands, "export-review", "write a revision and its findings to .xlsx")
+    exp.add_argument("project")
+    exp.add_argument("--to", required=True, metavar="FILE.xlsx")
+    exp.add_argument("--rev", type=int, help="revision (default the latest)")
+    exp.set_defaults(
+        build=lambda a: (
+            "mapping.export_review",
+            {"project": a.project, "to": a.to} | ({"rev": a.rev} if a.rev else {}),
+        )
+    )
+    imp = _command(commands, "import-review", "turn a reviewed .xlsx into a new draft")
+    imp.add_argument("file")
+    imp.add_argument("--note")
+    imp.set_defaults(
+        build=lambda a: (
+            "mapping.import_review",
+            {"file": a.file} | ({"note": a.note} if a.note else {}),
+        )
+    )
+
 
 def _edit(args: argparse.Namespace):
     try:

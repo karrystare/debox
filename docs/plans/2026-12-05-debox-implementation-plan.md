@@ -770,7 +770,14 @@ A revision (`mappings/<project>/revisions/r0003.json`, contract `schema_version:
 - [ ] `mapping.export_review PROJECT@rev --to FILE.xlsx|csv` writes sheets `fields`, `lookups`, `unmapped`, `findings`, plus a `meta` sheet with the revision sha. The path is checked by `ensure_outside_worktree`.
 - [ ] `mapping.import_review FILE` always creates a **new draft** whose `parent` is the revision named in meta. It reports conflicts and unmapped values immediately and never approves. Importing from a stale parent warns `STALE_PARENT`.
 - [ ] Docs acceptance test: import a sheet with `BRANCH_CD 001 → 10` and `001 → 11` → the draft has `AMBIGUOUS_KEY` → `mapping.approve` exits 5 → `mapping.generate` refuses with `NOT_APPROVED`.
-- [ ] Commit: `feat: mapping spreadsheet review import/export`.
+- [x] Commit: `feat: mapping spreadsheet review import/export`.
+
+  *As built:* `src/debox/mapping/review.py`, with `debox mapping export-review PROJECT --to F.xlsx` and `import-review F.xlsx`. `openpyxl` was added to the `data` extra.
+  - **xlsx only:** CSV cannot hold five sheets (D20).
+  - Export refuses an existing file. Lists of column names are comma-separated. A multi-column lookup key's value is a JSON array, and an empty lookup is written as one placeholder row.
+  - Import replaces fields, lookups and unmapped with the sheet's contents on top of the parent named in `meta`. It checks structure and expressions before writing, then adds a draft and reports findings. Error findings come back as warnings: the import itself succeeded. `STALE_PARENT` is a warning too.
+  - The acceptance test covers import → `AMBIGUOUS_KEY` → approve exit 5. The `mapping.generate` → `NOT_APPROVED` step comes with 3.10.
+
 
 ### Task 3.10: Suggestions, generation, apply and report
 
@@ -1110,12 +1117,13 @@ Gaps found while building, kept here so none is lost. Tick an item when it is do
 | D11 | 2.8 | The CLI prints non-ASCII text as `\u` escapes (data is correct). `ensure_ascii=False` risks encoding errors on Windows consoles; needs a UTF-8 stdout check. | Small fix, any time |
 | D12 | 1.4 | Extract progress was deferred to 2.7 and is now done (rows and bytes per batch). | Done in 2.7 |
 | D13 | 3.19 | Verify the current status of EWS for Exchange Online before building the `owa` transport. | 3.19 |
-| D14 | 2.9 | `ws.load_file` and `ws.export` do not handle `.xlsx` yet (`UNSUPPORTED_FORMAT` with a hint). Needs `openpyxl`. | 3.15 (excel format) |
+| D14 | 2.9 | `ws.load_file` and `ws.export` do not handle `.xlsx` yet (`UNSUPPORTED_FORMAT` with a hint). `openpyxl` is now in the `data` extra (3.9). | 3.15 (excel format) |
 | D15 | 2.11 | Recipes have no optional quality rules file yet (no rule engine exists). Scope-file views are not recipe inputs. Starting JupyterLab from `ws.notebook` is not covered by a test. | Quality task (Phase 4/5) |
 | D16 | 2.7 | Every extract logs `run history: progress failed (IntegrityError)` when the run row is missing (e.g. DEBOX_HOME created during the run). Harmless but noisy. | Small fix, any time |
 | D17 | 3.1 | PostgreSQL DDL export (`pg_dump`, version matching) is not implemented. Cancelling a running PostgreSQL extract (`cancel_safe`) is untested. | 3.2 or later |
 | D18 | 3.4 | Source-side profiling modes (`metadata` S1, `sampled` S2, `exact` S3 with `--allow-tier S3`) need a profiling capability in each adapter. Only local profiling of published versions exists. | After Phase 3 sources |
 | D19 | 3.6 | `query.run --preview` (20 rows without publishing) needs a preview mode in `db.extract`; `query_links` table not created until something links to queries. | When a consumer needs them |
+| D20 | 3.9 | Mapping review export/import is `.xlsx` only; a CSV form (one file per sheet) is not built. | If someone needs CSV |
 
 ## R. Review log
 

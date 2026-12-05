@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Mapping
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from debox.contracts import ContractError, ErrorCategory, Issue, Status
@@ -21,8 +22,9 @@ from debox.contracts.mapping import check_revision
 from debox.registry.db import open_registry
 from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import paths
+from debox.state.guard import ensure_outside_worktree
 
-from . import dsl
+from . import dsl, review
 from .store import MappingStore
 from .validate import validate
 
@@ -147,6 +149,11 @@ def apply_patch(base: Mapping[str, Any], patch: Any) -> dict[str, Any]:
             revision["lookups"].pop(name, None)
         else:
             revision["lookups"][name] = lookup
+    return _checked(revision)
+
+
+def _checked(revision: dict[str, Any]) -> dict[str, Any]:
+    """Structure and expressions, before anything is written."""
     try:
         check_revision(revision)
     except ContractError as exc:
@@ -282,6 +289,75 @@ class RejectHandler(MappingHandler):
         )
 
 
+class ExportReviewHandler(MappingHandler):
+    """Write a revision with its findings to an ``.xlsx`` file outside any Git worktree."""
+
+    name = "mapping.export_review"
+    required = frozenset({"project", "to"})
+    optional = frozenset({"rev"})
+
+    def run(self, store, params):
+        if not isinstance(params["to"], str) or not params["to"].lower().endswith(".xlsx"):
+            raise _invalid("UNSUPPORTED_FORMAT", "to must be an .xlsx path")
+        path = ensure_outside_worktree(Path(params["to"]))
+        if path.exists():
+            raise _invalid("OUTPUT_EXISTS", f"{path.name} already exists.")
+        revision, row = store.load(params["project"], _rev(params.get("rev")))
+        findings = validate(store, revision, strict=False)
+        review.export(path, revision, row, findings)
+        return Outcome(
+            report={
+                "project": revision["project"],
+                "rev": revision["rev"],
+                "path": str(path),
+                "findings": len(findings),
+            }
+        )
+
+
+class ImportReviewHandler(MappingHandler):
+    """A reviewed sheet becomes a new draft whose parent is the revision in its meta."""
+
+    name = "mapping.import_review"
+    required = frozenset({"file"})
+    optional = frozenset({"note"})
+
+    def run(self, store, params):
+        if not isinstance(params["file"], str):
+            raise _invalid("INVALID_PARAMS", "file must be a path")
+        meta, body = review.read(Path(params["file"]).expanduser())
+        parent, _ = store.load(meta["project"], meta["rev"])
+        revision = _checked({**copy.deepcopy(parent), **body})
+        latest = max(r["rev"] for r in store.project(meta["project"])["revisions"])
+        revision = store.add_revision(
+            {**revision, "parent": parent["rev"]},
+            params.get("note") or f"imported from {Path(params['file']).name}",
+        )
+        findings = validate(store, revision, strict=False)
+        warnings = (
+            [Issue("STALE_PARENT", f"r{parent['rev']} is not the latest (r{latest})")]
+            if latest != parent["rev"]
+            else []
+        )
+        warnings += [
+            Issue(f["code"], f"{f['where']}: {f['message']}")
+            for f in findings
+            if f["level"] == "error"
+        ]
+        return Outcome(
+            warnings=tuple(warnings),
+            metrics={"errors": sum(f["level"] == "error" for f in findings)},
+            report={
+                "project": revision["project"],
+                "rev": revision["rev"],
+                "parent": parent["rev"],
+                "status": "draft",
+                "findings": findings,
+                "changes": compare(parent, revision),
+            },
+        )
+
+
 def _verdict(revision, row, findings) -> Outcome:
     errors = [f for f in findings if f["level"] == "error"]
     return Outcome(
@@ -315,6 +391,8 @@ HANDLERS = (
     SubmitHandler,
     ApproveHandler,
     RejectHandler,
+    ExportReviewHandler,
+    ImportReviewHandler,
 )
 
 

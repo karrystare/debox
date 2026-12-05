@@ -273,3 +273,48 @@ def test_approve_refuses_a_changed_file_and_reject_needs_a_note(home):
     )
     out = run(home, "mapping.reject", project=PROJECT, rev=rev, note="redo")
     assert out.report["status"] == "rejected"
+
+
+# -- spreadsheet review ------------------------------------------------------------------
+
+
+def test_review_round_trip_and_the_docs_acceptance(home, tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    rev = edit(home, GOOD)
+    sheet = tmp_path / "review.xlsx"
+    out = run(home, "mapping.export_review", project=PROJECT, rev=rev, to=str(sheet))
+    assert out.result.status is Status.SUCCESS, out.result.errors
+    book = openpyxl.load_workbook(sheet)
+    assert book.sheetnames == ["meta", "fields", "lookups", "unmapped", "findings"]
+    meta = {r[0]: r[1] for r in book["meta"].iter_rows(values_only=True)}
+    assert meta["rev"] == rev and len(meta["sha256"]) == 64
+
+    unchanged = run(home, "mapping.import_review", file=str(sheet))
+    assert unchanged.report["changes"] == [] and unchanged.report["parent"] == rev
+
+    book["lookups"].append(["branch", "BRANCH_CD", "error", "001", 11])  # 001 -> 10 and 11
+    book["unmapped"].append(["CUSTOMER_GRP", "ignore", "not migrated"])
+    book.save(sheet)
+    out = run(home, "mapping.import_review", file=str(sheet))
+    assert out.result.status is Status.SUCCESS, out.result.errors
+    assert [w.code for w in out.result.warnings] == ["STALE_PARENT", "AMBIGUOUS_KEY"]
+    draft = out.report["rev"]
+    assert (out.report["parent"], out.report["status"]) == (rev, "draft")
+    run(home, "mapping.submit", project=PROJECT, rev=draft)
+    refused = approve(home, draft)
+    assert refused.result.exit_code is ExitCode.QUALITY
+    assert [e.code for e in refused.result.errors] == ["AMBIGUOUS_KEY"]
+
+
+def test_review_export_refuses_an_existing_file_and_import_a_bad_one(home, tmp_path):
+    pytest.importorskip("openpyxl")
+    taken = tmp_path / "taken.xlsx"
+    taken.write_bytes(b"x")
+    out = run(home, "mapping.export_review", project=PROJECT, to=str(taken))
+    assert out.result.errors[0].code == "OUTPUT_EXISTS"
+    assert (
+        run(home, "mapping.import_review", file=str(taken)).result.errors[0].code
+        == "REVIEW_UNREADABLE"
+    )
+    out = run(home, "mapping.export_review", project=PROJECT, to=str(tmp_path / "x.csv"))
+    assert out.result.errors[0].code == "UNSUPPORTED_FORMAT"
