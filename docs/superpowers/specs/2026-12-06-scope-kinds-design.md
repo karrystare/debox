@@ -21,8 +21,9 @@ The owner wants:
    - **`ProjectConfig(python="3.12", dependencies=(), tasks={}, env={}, secrets={}, purpose=None)`** is written into the project's own `pyproject.toml`: `[project]` gets the name, `requires-python` and dependencies; `[tool.debox.tasks]`, `[tool.debox.env]` and `[tool.debox.secrets]` get the rest. After creation, `pyproject.toml` is the source of truth: the user edits it freely, and `storage show` reads it back.
 3. **A project is always set up in full** (no more bare or `--template` projects):
    - `pyproject.toml`, `README.md` and `.gitignore`;
-   - `src/<package>/__init__.py`, `inputs/`, `outputs/` and `notebooks/` (each empty folder gets a `.gitkeep`);
-   - `git init`.
+   - `.python-version` and `src/<package>/__init__.py`;
+   - empty `inputs/`, `outputs/` and `notebooks/` folders (the first two are git-ignored, so no placeholder files);
+   - `git init` and a first commit of the files debox wrote, using the user's git identity or else a debox one. A project whose only commit is that one counts as having nothing unsaved, so it can be deleted without `--force`.
 
    Existing files are never overwritten. `storage run` adds `[tool.debox.env]` to the process environment. It also resolves `[tool.debox.secrets]` (env prefix → vault profile name) the same way `--secrets` does, using the key as the prefix: `api = "fx-api"` gives `API_*` variables *(call)*.
 4. **Shortcuts:**

@@ -140,7 +140,10 @@ def test_masked_command_must_be_supplied_again_to_retry():
 def test_run_flags_ignored_outputs(run, project, home):
     root = project()
     (root / ".gitignore").write_text("outputs/\n")
-    code = "import os; os.makedirs('outputs'); open('outputs/r.parquet','w'); open('k.py','w')"
+    code = (
+        "import os; os.makedirs('outputs', exist_ok=True); open('outputs/r.parquet','w'); "
+        "open('k.py','w')"
+    )
     out = run("storage.run", scope="p", command=py(code))
     assert out.result.status is Status.SUCCESS, out.result.errors
     assert out.report["ignored"] == ["outputs/r.parquet"]
@@ -264,6 +267,7 @@ def test_run_needs_project_and_runtime(run, home):
     assert run("storage.run", scope="f", command=["x"]).result.errors[0].code == "NOT_A_PROJECT"
     run("storage.create", scope="p", kind="project")
     if shutil.which("git"):
+        (home / "files" / "p" / "pyproject.toml").unlink()  # a project the user stripped
         assert run("storage.run", scope="p", command=["x"]).result.errors[0].code == "NO_RUNTIME"
 
 
@@ -284,3 +288,25 @@ def test_task_split_keeps_windows_paths(monkeypatch):
     assert projects._split("python scripts\\build.py -c \"a b\" 'x'") == [
         "python", r"scripts\build.py", "-c", "a b", "x",
     ]  # fmt: skip
+
+
+@needs_uv
+def test_run_uses_project_env_and_named_secrets(run, project, home):
+    project(tasks='\n[tool.debox.env]\nFX_BASE = "EUR"\n\n[tool.debox.secrets]\nAPI = "fx-api"\n')
+    code = (
+        "import os; e = os.environ; "
+        "assert e['FX_BASE'] == 'EUR'; assert e['API_HOST'] == 'db.local'; "
+        f"assert e['API_PASSWORD'] == {SECRET[:4]!r} + {SECRET[4:]!r}; "
+        "assert 'DEBOX_LEAK_CHECK' not in e"
+    )
+    out = run("storage.run", scope="p", command=py(code))
+    assert out.result.status is Status.SUCCESS, out.result.errors
+    assert out.report["secrets"] == ["fx-api"]
+    assert SECRET not in json.dumps(dict(out.report), default=str) + out.result.to_json()
+
+
+def test_run_refuses_bad_project_settings(run, project):
+    project(tasks="\n[tool.debox.env]\nFX_BASE = 3\n")
+    out = run("storage.run", scope="p", command=["x"])
+    if shutil.which("uv"):
+        assert out.result.errors[0].code == "BAD_PROJECT"

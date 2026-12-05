@@ -12,30 +12,28 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     commands = storage.add_subparsers(dest="storage_command", metavar="COMMAND")
 
-    create = _command(commands, "create", "create a scope (parents are created too)")
-    create.add_argument("scope", help="scope path, e.g. downloads/bank")
+    create = _command(
+        commands,
+        "create",
+        "create a scope: a folder, or `create lake SCOPE` / `create project SCOPE` "
+        "(the kind is fixed once created)",
+    )
+    create.add_argument(
+        "words", nargs="+", metavar="[lake|project] SCOPE", help="scope path, e.g. downloads/bank"
+    )
     create.add_argument("--purpose")
     create.add_argument(
         "--classification", choices=("public", "internal", "confidential", "restricted")
     )
+    create.add_argument("--alias", help="lake: its schema name in DuckDB (default: last segment)")
+    create.add_argument("--python", help="project: Python version (default 3.12)")
+    create.add_argument("--dep", action="append", help="project: a dependency (repeat)")
+    create.add_argument("--task", action="append", help="project: NAME=COMMAND (repeat)")
+    create.add_argument("--env", action="append", help="project: NAME=VALUE, not secret (repeat)")
     create.add_argument(
-        "--kind",
-        choices=("folder", "project", "lake"),
-        help="project: git-versioned, may have a runtime; lake: holds Delta tables",
+        "--secret", action="append", help="project: PREFIX=PROFILE, a vault profile (repeat)"
     )
-    create.add_argument("--template", choices=("python",), help="start a project from a template")
-    create.set_defaults(
-        build=lambda a: (
-            "storage.create",
-            _drop_none(
-                scope=a.scope,
-                purpose=a.purpose,
-                classification=a.classification,
-                kind=a.kind,
-                template=a.template,
-            ),
-        )
-    )
+    create.set_defaults(build=_create)
 
     ls_scopes = _command(commands, "list", "list scopes, open ones first")
     ls_scopes.add_argument("--status", choices=("open", "done", "archived"))
@@ -117,15 +115,14 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         build=lambda a: ("storage.rename", {"scope": a.scope, "new_name": a.new_name})
     )
 
-    mark = _command(commands, "mark", "set a scope's status or kind")
+    mark = _command(commands, "mark", "set a scope's status, or a lake's alias")
     mark.add_argument("scope")
     mark.add_argument("status", nargs="?", choices=("open", "done", "archived"))
-    mark.add_argument("--kind", choices=("folder", "project", "lake"))
     mark.add_argument("--alias", help="a lake's name in DuckDB (default: its last segment)")
     mark.set_defaults(
         build=lambda a: (
             "storage.mark",
-            _drop_none(scope=a.scope, status=a.status, kind=a.kind, alias=a.alias),
+            _drop_none(scope=a.scope, status=a.status, alias=a.alias),
         )
     )
 
@@ -239,3 +236,40 @@ def _command(commands: argparse._SubParsersAction, name: str, help_text: str):
 
 def _drop_none(**values: Any) -> dict[str, Any]:
     return {k: v for k, v in values.items() if v is not None}
+
+
+def _create(a: argparse.Namespace) -> tuple[str, dict[str, Any]]:
+    words = a.words
+    if len(words) == 2 and words[0] in ("folder", "lake", "project"):
+        kind, scope = words
+    elif len(words) == 1:
+        kind, scope = "folder", words[0]
+    else:
+        raise SystemExit("usage: debox storage create [lake|project] SCOPE")
+    return (
+        "storage.create",
+        _drop_none(
+            scope=scope,
+            kind=None if kind == "folder" else kind,
+            purpose=a.purpose,
+            classification=a.classification,
+            alias=a.alias,
+            python=a.python,
+            dependencies=a.dep,
+            tasks=_pairs(a.task, "--task"),
+            env=_pairs(a.env, "--env"),
+            secrets=_pairs(a.secret, "--secret"),
+        ),
+    )
+
+
+def _pairs(values: list[str] | None, flag: str) -> dict[str, str] | None:
+    if not values:
+        return None
+    out = {}
+    for value in values:
+        name, sep, rest = value.partition("=")
+        if not sep or not name:
+            raise SystemExit(f"{flag} takes NAME=VALUE, got {value!r}")
+        out[name] = rest
+    return out

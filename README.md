@@ -64,13 +64,27 @@ manage them. Lookups never hold secrets.
 files that tools fetch or write. Scopes nest (`downloads/bank/2026-12`), carry a purpose,
 classification and status (`open`, `done`, `archived`), and support `list`, `show`, `ls`,
 `search` (name, age, size or text), `mkdir`, `move`, `delete` (to a trash), `restore`, `mark`
-and `gc`. In code, `scope.path("a/b.csv")` returns a plain `Path` checked to stay inside the
+(status, or a lake's alias) and `gc`. A scope's kind (`folder`, `project` or `lake`) is set
+when it is created and never changes (`KIND_FIXED`): to make files a project or a lake, create
+one and move them in. In code, `scope.path("a/b.csv")` returns a plain `Path` checked to stay inside the
 scope.
 
-A scope can be a **project** (`storage create SCOPE --kind project [--template python]`, or
-`storage mark SCOPE --kind project`): a git-versioned folder that may have its own uv
-runtime. Creating one runs `git init`; an empty purpose is filled from `pyproject.toml` or
-the README. `storage show` adds git state, runtime and disk use split into environment,
+A scope can be a **project**, a git-versioned folder with its own uv runtime:
+
+```sh
+debox storage create project jobs/fx --purpose "Monthly FX load" --dep httpx \
+  --task "run=python -m fx" --env FX_BASE=EUR --secret API=fx-api [--python 3.12]
+```
+
+Creating one writes the whole layout: `pyproject.toml`, `.python-version`, `README.md`,
+`.gitignore`, `src/<package>/__init__.py` and empty `inputs/`, `outputs/` and `notebooks/`
+(the first two are git-ignored). Then it runs `git init` and commits those files, so a fresh
+project has nothing unsaved. Files that already exist are kept as they are (`FILES_KEPT`), and
+an empty purpose is filled from `pyproject.toml` or the README. From then on `pyproject.toml`
+is the project's settings, yours to edit: `[tool.debox.tasks]` (for `storage run --task`),
+`[tool.debox.env]` (variables, never secrets) and `[tool.debox.secrets]` (a variable prefix
+→ a vault profile: `API = "fx-api"` gives `API_HOST`, `API_PASSWORD` and the rest).
+`storage run` passes all three to the process. `storage show` adds git state, runtime and disk use split into environment,
 git-ignored data and code. Projects hold plain folders only (no child scopes), `.venv`,
 `node_modules` and `__pycache__` are never searched, and deleting a project with
 uncommitted changes, commits on no remote, stashes or git-ignored files needs
@@ -78,12 +92,25 @@ uncommitted changes, commits on no remote, stashes or git-ignored files needs
 debox keeps its own records for a project in `$DEBOX_HOME/state/projects/`, never inside
 the project folder.
 
-A scope can also be a **lake** (`storage create SCOPE --kind lake`, or `storage mark SCOPE
---kind lake`): a folder whose direct sub-folders are Delta tables. Each lake has an alias,
+A scope can also be a **lake** (`storage create lake SCOPE [--alias A] [--classification C]`):
+a folder whose direct sub-folders are Delta tables, plus a `lake.toml` debox writes so the
+folder describes itself (alias, classification, purpose; rewritten when they change). Each lake has an alias,
 its schema name in DuckDB, which defaults to the last segment of the scope name (`work/2026.q3`
 becomes `2026_q3`); `storage mark SCOPE --alias NAME` changes it, and two lakes can't share
 one. Like projects, lakes hold plain folders only. Deleting the scope deletes its tables;
 nothing about them is kept anywhere else.
+
+From Python, `debox.Storage()` does the same with typed configs:
+
+```python
+from debox import LakeConfig, ProjectConfig, Storage
+
+st = Storage()
+st.create_lake("work/sales", LakeConfig(alias="sales", classification="confidential"))
+st.create_project("jobs/fx", ProjectConfig(dependencies=("httpx",), tasks={"run": "python -m fx"},
+                                           env={"FX_BASE": "EUR"}, secrets={"API": "fx-api"}))
+st.show("jobs/fx")    # git state, runtime, disk use and the settings storage run will use
+```
 
 Two built-in scopes are created the first time debox needs them: `duckdb` (the DuckDB scratch
 file) and `workspace` (notebooks). They can't be deleted, renamed or changed to another kind;

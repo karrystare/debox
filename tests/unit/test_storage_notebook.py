@@ -36,7 +36,7 @@ def run(home):
 
 @pytest.fixture
 def project(run, home):
-    out = run("storage.create", scope="p", kind="project", template="python")
+    out = run("storage.create", scope="p", kind="project")
     assert out.result.status is Status.SUCCESS, out.result.errors
     return home / "files" / "p"
 
@@ -100,6 +100,7 @@ def test_notebook_command_line_and_clean_env(run, home, project, monkeypatch):
 @needs_git
 def test_notebook_requires_runtime(run, home):
     run("storage.create", scope="bare", kind="project")
+    (home / "files" / "bare" / "pyproject.toml").unlink()  # a project the user stripped
     assert run("storage.notebook", scope="bare").result.errors[0].code == "NO_RUNTIME"
     run("storage.create", scope="f")
     assert run("storage.notebook", scope="f").result.errors[0].code == "NOT_A_PROJECT"

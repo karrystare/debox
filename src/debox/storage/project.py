@@ -29,7 +29,7 @@ from debox.runtime import HandlerError
 from .scope import PROJECTS_DIR, SKIP_DIRS, Scope
 
 GIT_TIMEOUT = 10
-TEMPLATE_GITIGNORE = "inputs/\noutputs/\n.venv/\n__pycache__/\n.ipynb_checkpoints/\n"
+INITIAL_COMMIT = "New project from debox"
 
 
 def state_dir(scope: Scope) -> Path:
@@ -171,24 +171,35 @@ def fill_purpose(root: Path) -> str | None:
     return None
 
 
-def write_template(root: Path, name: str, purpose: str | None) -> list[str]:
-    """A minimal uv project; existing files are left alone. Returns what was written."""
-    files = {
-        "pyproject.toml": (
-            f'[project]\nname = {json.dumps(name.replace(".", "-"))}\nversion = "0.1.0"\n'
-            f"description = {json.dumps(' '.join((purpose or '').split()))}\n"  # a TOML string
-            'requires-python = ">=3.12"\ndependencies = []\n'
-        ),
-        ".gitignore": TEMPLATE_GITIGNORE,
-        "README.md": f"# {name}\n\n{purpose or 'What this project is for.'}\n",
-    }
-    written = []
+def scaffold(root: Path, files: Mapping[str, str]) -> tuple[list[str], list[str]]:
+    """Write the files that don't exist yet; returns (written, kept)."""
+    written, kept = [], []
     for relative, text in files.items():
         path = root / relative
-        if not path.exists():
-            path.write_text(text, encoding="utf-8")
-            written.append(relative)
-    return written
+        if path.exists():
+            kept.append(relative)
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+        written.append(relative)
+    return written, kept
+
+
+def initial_commit(root: Path, files: list[str]) -> bool:
+    """Commit the files debox wrote, so a new project has nothing unsaved (and can be deleted
+    without --force). The user's git identity is used when set; otherwise a debox one."""
+    if not files or git(root, "rev-parse", "--verify", "-q", "HEAD") is not None:
+        return False
+    identity = (
+        []
+        if git(root, "config", "user.email")
+        else ["-c", "user.name=debox", "-c", "user.email=debox@localhost"]
+    )
+    if git(root, "add", "--", *files) is None:
+        return False
+    return git(root, *identity, "commit", "-q", "-m", INITIAL_COMMIT) is not None
 
 
 # -- delete guard -----------------------------------------------------------------------
@@ -213,11 +224,17 @@ def unsaved_work(root: Path) -> dict[str, Any]:
         or (has_commit and unpushed is None)
     ):
         return {"git_unknown": True}
+    # a project whose only commit is the layout debox wrote loses nothing debox can't redo
+    only_scaffold = has_commit and (
+        git(root, "log", "--branches", "--format=%s") or ""
+    ).strip() == (INITIAL_COMMIT)
     found = {
         "dirty": info["dirty"],
-        "unpushed": int(unpushed.strip() or 0) if has_commit and unpushed else 0,
+        "unpushed": int(unpushed.strip() or 0)
+        if has_commit and unpushed and not only_scaffold
+        else 0,
         "stashes": len(stashes.splitlines()),
-        "no_remote": has_commit and not info.get("remote"),
+        "no_remote": has_commit and not only_scaffold and not info.get("remote"),
         "ignored_files": len(ignored(root)),
     }
     return {k: v for k, v in found.items() if v}

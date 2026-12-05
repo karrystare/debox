@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 import re
 import shutil
@@ -20,7 +21,7 @@ from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import settings as settings_file
 from debox.state.sqlite import transaction
 
-from . import jupyter
+from . import config, jupyter
 from . import project as projects
 from . import scope as scopes
 from .provider import StorageProvider
@@ -40,6 +41,7 @@ class StorageHandler(Handler):
         "dry_run", "force", "files", "replace", "allow_classification", "refresh", "start",
     )  # fmt: skip
     lists: ClassVar[tuple[str, ...]] = ("command", "secrets")
+    mappings: ClassVar[tuple[str, ...]] = ()
 
     def __init__(self, storage: StorageProvider, profiles: Any = None) -> None:
         super().__init__()
@@ -56,7 +58,12 @@ class StorageHandler(Handler):
             raise _invalid("MISSING_PARAMS", f"{self.name} needs: {_names(missing)}")
         self.request = request
         for key, value in params.items():
-            if key in self.lists:
+            if key in self.mappings:
+                if not isinstance(value, Mapping) or not all(
+                    isinstance(k, str) and isinstance(v, str) for k, v in value.items()
+                ):
+                    raise _invalid("INVALID_PARAMS", f"{key} must map names to strings")
+            elif key in self.lists:
                 if not isinstance(value, list | tuple) or not all(
                     isinstance(v, str) for v in value
                 ):
@@ -83,9 +90,19 @@ class StorageHandler(Handler):
 
 
 class CreateHandler(StorageHandler):
+    """Create a scope. Its kind is set here, once: a lake gets ``lake.toml`` and an alias, a
+    project gets its whole layout from a ``ProjectConfig`` (see ``storage/config.py``)."""
+
     name = "storage.create"
     requires = frozenset({"scope"})
-    accepts = frozenset({"purpose", "classification", "kind", "template"})
+    accepts = frozenset(
+        {"purpose", "classification", "kind", "alias", "python", "dependencies", "tasks"}
+        | {"env", "secrets"}
+    )
+    lists = ("dependencies",)
+    mappings = ("tasks", "env", "secrets")
+    LAKE_ONLY = frozenset({"alias"})
+    PROJECT_ONLY = frozenset({"python", "dependencies", "tasks", "env", "secrets"})
 
     def run(self, params):
         if scopes.Scope(self.home, scopes.check_scope_name(params["scope"])).record_path.exists():
@@ -93,9 +110,14 @@ class CreateHandler(StorageHandler):
         kind = params.get("kind", "folder")
         if kind not in scopes.KINDS:
             raise _invalid("INVALID_PARAMS", f"kind must be one of {', '.join(scopes.KINDS)}")
-        template = params.get("template")
-        if template is not None and (kind != "project" or template != "python"):
-            raise _invalid("INVALID_PARAMS", "template 'python' is for --kind project only")
+        wrong = (self.LAKE_ONLY if kind != "lake" else frozenset()) | (
+            self.PROJECT_ONLY if kind != "project" else frozenset()
+        )
+        if wrong & set(params):
+            raise _invalid(
+                "INVALID_PARAMS", f"{_names(wrong & set(params))} can't be used for a {kind}"
+            )
+        project = config.from_params(config.ProjectConfig, params) if kind == "project" else None
         scope = self._storage.scope(
             self.context.settings,
             params["scope"],
@@ -103,19 +125,31 @@ class CreateHandler(StorageHandler):
             purpose=params.get("purpose"),
             classification=params.get("classification"),
         )
-        written: list[str] = []
-        if kind == "lake":
-            scope.set_kind("lake")
-        if kind == "project":
-            if template:
-                written = projects.write_template(
-                    scope.root, scope.name.rsplit("/", 1)[-1], params.get("purpose")
-                )
-            _make_project(scope)
-        report = {**scope.summary(), "path": str(scope.root)}
-        if written:
-            report["template_files"] = written
-        return Outcome(report=report)
+        report: dict[str, Any] = {}
+        warnings: list[Issue] = []
+        try:
+            if kind == "lake":
+                scope.set_kind("lake")
+                if params.get("alias"):
+                    scope.set_alias(params["alias"])
+            if kind == "project":
+                report["files"], kept = _make_project(scope, project)
+                if kept:
+                    report["kept"] = kept
+                    warnings.append(
+                        Issue(
+                            "FILES_KEPT",
+                            f"{len(kept)} file(s) already existed and were left as they were: "
+                            + ", ".join(kept[:5]),
+                        )
+                    )
+        except BaseException:
+            scope.record_path.unlink(missing_ok=True)  # a half-made lake or project is no kind
+            raise
+        return Outcome(
+            warnings=tuple(warnings),
+            report={**scope.summary(), "path": str(scope.root), **report},
+        )
 
 
 class ListHandler(StorageHandler):
@@ -154,6 +188,7 @@ class ShowHandler(StorageHandler):
                 git=projects.git_info(scope.root),
                 runtime=projects.runtime(scope.root),
                 disk=projects.disk_use(scope.root),
+                settings=_project_overview(scope),
                 last_run=next(iter(_brief(projects.read_lines(scope, RUNS_FILE))), None),
                 came_from=_came_from(scope),
             )
@@ -315,16 +350,17 @@ class MarkHandler(StorageHandler):
     accepts = frozenset({"status", "kind", "alias"})
 
     def run(self, params):
-        if not {"status", "kind", "alias"} & set(params):
-            raise _invalid("MISSING_PARAMS", "storage.mark needs a status, a kind or an alias")
+        if "kind" in params:
+            raise _invalid(
+                "KIND_FIXED",
+                "A scope's kind is set when it is created and never changes. Create a new "
+                "scope of that kind (storage create lake|project SCOPE) and move the data in.",
+            )
+        if not {"status", "alias"} & set(params):
+            raise _invalid("MISSING_PARAMS", "storage.mark needs a status or an alias")
         scope = self._scope(params["scope"])
         if "status" in params:
             scope.mark(params["status"])
-        if "kind" in params and params["kind"] != scope.kind:
-            if params["kind"] == "project":
-                _make_project(scope)
-            else:
-                scope.set_kind(params["kind"])
         if "alias" in params:
             scope.set_alias(params["alias"])
         return Outcome(report=scope.summary())
@@ -366,7 +402,12 @@ class RunHandler(StorageHandler):
         if not cwd.is_dir():
             raise _invalid("NOT_FOUND", f"No folder {params['subdir']!r} in {scope.name}.")
         uv = _uv()
-        secret_env = self._secret_env(params.get("secrets", []))
+        settings = config.project_settings(scope.root)
+        secret_env = {
+            **settings["env"],
+            **self._secret_env(params.get("secrets", [])),
+            **self._secret_env(list(settings["secrets"].values()), settings["secrets"]),
+        }
         run_id = self.request.run_id
         log = self.home / "logs" / "runs" / f"{run_id}.log"
         with projects.run_lock(scope):
@@ -378,7 +419,7 @@ class RunHandler(StorageHandler):
                 "at": projects.now(),
                 "command": redact_argv(command),
                 "task": params.get("task"),
-                "secrets": sorted(params.get("secrets", [])),
+                "secrets": sorted([*params.get("secrets", []), *settings["secrets"].values()]),
                 "git_commit": git.get("commit"),
                 "dirty": git.get("dirty"),
             }
@@ -433,16 +474,23 @@ class RunHandler(StorageHandler):
         )
         return Outcome(status=Status.FAILED, metrics=metrics, errors=(issue,), report=report)
 
-    def _secret_env(self, names: list[str]) -> dict[str, str]:
+    def _secret_env(
+        self, names: list[str], named: Mapping[str, str] | None = None
+    ) -> dict[str, str]:
+        """Profile params as env vars: ``DEBOX_SECRET_<PROFILE>_*``, or ``<PREFIX>_*`` for the
+        ``named`` prefixes of ``[tool.debox.secrets]`` (prefix -> profile)."""
+        if named is not None:
+            names = list(named.values())
         if names and self._profiles is None:
             raise HandlerError(ErrorCategory.UNSUPPORTED, "NO_VAULT", "No vault is available.")
         env: dict[str, str] = {}
         prefixes: dict[str, str] = {}
-        for name in names:
+        for given in named.items() if named is not None else ((None, n) for n in names):
+            own_prefix, name = given
             profile = self._profiles.resolve(
                 self.context.settings, name, operation=self.name, run_id=self.request.run_id
             )
-            prefix = "DEBOX_SECRET_" + re.sub(r"[^A-Z0-9]", "_", profile.name.upper())
+            prefix = own_prefix or "DEBOX_SECRET_" + re.sub(r"[^A-Z0-9]", "_", profile.name.upper())
             if prefixes.setdefault(prefix, profile.name) != profile.name:
                 raise _invalid(
                     "INVALID_PARAMS",
@@ -892,13 +940,39 @@ def _produced_by(scope: scopes.Scope) -> dict[str, str]:
     return {p: r for p, r in sorted(out.items()) if p in present}
 
 
-def _make_project(scope: scopes.Scope) -> None:
-    """Mark as project, git init, and fill an empty purpose from the project's own files."""
+def _make_project(
+    scope: scopes.Scope, project: config.ProjectConfig
+) -> tuple[list[str], list[str]]:
+    """Set the kind, write the layout (existing files kept), git init and commit what debox
+    wrote, and fill an empty purpose from the project's own files."""
     scope.set_kind("project")
+    if project.purpose is None and scope.record().get("purpose"):
+        project = dataclasses.replace(project, purpose=scope.record()["purpose"])
+    name = scope.name.rsplit("/", 1)[-1]
+    existing_purpose = projects.fill_purpose(scope.root)
+    written, kept = projects.scaffold(scope.root, config.project_files(name, project))
+    for folder in config.PROJECT_FOLDERS:  # empty: inputs/ and outputs/ are git-ignored
+        (scope.root / folder).mkdir(exist_ok=True)
     projects.git_init(scope.root)
+    projects.initial_commit(scope.root, written)
     record = scope.record()
-    if not record.get("purpose") and (purpose := projects.fill_purpose(scope.root)):
+    purpose = existing_purpose or projects.fill_purpose(scope.root)
+    if not record.get("purpose") and purpose:
         scope._write_record({**record, "purpose": purpose})
+    return written, kept
+
+
+def _project_overview(scope: scopes.Scope) -> dict[str, Any]:
+    """What ``storage run`` uses from pyproject.toml: task names, env names, secret prefixes."""
+    try:
+        settings = config.project_settings(scope.root)
+    except HandlerError as exc:
+        return {"error": exc.message}
+    return {
+        "tasks": sorted(projects.tasks(scope.root)),
+        "env": sorted(settings["env"]),
+        "secrets": dict(sorted(settings["secrets"].items())),
+    }
 
 
 def _setting(home, key: str, default: int) -> int:

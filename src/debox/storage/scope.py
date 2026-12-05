@@ -189,6 +189,7 @@ class Scope:
                 self, self.record().get("alias") or default_alias(self.name)
             )
         self._write_record(record)
+        self._sync_lake_toml()
 
     def set_classification(self, level: str) -> None:
         if level not in CLASSIFICATIONS:
@@ -196,6 +197,7 @@ class Scope:
                 "INVALID_PARAMS", f"classification must be one of {', '.join(CLASSIFICATIONS)}"
             )
         self._write_record({**self.record(), "classification": level, "updated_at": _now()})
+        self._sync_lake_toml()
 
     @property
     def alias(self) -> str | None:
@@ -211,6 +213,18 @@ class Scope:
         self._write_record(
             {**self.record(), "alias": _free_alias(self, alias), "updated_at": _now()}
         )
+        self._sync_lake_toml()
+
+    def _sync_lake_toml(self) -> None:
+        """A lake describes itself: ``lake.toml`` mirrors the record (debox owns it)."""
+        if self.kind != "lake":
+            return
+        from .config import LAKE_TOML, lake_toml
+
+        self.root.mkdir(parents=True, exist_ok=True)
+        tmp = self.root / (LAKE_TOML + ".tmp")
+        tmp.write_text(lake_toml(self.record()), encoding="utf-8")
+        os.replace(tmp, self.root / LAKE_TOML)
 
     def files(self, pattern: str = "**/*") -> Iterator[Path]:
         """Files under the scope (children included) matching a glob, symlinks out skipped."""

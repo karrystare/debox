@@ -30,17 +30,41 @@ def code(out):
     return out.result.errors[0].code
 
 
-def test_mark_lake_sets_default_alias(run, home):
-    ok(run("storage.create", scope="work/2026.q3"))
-    report = ok(run("storage.mark", scope="work/2026.q3", kind="lake"))
+def test_create_lake_sets_alias_and_lake_toml(run, home):
+    import tomllib
+
+    report = ok(run("storage.create", scope="work/2026.q3", kind="lake"))
     assert report["kind"] == "lake" and report["alias"] == "2026_q3"
-    created = ok(run("storage.create", scope="sales", kind="lake"))
-    assert created["alias"] == "sales"
+    created = ok(
+        run("storage.create", scope="sales", kind="lake", alias="s", classification="confidential")
+    )
+    assert created["alias"] == "s"
     assert [s.name for s in scopes.lakes(home)] == ["sales", "work/2026.q3"]
+    toml = home / "files" / "sales" / "lake.toml"
+    assert tomllib.loads(toml.read_text("utf-8")) == {
+        "alias": "s",
+        "classification": "confidential",
+    }
     ok(run("storage.mark", scope="sales", alias="sales-eu"))
+    assert tomllib.loads(toml.read_text("utf-8"))["alias"] == "sales-eu"
     assert Scope(home, "sales").alias == "sales-eu"
-    ok(run("storage.mark", scope="sales", kind="folder"))
-    assert Scope(home, "sales").alias is None
+
+
+def test_kind_is_fixed(run):
+    ok(run("storage.create", scope="f"))
+    ok(run("storage.create", scope="l", kind="lake"))
+    ok(run("storage.create", scope="p", kind="project"))
+    for scope in ("f", "l", "p"):
+        for kind in ("folder", "lake", "project"):
+            assert code(run("storage.mark", scope=scope, kind=kind)) == "KIND_FIXED"
+    assert ok(run("storage.show", scope="l"))["kind"] == "lake"
+
+
+def test_kind_params_belong_to_their_kind(run, home):
+    assert code(run("storage.create", scope="a", alias="x")) == "INVALID_PARAMS"
+    assert code(run("storage.create", scope="a", kind="lake", python="3.12")) == "INVALID_PARAMS"
+    assert code(run("storage.create", scope="a", kind="project", alias="x")) == "INVALID_PARAMS"
+    assert not Scope(home, "a").record_path.exists()
 
 
 def test_lake_nesting_refused(run):
@@ -49,16 +73,14 @@ def test_lake_nesting_refused(run):
     assert code(run("storage.create", scope="proj/l", kind="lake")) == "INSIDE_PROJECT"
     assert code(run("storage.create", scope="lake/p", kind="project")) == "INSIDE_PROJECT"
     assert code(run("storage.create", scope="lake/sub")) == "INSIDE_PROJECT"
-    ok(run("storage.create", scope="top/child"))
-    assert code(run("storage.mark", scope="top", kind="lake")) == "PROJECT_NESTING"
 
 
 def test_alias_clash_refused_and_restore_rechecks(run, home):
     ok(run("storage.create", scope="a/sales", kind="lake"))
-    ok(run("storage.create", scope="b/sales"))
-    assert code(run("storage.mark", scope="b/sales", kind="lake")) == "ALIAS_TAKEN"
+    assert code(run("storage.create", scope="b/sales", kind="lake")) == "ALIAS_TAKEN"
+    assert not Scope(home, "b/sales").record_path.exists()  # no half-made lake left
     trash_id = ok(run("storage.delete", scope="a/sales"))["trash_id"]
-    ok(run("storage.mark", scope="b/sales", kind="lake"))
+    ok(run("storage.create", scope="b/sales", kind="lake"))
     assert code(run("storage.restore", trash_id=trash_id)) == "ALIAS_TAKEN"
     assert not Scope(home, "a/sales").record_path.exists()  # nothing moved back
     ok(run("storage.mark", scope="b/sales", alias="sales_b"))
@@ -79,7 +101,7 @@ def test_system_scope_created_lazily_and_protected(run, home):
     assert scopes.system_scope(home, "duckdb").name == "duckdb"  # second call: same scope
     assert code(run("storage.delete", scope="duckdb")) == "SYSTEM_SCOPE"
     assert code(run("storage.rename", scope="duckdb", new_name="x")) == "SYSTEM_SCOPE"
-    assert code(run("storage.mark", scope="duckdb", kind="lake")) == "SYSTEM_SCOPE"
+    assert code(run("storage.mark", scope="duckdb", kind="lake")) == "KIND_FIXED"
     (scope.root / "old.txt").write_text("x", encoding="utf-8")
     ok(run("storage.delete", scope="duckdb", path="old.txt"))
     assert not (scope.root / "old.txt").exists()
