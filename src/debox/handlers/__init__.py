@@ -53,9 +53,10 @@ def default_transports() -> TransportRegistry:
 def default_formats() -> FormatRegistry:
     """Every built-in file format reader."""
     from debox.modules.files.formats.csv import CsvReader
+    from debox.modules.files.formats.json import JsonReader, NdjsonReader
     from debox.modules.files.formats.parquet import ParquetReader
 
-    return FormatRegistry([CsvReader(), ParquetReader()])
+    return FormatRegistry([CsvReader(), ParquetReader(), JsonReader(), NdjsonReader()])
 
 
 def build_dispatcher(

@@ -851,10 +851,17 @@ Fetches land in a run scope that stays `open` until marked done, so nothing is d
 
 ### Task 3.13: JSON and NDJSON
 
-- [ ] Parse with `parse_float=Decimal` and keep large integers, so money and IDs never pass through float. `record_path` (`data.items`) selects the rows. `flatten = struct | dotted | none` chooses between nested Arrow structs, `a.b.c` columns, or one JSON text column.
-- [ ] Schema: an explicit schema file, or inference over `--sample-rows` (default 10,000) with widening int → decimal and mixed types → string, each reported (`JSON_TYPE_WIDENED:<col>`). Keys that appear only after the sample fail the batch with `SCHEMA_DRIFT` instead of being dropped. Duplicate keys in an object give `JSON_DUPLICATE_KEY`.
-- [ ] NDJSON streams line by line in bounded memory. A bad line fails with its line number, never its content.
-- [ ] Commit: `feat: JSON and NDJSON reader`.
+- [x] Parse with `parse_float=Decimal` and keep large integers, so money and IDs never pass through float. `record_path` (`data.items`) selects the rows. `flatten = struct | dotted | none` chooses between nested Arrow structs, `a.b.c` columns, or one JSON text column.
+- [x] Schema: an explicit schema file, or inference over `--sample-rows` (default 10,000) with widening int → decimal and mixed types → string, each reported (`JSON_TYPE_WIDENED:<col>`). Keys that appear only after the sample fail the batch with `SCHEMA_DRIFT` instead of being dropped. Duplicate keys in an object give `JSON_DUPLICATE_KEY`.
+- [x] NDJSON streams line by line in bounded memory. A bad line fails with its line number, never its content.
+- [x] Commit: `feat: JSON and NDJSON reader`.
+
+  *As built:* `modules/files/formats/json.py` (`json` for `.json`, `ndjson` for `.ndjson`/`.jsonl`).
+  - The schema option is `options.schema` (`{column: arrow type}`, e.g. `decimal128(12, 2)`); pass it from a file with `--options-json "$(cat schema.json)"`.
+  - `flatten=dotted` is the default, and arrays become JSON text. `struct` uses Arrow's own inference.
+  - Integer and decimal values are inferred as `decimal128(p, s)` from the sample's digits; past 38 digits they become text with a warning. A value that would round when cast is `SCHEMA_DRIFT`.
+  - A `.json` document is loaded whole: only NDJSON streams. Errors carry line numbers, never content.
+
 
 ### Task 3.14: Excel
 
