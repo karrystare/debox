@@ -641,8 +641,11 @@ CREATE TABLE artifacts (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, bytes INTEG
 
 ### Task 3.2: Adapter contract suite
 
-- [ ] `tests/integration/test_adapter_contract.py`, parameterized over the available platforms, runs the same assertions on `db.connection_test`, `db.permissions` (the reader sees `customers`, not `transactions`), `db.catalog` coverage, `db.extract` row counts and exact decimal/tz/unicode/null round trips, and the result schema keys.
-- [ ] Commit: `test: cross-adapter contract suite`.
+- [x] `tests/integration/test_adapter_contract.py`, parameterized over the available platforms, runs the same assertions on `db.connection_test`, `db.permissions` (the reader sees `customers`, not `transactions`), `db.catalog` coverage, `db.extract` row counts and exact decimal/tz/unicode/null round trips, and the result schema keys.
+- [x] Commit: `test: cross-adapter contract suite`.
+
+  *As built:* one file, five checks per engine (connection test stages; reader permissions with `transactions` missing and a proposed grant; catalog coverage and objects; exact unicode/NULL/DST-UTC/decimal/date round trips; engine-neutral result and report keys). Each case loads its own fixture, carries its engine's marker (so the Oracle and PostgreSQL workflows run it, both now path-triggered by this file) and is skipped without that engine's DSN. Names compare case-insensitively; Oracle `DATE` and PostgreSQL `date` compare at day level.
+
 
 ### Task 3.3: Catalog diff (`db.catalog_diff`, S0)
 
