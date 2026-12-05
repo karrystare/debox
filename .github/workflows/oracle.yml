@@ -19,6 +19,10 @@ on:
       - "toolkit/utils/grantdiff/**"
       - "toolkit/utils/seqcheck/**"
       - "toolkit/utils/rowcountcompare/**"
+      - "toolkit/utils/sessiontop/**"
+      - "toolkit/utils/dbspace/**"
+      - "toolkit/utils/charsetcheck/**"
+      - "toolkit/utils/invalidobjects/**"
       - ".github/workflows/oracle.yml"
       - "tests/integration/test_adapter_contract.py"
   pull_request:
@@ -32,6 +36,10 @@ on:
       - "toolkit/utils/grantdiff/**"
       - "toolkit/utils/seqcheck/**"
       - "toolkit/utils/rowcountcompare/**"
+      - "toolkit/utils/sessiontop/**"
+      - "toolkit/utils/dbspace/**"
+      - "toolkit/utils/charsetcheck/**"
+      - "toolkit/utils/invalidobjects/**"
       - ".github/workflows/oracle.yml"
       - "tests/integration/test_adapter_contract.py"
 
@@ -137,3 +145,21 @@ jobs:
           export ROWCOUNTCOMPARE_SOURCE=$ORA_URL ROWCOUNTCOMPARE_TARGET=$ORA_URL
           export ROWCOUNTCOMPARE_SOURCE_PASSWORD=$ORA_PASSWORD ROWCOUNTCOMPARE_TARGET_PASSWORD=$ORA_PASSWORD
           check 0 utils/rowcountcompare/rowcountcompare.py --tables kit_orders
+          # Health checks: a view on a dropped table is invalid; the rest pass on a fresh database.
+          uv run python - <<'PY'
+          import os, oracledb
+          conn = oracledb.connect(user="system", password=os.environ["ORA_PASSWORD"], dsn="localhost:1521/FREEPDB1")
+          cur = conn.cursor()
+          cur.execute("create table kit_tmp (id number)")
+          cur.execute("create view kit_broken as select id from kit_tmp")
+          cur.execute("drop table kit_tmp")
+          PY
+          export INVALIDOBJECTS_URL=$ORA_URL INVALIDOBJECTS_PASSWORD=$ORA_PASSWORD
+          check 1 utils/invalidobjects/invalidobjects.py --out "$RUNNER_TEMP/recompile.sql"
+          grep -q 'ALTER VIEW "SYSTEM"."KIT_BROKEN" COMPILE;' "$RUNNER_TEMP/recompile.sql"
+          export CHARSETCHECK_URL=$ORA_URL CHARSETCHECK_PASSWORD=$ORA_PASSWORD
+          check 0 utils/charsetcheck/charsetcheck.py
+          export DBSPACE_URL=$ORA_URL DBSPACE_PASSWORD=$ORA_PASSWORD
+          check 0 utils/dbspace/dbspace.py --warn 100
+          export SESSIONTOP_URL=$ORA_URL SESSIONTOP_PASSWORD=$ORA_PASSWORD
+          check 0 utils/sessiontop/sessiontop.py --long 0

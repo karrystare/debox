@@ -52,29 +52,29 @@ fails (exit 1) on the condition the tool exists to find.
 
 ### Task 1: invalidobjects (check, Oracle)
 
-- [ ] Tests: invalid objects with their errors (line, position, text); recompile script in
+- [x] Tests: invalid objects with their errors (line, position, text); recompile script in
   dependency-safe order (types, specs, bodies, views, triggers), `COMPILE BODY` for package
   bodies; none → 0; other engines → 2 UNSUPPORTED.
-- [ ] Implement; live step in `oracle.yml` (a view on a dropped table).
+- [x] Implement; live step in `oracle.yml` (a view on a dropped table).
 
 ### Task 2: charsetcheck (check)
 
-- [ ] Tests: settings read per engine; bind and literal round trips equal → 0; a mangled
+- [x] Tests: settings read per engine; bind and literal round trips equal → 0; a mangled
   round trip → 1 `MOJIBAKE` with the first differing character; non-UTF-8 settings flagged.
-- [ ] Implement; live steps: PostgreSQL, MySQL, SQL Server, Oracle.
+- [x] Implement; live steps: PostgreSQL, MySQL, SQL Server, Oracle.
 
 ### Task 3: dbspace (check)
 
-- [ ] Tests: top N tables and indexes per engine shape; tablespace or database use with
+- [x] Tests: top N tables and indexes per engine shape; tablespace or database use with
   `--warn` → 1 `SPACE_LOW`; Oracle fallback to `USER_SEGMENTS`; SQLite total size.
-- [ ] Implement; live steps.
+- [x] Implement; live steps.
 
 ### Task 4: sessiontop (check)
 
-- [ ] Tests: active sessions sorted by run time; blockers and waiters → 1 `BLOCKING`; `--long`
+- [x] Tests: active sessions sorted by run time; blockers and waiters → 1 `BLOCKING`; `--long`
   seconds → 1 `LONG_RUNNING`; password masking; Oracle without `V$` rights → 3; SQLite → 2.
-- [ ] Implement; live steps (PostgreSQL blocker made with two connections).
+- [x] Implement; live steps (PostgreSQL blocker made with two connections).
 
 ### Task 5: docs and checks
 
-- [ ] `UTIL_NOTES`, README rows, regenerate READMEs, run all checks.
+- [x] `UTIL_NOTES`, README rows, regenerate READMEs, run all checks.

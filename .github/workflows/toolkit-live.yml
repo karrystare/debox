@@ -216,6 +216,39 @@ jobs:
           GRANTDIFF_URL=$MS_URL GRANTDIFF_PASSWORD="Kit#Mssql pw1" bash "$live" grantdiff 1 --a kit_a --b kit_b
           SEQCHECK_URL=$MS_URL SEQCHECK_PASSWORD="Kit#Mssql pw1" bash "$live" seqcheck 1
           SEQCHECK_URL=$MS_URL SEQCHECK_PASSWORD="Kit#Mssql pw1" bash "$live" seqcheck 0 --warn 100
+      - name: database health utilities (charsetcheck, dbspace, sessiontop, invalidobjects)
+        env:
+          PGPASSWORD: "kit#Pg pw1"
+          PG_URL: postgresql://postgres@127.0.0.1:5432/demo
+          MY_URL: mysql://root@127.0.0.1:3306/kit
+          MS_URL: mssql://sa@127.0.0.1:1433/kit
+          PG_PW: "kit#Pg pw1"
+          MY_PW: "kit#My pw1"
+          MS_PW: "Kit#Mssql pw1"
+        run: |
+          live="$RUNNER_TEMP/live.sh"
+          for engine in PG MY MS; do
+            url_var="${engine}_URL"; pw_var="${engine}_PW"
+            export CHARSETCHECK_URL=${!url_var} CHARSETCHECK_PASSWORD=${!pw_var}
+            export DBSPACE_URL=${!url_var} DBSPACE_PASSWORD=${!pw_var}
+            export SESSIONTOP_URL=${!url_var} SESSIONTOP_PASSWORD=${!pw_var}
+            bash "$live" charsetcheck 0
+            bash "$live" dbspace 0
+            bash "$live" sessiontop 0 --long 0
+          done
+          # A session holding a lock and one waiting on it: sessiontop must name the blocker.
+          psql -h 127.0.0.1 -U postgres -d demo \
+            -c "begin; lock table orders in access exclusive mode; select pg_sleep(90); commit;" &
+          holder=$!
+          sleep 3
+          psql -h 127.0.0.1 -U postgres -d demo -c "select count(*) from orders" &
+          waiter=$!
+          sleep 3
+          SESSIONTOP_URL=$PG_URL SESSIONTOP_PASSWORD=$PG_PW bash "$live" sessiontop 1 --long 0
+          psql -h 127.0.0.1 -U postgres -d demo -c \
+            "select pg_terminate_backend(pid) from pg_stat_activity where query like 'begin; lock%'"
+          wait $holder $waiter || true
+          INVALIDOBJECTS_URL=$PG_URL bash "$live" invalidobjects 2
       - name: SQLite and DuckDB
         run: |
           python3 -c "import sqlite3; sqlite3.connect('$RUNNER_TEMP/demo.db').execute('create table t(a)')"

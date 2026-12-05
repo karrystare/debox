@@ -692,6 +692,29 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**Checked by hand on top of sqlglot:** `CONNECT BY`, `ROWNUM`, `(+)` outer joins, "
         "`seq.NEXTVAL`, and unknown functions copied as they are.",
     ],
+    "invalidobjects": [
+        "**Oracle only.** Other engines do not keep compiled objects in an invalid state.",
+        "**The script is for a person to run:** types first, then package specs and stand-alone "
+        "code, then package bodies (`COMPILE BODY`), views and triggers. Objects with no "
+        "`ALTER ... COMPILE` are listed as comments.",
+    ],
+    "charsetcheck": [
+        "**Two round trips:** as a bind value (driver encoding) and as a literal in the SQL "
+        "(client character set). On SQL Server a plain `'...'` literal is also tried; if only "
+        "that one breaks it is a warning, because `N'...'` and NVARCHAR are the fix.",
+        "**Nothing is stored:** it selects the text back, so it is safe on production.",
+    ],
+    "dbspace": [
+        "**Limits:** Oracle tablespaces and SQL Server files with a maximum size have a known "
+        "limit and can fail the check; PostgreSQL, MySQL and SQLite show size only.",
+        "**Oracle without `SELECT_CATALOG_ROLE`** shows the login's own segments, with a warning.",
+    ],
+    "sessiontop": [
+        "**Rights:** Oracle needs `SELECT_CATALOG_ROLE` (exit 3 without it); SQL Server shows "
+        "only your own sessions without `VIEW SERVER STATE`; MySQL blockers need the `sys` "
+        "schema (MariaDB has none).",
+        "**SQL text** is cut to 300 characters and passwords in it are masked.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "
