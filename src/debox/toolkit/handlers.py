@@ -70,7 +70,10 @@ class ToolkitList(_ToolkitHandler):
 
     def run(self, params: Mapping[str, Any]) -> Outcome:
         report = self._api.list_tools(
-            tools_dir=_path(params, "tools_dir"), tag=params.get("tag"), engine=params.get("engine")
+            tools_dir=_path(params, "tools_dir"),
+            tag=params.get("tag"),
+            engine=params.get("engine"),
+            kind=params.get("kind"),
         )
         return Outcome(metrics={"tools": len(report["tools"])}, report=report)
 
@@ -138,6 +141,7 @@ class ToolkitFetch(_ToolkitHandler):
         report = self._api.fetch_tools(
             names,
             all_tools=bool(params.get("all", False)),
+            kind=params.get("kind"),
             mode=params.get("mode") or "slim",
             target=params.get("target"),
             out_dir=out_dir,

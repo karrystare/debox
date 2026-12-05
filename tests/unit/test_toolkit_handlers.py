@@ -129,3 +129,14 @@ def test_cli_verify_goes_through_dispatcher(tmp_path, monkeypatch, capsys):
     assert debox_main(["toolkit", "fetch", "sqlite"]) == 0
     capsys.readouterr()
     assert debox_main(["toolkit", "verify", "dist/sqlite-slim.zip"]) == 0
+
+
+def test_list_passes_kind_through_dispatcher():
+    with build_dispatcher() as d:
+        out = d.dispatch("toolkit.list", {"kind": "tool"})
+    kinds = {t["kind"] for t in out.report["tools"]}
+    assert kinds == {"tool"} and "oracle" in [t["name"] for t in out.report["tools"]]
+
+
+def test_cli_list_kind_maps_to_params(capsys):
+    assert debox_main(["toolkit", "list", "--kind", "utility"]) == 0

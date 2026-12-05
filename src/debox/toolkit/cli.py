@@ -16,11 +16,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ls = commands.add_parser("list", help="list the tools")
     ls.add_argument("--tag", help="only tools with this tag")
     ls.add_argument("--engine", help="only tools for this engine")
+    ls.add_argument("--kind", choices=("tool", "utility"), help="only tools, or only utilities")
     _common(ls)
     ls.set_defaults(
         build=lambda a: (
             "toolkit.list",
-            _drop_none(tools_dir=a.tools_dir, tag=a.tag, engine=a.engine),
+            _drop_none(tools_dir=a.tools_dir, tag=a.tag, engine=a.engine, kind=a.kind),
         )
     )
 
@@ -37,7 +38,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     fetch = commands.add_parser("fetch", help="write tools' zips to ./dist")
     fetch.add_argument("names", nargs="*", metavar="name")
-    fetch.add_argument("--all", action="store_true", help="every tool")
+    fetch.add_argument("--all", action="store_true", help="every tool and utility")
+    fetch.add_argument(
+        "--kind", choices=("tool", "utility"), help="with --all: only tools, or only utilities"
+    )
     fetch.add_argument("--mode", default="slim", help="slim (default), box or package")
     fetch.add_argument("--target", help="linux or windows (default: this machine)")
     fetch.add_argument("--out", help="output folder (default: ./dist)")
@@ -87,6 +91,7 @@ def _fetch(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
     return "toolkit.fetch", _drop_none(
         **one,
         all=args.all or None,
+        kind=args.kind,
         mode=args.mode,
         target=args.target,
         out_dir=str(out),

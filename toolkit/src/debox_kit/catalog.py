@@ -1,7 +1,9 @@
-"""Find tools and read their metadata.
+"""Find tools and utilities and read their metadata.
 
 A tool is a folder with exactly three files: ``.env``, one script and ``pyproject.toml``.
-Its metadata lives in the ``[tool.kit]`` table of that ``pyproject.toml``.
+Its metadata lives in the ``[tool.kit]`` table of that ``pyproject.toml``. Connection checks
+live in ``tools/``; utilities (``kind = "utility"``) live in the sibling ``utils/`` folder and
+are fetched the same way.
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ _PLACEHOLDER = re.compile(r"^<[^<>]+>$")
 _ENV_LINE = re.compile(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$")
 
 Origin = Literal["override", "checkout", "installed"]
+KINDS = ("tool", "utility")
+SHAPES = ("check", "oneshot", "server")
 
 
 @dataclass(frozen=True)
@@ -42,12 +46,26 @@ class Tool:
     extras: tuple[str, ...] = ()
     # Oldest glibc the Linux package supports, as "2.28"; None means manylinux2014 (2.17).
     glibc: str | None = None
+    # "tool" (a connection check) or "utility"; utilities also have a shape.
+    kind: str = "tool"
+    shape: str | None = None
 
 
 @dataclass(frozen=True)
 class ToolsSource:
     path: Path
     origin: Origin
+    # The utilities folder next to ``path``; None when only one folder is read (--tools-dir).
+    utils: Path | None = None
+
+    def folders(self) -> list[tuple[Path, str | None]]:
+        """(folder, the kind it must hold); None means any kind (an override folder)."""
+        if self.origin == "override":
+            return [(self.path, None)]
+        found: list[tuple[Path, str | None]] = [(self.path, "tool")]
+        if self.utils is not None:
+            found.append((self.utils, "utility"))
+        return found
 
 
 @dataclass(frozen=True)
@@ -91,8 +109,9 @@ def find_tools_dir(*, override: Path | None = None, cwd: Path | None = None) -> 
     for folder in (start, *start.parents):
         for candidate in (folder, folder / "toolkit"):
             if _is_kit_project(candidate):
-                return ToolsSource(candidate / "tools", "checkout")
-    return ToolsSource(_installed_tools_dir(), "installed")
+                return ToolsSource(candidate / "tools", "checkout", candidate / "utils")
+    tools = _installed_tools_dir()
+    return ToolsSource(tools, "installed", tools.parent / "utils")
 
 
 def _load_tool(path: Path) -> Tool:
@@ -133,6 +152,16 @@ def _load_tool(path: Path) -> Tool:
     glibc = str(kit["glibc"]) if kit.get("glibc") else None
     if glibc is not None and not re.fullmatch(r"2\.\d{2}", glibc):
         raise InvalidInput("BAD_TOOL", f'{path.name}: [tool.kit] glibc must look like "2.28"')
+    kind = str(kit.get("kind", "tool"))
+    if kind not in KINDS:
+        raise InvalidInput("BAD_TOOL", f"{path.name}: [tool.kit] kind must be tool or utility")
+    shape = str(kit["shape"]) if kit.get("shape") else None
+    if kind == "utility" and shape not in SHAPES:
+        raise InvalidInput(
+            "BAD_TOOL", f"{path.name}: a utility needs [tool.kit] shape = check, oneshot or server"
+        )
+    if kind == "tool" and shape is not None:
+        raise InvalidInput("BAD_TOOL", f"{path.name}: only utilities have a shape")
     return Tool(
         name=path.name,
         path=path,
@@ -145,31 +174,62 @@ def _load_tool(path: Path) -> Tool:
         dependencies=tuple(str(d) for d in data.get("project", {}).get("dependencies", [])),
         glibc=glibc,
         extras=extras,
+        kind=kind,
+        shape=shape,
     )
+
+
+def _load_in(path: Path, expected: str | None) -> Tool:
+    tool = _load_tool(path)
+    if expected is not None and tool.kind != expected:
+        where = "tools/" if expected == "tool" else "utils/"
+        raise InvalidInput("BAD_TOOL", f"{path.name}: a {tool.kind} cannot live in {where}")
+    return tool
 
 
 def list_tools(source: ToolsSource, *, problems: list[InvalidInput] | None = None) -> list[Tool]:
     """Every valid tool. With ``problems``, broken tools are collected there instead of raising."""
-    if not source.path.is_dir():
-        return []
-    tools = []
-    for path in sorted(source.path.iterdir()):
-        if not path.is_dir() or path.name.startswith((".", "_")):
+    tools: dict[str, Tool] = {}
+
+    def problem(exc: InvalidInput) -> None:
+        if problems is None:
+            raise exc
+        problems.append(exc)
+
+    for folder, expected in source.folders():
+        if not folder.is_dir():
             continue
-        try:
-            tools.append(_load_tool(path))
-        except InvalidInput as exc:
-            if problems is None:
-                raise
-            problems.append(exc)
-    return tools
+        for path in sorted(folder.iterdir()):
+            if not path.is_dir() or path.name.startswith((".", "_")):
+                continue
+            try:
+                tool = _load_in(path, expected)
+            except InvalidInput as exc:
+                problem(exc)
+                continue
+            if tool.name in tools:
+                problem(
+                    InvalidInput(
+                        "BAD_TOOL",
+                        f"{tool.name}: the name is used in both tools/ and utils/; rename one",
+                    )
+                )
+                continue
+            tools[tool.name] = tool
+    return sorted(tools.values(), key=lambda t: t.name)
 
 
 def get_tool(source: ToolsSource, name: str) -> Tool:
-    path = source.path / name
-    if not name or "/" in name or "\\" in name or name.startswith(".") or not path.is_dir():
+    if not name or "/" in name or "\\" in name or name.startswith("."):
         raise InvalidInput("UNKNOWN_TOOL", f"no tool named {name!r}")
-    return _load_tool(path)
+    found = [(folder / name, kind) for folder, kind in source.folders() if (folder / name).is_dir()]
+    if not found:
+        raise InvalidInput("UNKNOWN_TOOL", f"no tool named {name!r}")
+    if len(found) > 1:
+        raise InvalidInput(
+            "BAD_TOOL", f"{name}: the name is used in both tools/ and utils/; rename one"
+        )
+    return _load_in(*found[0])
 
 
 def _unquote(raw: str) -> str:

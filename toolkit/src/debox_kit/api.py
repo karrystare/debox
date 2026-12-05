@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from debox_kit.bundle import MODES, TARGETS, build, git_state, run_command, sha256_file
 from debox_kit.catalog import (
     _ENV_LINE,
+    KINDS,
     Tool,
     ToolsSource,
     _unquote,
@@ -37,7 +38,10 @@ def _source(tools_dir: Path | None, cwd: Path | None) -> ToolsSource:
 
 
 def _source_dict(source: ToolsSource) -> dict[str, str]:
-    return {"path": str(source.path), "origin": source.origin}
+    data = {"path": str(source.path), "origin": source.origin}
+    if source.utils is not None:
+        data["utils"] = str(source.utils)
+    return data
 
 
 def _summary(tool: Tool) -> dict[str, Any]:
@@ -47,7 +51,14 @@ def _summary(tool: Tool) -> dict[str, Any]:
         "summary": tool.summary,
         "engine": tool.engine,
         "tags": list(tool.tags),
+        "kind": tool.kind,
+        "shape": tool.shape,
     }
+
+
+def _check_kind(kind: str | None) -> None:
+    if kind is not None and kind not in KINDS:
+        raise InvalidInput("BAD_KIND", f"kind must be one of {', '.join(KINDS)}")
 
 
 def list_tools(
@@ -56,7 +67,9 @@ def list_tools(
     cwd: Path | None = None,
     tag: str | None = None,
     engine: str | None = None,
+    kind: str | None = None,
 ) -> dict[str, Any]:
+    _check_kind(kind)
     source = _source(tools_dir, cwd)
     problems: list[InvalidInput] = []
     tools = _list_tools(source, problems=problems)
@@ -64,6 +77,8 @@ def list_tools(
         tools = [t for t in tools if tag.lower() in (x.lower() for x in t.tags)]
     if engine:
         tools = [t for t in tools if t.engine.lower() == engine.lower()]
+    if kind:
+        tools = [t for t in tools if t.kind == kind]
     return {
         "source": _source_dict(source),
         "tools": [_summary(t) for t in tools],
@@ -147,14 +162,19 @@ def fetch_tools(
     names: list[str],
     *,
     all_tools: bool = False,
+    kind: str | None = None,
     tools_dir: Path | None = None,
     cwd: Path | None = None,
     progress: Callable[[str], None] | None = None,
     **options: Any,
 ) -> dict[str, Any]:
-    """Fetch each tool in turn. One failure does not stop the others; it is reported."""
+    """Fetch each tool in turn. One failure does not stop the others; it is reported.
+
+    With ``all_tools``, every tool and utility (or only one ``kind``)."""
+    _check_kind(kind)
     if all_tools:
-        names = [t["name"] for t in list_tools(tools_dir=tools_dir, cwd=cwd)["tools"]]
+        listed = list_tools(tools_dir=tools_dir, cwd=cwd, kind=kind)
+        names = [t["name"] for t in listed["tools"]]
     if not names:
         raise InvalidInput("MISSING_NAME", "name at least one tool, or use --all")
     results, errors = [], []
@@ -342,10 +362,12 @@ def doctor(
     add("proxy", True, ", ".join(f"{k}: {_hide_login(v)}" for k, v in proxies.items()) or "none")
     source = _source(tools_dir, cwd)
     listed = list_tools(tools_dir=tools_dir, cwd=cwd)
+    utilities = sum(1 for t in listed["tools"] if t["kind"] == "utility")
     add(
         "tools",
         not listed["problems"],
-        f"{len(listed['tools'])} tools from {source.path} ({source.origin})"
+        f"{len(listed['tools']) - utilities} tools and {utilities} utilities "
+        f"from {source.path.parent if source.utils else source.path} ({source.origin})"
         + (f", {len(listed['problems'])} broken" if listed["problems"] else ""),
     )
     if network:

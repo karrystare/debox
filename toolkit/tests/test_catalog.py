@@ -120,3 +120,68 @@ def test_glibc_floor_is_read_and_checked(tmp_path):
     )
     with pytest.raises(InvalidInput):
         get_tool(ToolsSource(tmp_path, "override"), "bad")
+
+
+def _make_util(root: Path, name: str, *, shape: str | None = "oneshot", kind="utility") -> Path:
+    path = root / name
+    path.mkdir(parents=True)
+    extra = f'shape = "{shape}"\n' if shape else ""
+    (path / "pyproject.toml").write_text(
+        f'[project]\nname = "kit-{name}"\n[tool.kit]\ntitle = "U"\nsummary = "S"\n'
+        f'engine = "dev"\nscript = "{name}.py"\nkind = "{kind}"\n{extra}'
+    )
+    (path / ".env").write_text("")
+    (path / f"{name}.py").write_text("")
+    return path
+
+
+def test_utils_folder_is_listed_with_kind_and_shape(make_tool, tmp_path):
+    make_tool()
+    _make_util(tmp_path / "utils", "uuidulid")
+    src = ToolsSource(tmp_path / "tools", "checkout", tmp_path / "utils")
+    tools = {t.name: t for t in list_tools(src)}
+    assert (tools["demo"].kind, tools["demo"].shape) == ("tool", None)
+    assert (tools["uuidulid"].kind, tools["uuidulid"].shape) == ("utility", "oneshot")
+    assert get_tool(src, "uuidulid").path == tmp_path / "utils" / "uuidulid"
+
+
+def test_duplicate_name_across_tools_and_utils_is_a_problem(make_tool, tmp_path):
+    make_tool(name="same")
+    _make_util(tmp_path / "utils", "same")
+    src = ToolsSource(tmp_path / "tools", "checkout", tmp_path / "utils")
+    problems: list = []
+    assert [t.name for t in list_tools(src, problems=problems)] == ["same"]
+    assert problems[0].code == "BAD_TOOL" and "tools/ and utils/" in problems[0].message
+    with pytest.raises(InvalidInput) as e:
+        get_tool(src, "same")
+    assert e.value.code == "BAD_TOOL"
+
+
+def test_utility_in_tools_folder_is_rejected(tmp_path):
+    _make_util(tmp_path / "tools", "stray")
+    src = ToolsSource(tmp_path / "tools", "checkout", tmp_path / "utils")
+    with pytest.raises(InvalidInput) as e:
+        list_tools(src)
+    assert "cannot live in tools/" in e.value.message
+
+
+@pytest.mark.parametrize("shape", [None, "daemon"])
+def test_bad_shape_is_rejected(tmp_path, shape):
+    _make_util(tmp_path / "utils", "u", shape=shape)
+    with pytest.raises(InvalidInput) as e:
+        list_tools(ToolsSource(tmp_path / "utils", "override"))
+    assert "shape" in e.value.message
+
+
+def test_override_reads_kind_from_pyproject(make_tool, tmp_path):
+    _make_util(tmp_path / "tools", "u")
+    make_tool()
+    kinds = {t.name: t.kind for t in list_tools(ToolsSource(tmp_path / "tools", "override"))}
+    assert kinds == {"demo": "tool", "u": "utility"}
+
+
+def test_checkout_source_includes_utils(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "toolkit" / "tools").mkdir(parents=True)
+    (repo / "toolkit" / "pyproject.toml").write_text('[project]\nname = "debox-kit"\n')
+    assert find_tools_dir(cwd=repo).utils == repo / "toolkit" / "utils"

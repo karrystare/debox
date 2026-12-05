@@ -14,7 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from debox_kit import __version__, api
-from debox_kit.errors import KitError
+from debox_kit.catalog import KINDS
+from debox_kit.errors import InvalidInput, KitError
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -24,9 +25,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--tools-dir", type=Path, help="read tools from this folder")
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
 
-    ls = sub.add_parser("list", help="list the tools")
+    ls = sub.add_parser("list", help="list the tools and utilities")
     ls.add_argument("--tag", help="only tools with this tag (database, messaging...)")
     ls.add_argument("--engine", help="only tools for this engine")
+    ls.add_argument("--kind", choices=KINDS, help="only connection checks, or only utilities")
 
     show = sub.add_parser("show", help="a tool's details, settings and run commands")
     show.add_argument("name")
@@ -34,7 +36,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     fetch = sub.add_parser("fetch", help="write tools' zips to ./dist")
     fetch.add_argument("names", nargs="*", metavar="name")
-    fetch.add_argument("--all", action="store_true", help="every tool")
+    fetch.add_argument("--all", action="store_true", help="every tool and utility")
+    fetch.add_argument("--kind", choices=KINDS, help="with --all: only tools, or only utilities")
     fetch.add_argument("--mode", default="slim", help="slim (default), box or package")
     fetch.add_argument("--target", help="linux or windows (default: this machine)")
     fetch.add_argument("--out", type=Path, help="output folder (default: ./dist)")
@@ -59,7 +62,7 @@ def _print_list(data: dict[str, Any]) -> None:
     tools = data["tools"]
     width = max((len(t["name"]) for t in tools), default=4)
     for tool in tools:
-        print(f"{tool['name']:<{width}}  {tool['engine']:<8}  {tool['summary']}")
+        print(f"{tool['name']:<{width}}  {tool['kind']:<7}  {tool['engine']:<8}  {tool['summary']}")
     if not tools:
         print("no tools found")
     for problem in data.get("problems", []):
@@ -73,6 +76,8 @@ def _print_show(data: dict[str, Any]) -> None:
         return
     print(f"{data['name']}: {data['title']}")
     print(f"  {data['summary']}")
+    kind = data["kind"] + (f" ({data['shape']})" if data.get("shape") else "")
+    print(f"  kind: {kind}")
     print(f"  engine: {data['engine']}   dependencies: {', '.join(data['dependencies']) or '-'}")
     print(f"  files: {', '.join(data['files'])}")
     source, prov = data["source"], data["provenance"]
@@ -146,7 +151,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         failed = False
         if args.command == "list":
-            data = api.list_tools(tools_dir=args.tools_dir, tag=args.tag, engine=args.engine)
+            data = api.list_tools(
+                tools_dir=args.tools_dir, tag=args.tag, engine=args.engine, kind=args.kind
+            )
             printer = _print_list
         elif args.command == "show":
             data = api.show_tool(args.name, file=args.file, tools_dir=args.tools_dir)
@@ -161,6 +168,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             data = api.doctor(tools_dir=args.tools_dir, network=not args.offline)
             printer, failed = _print_doctor, not data["ok"]
         else:
+            if args.kind and not args.all:
+                raise InvalidInput("BAD_KIND", "--kind goes with --all")
             options = {
                 "mode": args.mode,
                 "target": args.target,
@@ -174,7 +183,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 data = api.fetch_tool(args.names[0], **options)
                 printer = _print_fetch
             else:
-                data = api.fetch_tools(args.names, all_tools=args.all, **options)
+                data = api.fetch_tools(args.names, all_tools=args.all, kind=args.kind, **options)
                 printer, failed = _print_fetch_many, bool(data["errors"])
     except KitError as exc:
         if args.json:

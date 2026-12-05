@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -123,3 +124,36 @@ def test_show_reports_provenance(capsys):
     assert set(data["provenance"]) == {"commit", "dirty"}
     assert main(["show", "oracle"]) == 0
     assert "from: " in capsys.readouterr().out
+
+
+def _mixed(make_tool, tmp_path):
+    make_tool(name="demo")
+    make_tool(name="gizmo", kit={"kind": "utility", "shape": "oneshot", "script": "gizmo.py"})
+    return tmp_path / "tools"
+
+
+def test_list_kind_filter(make_tool, tmp_path, capsys):
+    folder = _mixed(make_tool, tmp_path)
+    assert main(["--json", "--tools-dir", str(folder), "list", "--kind", "utility"]) == 0
+    tools = json.loads(capsys.readouterr().out)["tools"]
+    assert [(t["name"], t["kind"], t["shape"]) for t in tools] == [("gizmo", "utility", "oneshot")]
+
+
+def test_list_table_has_kind_column(make_tool, tmp_path, capsys):
+    folder = _mixed(make_tool, tmp_path)
+    assert main(["--tools-dir", str(folder), "list"]) == 0
+    out = capsys.readouterr().out
+    assert re.search(r"^demo\s+tool\s", out, re.M) and re.search(r"^gizmo\s+utility\s", out, re.M)
+
+
+def test_fetch_all_kind_filter(make_tool, tmp_path, capsys, monkeypatch):
+    folder = _mixed(make_tool, tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["--tools-dir", str(folder), "fetch", "--all", "--kind", "tool"]) == 0
+    assert sorted(p.name for p in (tmp_path / "dist").glob("*.zip")) == ["demo-slim.zip"]
+
+
+def test_kind_without_all_is_refused(capsys, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["fetch", "oracle", "--kind", "tool"]) == 2
+    assert "BAD_KIND" in capsys.readouterr().err

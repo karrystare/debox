@@ -24,6 +24,7 @@ packages = ["src/debox_kit"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "tools" = "debox_kit/tools"
+"utils" = "debox_kit/utils"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
