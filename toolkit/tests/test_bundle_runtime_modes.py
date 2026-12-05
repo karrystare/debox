@@ -164,9 +164,10 @@ def test_linux_wrapper_puts_bundled_client_on_library_path():
 
 def test_wrappers_quote_paths():
     sh, cmd = wrapper_sh("oracle.py", "package"), wrapper_cmd("oracle.py", "package")
-    assert '"$here/uv"' in sh and 'UV_PYTHON_INSTALL_DIR="$here/python"' in sh
+    assert 'uv="$here/uv"' in sh and 'UV_PYTHON_INSTALL_DIR="$here/python"' in sh
     assert "UV_OFFLINE=1" in sh and '"$here/oracle.py"' in sh
-    assert '"%~dp0uv.exe"' in cmd and 'set "UV_PYTHON_INSTALL_DIR=%~dp0python"' in cmd
+    assert '"%HERE%uv.exe"' in cmd and 'set "UV_PYTHON_INSTALL_DIR=%HERE%python"' in cmd
+    assert '--project "%HERE%."' in cmd and "cd /d" not in cmd  # works from \\server\share
     assert "\r\n" in cmd
     box = wrapper_sh("oracle.py", "box")
     assert 'UV_PYTHON_INSTALL_DIR="$here/.python"' in box and "UV_OFFLINE" not in box
@@ -265,3 +266,25 @@ def test_uncommented_client_block_turns_on_thick_mode(oracle_tool, tmp_path, fak
 def test_package_pyproject_limits_resolution_to_target(target, marker):
     out = tomllib.loads(package_pyproject('[project]\nname = "x"\n', target))
     assert out["tool"]["uv"]["environments"] == [f"sys_platform == '{marker}'"]
+
+
+def test_wrappers_check_uv_and_handle_read_only_folders():
+    deps = ("psycopg[binary]>=3.2,<4",)
+    sh = wrapper_sh("postgres.py", "package", deps, "postgres")
+    assert '"$uv" --version' in sh and "exit 4" in sh
+    assert 'if [ -w "$here" ]' in sh and "--no-project --with 'psycopg[binary]>=3.2,<4'" in sh
+    assert 'UV_FIND_LINKS="$here/wheels"' in sh and '--project "$here"' in sh
+    cmd = wrapper_cmd("postgres.py", "box", deps, "postgres")
+    assert ":readonly" in cmd and '--with "psycopg[binary]>=3.2,<4"' in cmd
+    assert "Unblock" in cmd and "UV_FIND_LINKS" not in cmd
+
+
+def test_wrapper_sh_is_valid_shell(tmp_path):
+    import shutil
+    import subprocess
+
+    if not shutil.which("sh"):
+        pytest.skip("no sh")
+    script = tmp_path / "run.sh"
+    script.write_text(wrapper_sh("a.py", "box", ("x>=1", "it's<2"), "a"))
+    assert subprocess.run(["sh", "-n", str(script)], check=False).returncode == 0
