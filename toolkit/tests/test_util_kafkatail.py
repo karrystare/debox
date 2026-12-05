@@ -190,11 +190,13 @@ def test_sasl_config_and_password_scrubbed(broker, capsys, monkeypatch):
 def test_login_failure_reported_through_error_callback(broker, capsys, monkeypatch):
     class Refused(FakeConsumer):
         def list_topics(self, topic, timeout):
+            raise kafka.KafkaException("Local: Broker transport failure")
+
+        def poll(self, timeout):  # librdkafka serves error_cb only while polling
             error = SimpleNamespace(
                 name=lambda: "_AUTHENTICATION", str=lambda: "SASL authentication error"
             )
             self.config["error_cb"](error)
-            raise kafka.KafkaException("Local: Broker transport failure")
 
     monkeypatch.setattr(kt, "make_consumer", lambda config: Refused({}, config))
     code, data, _ = run_util(kt, [], ENV, capsys=capsys)

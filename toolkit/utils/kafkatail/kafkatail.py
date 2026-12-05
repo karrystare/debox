@@ -505,6 +505,7 @@ def run(
 
 import base64  # noqa: E402
 import io  # noqa: E402
+import logging  # noqa: E402
 import ssl  # noqa: E402
 import struct  # noqa: E402
 import urllib.request  # noqa: E402
@@ -794,12 +795,18 @@ def work(ctx: Ctx) -> None:
     config["error_cb"] = lambda error: errors.append(
         f"{error.name()}: {error.str()}" if hasattr(error, "name") else str(error)
     )
+    logger = logging.getLogger("kit.kafkatail")  # librdkafka logs go here, not to stderr
+    logger.addHandler(logging.NullHandler())
+    logger.propagate = False
+    config["logger"] = logger
     consumer = make_consumer(config)
     ctx.stack.callback(consumer.close)
     try:
         metadata = consumer.list_topics(topic, timeout=timeout).topics.get(topic)
     except need("confluent_kafka").KafkaException as exc:
-        raise RuntimeError("; ".join([*errors[-3:], str(exc)])) from None
+        with contextlib.suppress(Exception):
+            consumer.poll(0.2)  # error_cb only runs while polling
+        raise RuntimeError("; ".join([*list(dict.fromkeys(errors))[:5], str(exc)])) from None
     if metadata is None or metadata.error is not None:
         detail = metadata.error.str() if metadata is not None else "missing"
         if "authoriz" in detail.lower():
