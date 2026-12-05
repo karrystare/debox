@@ -1,0 +1,419 @@
+"""Tool-specific notes that seed the "Tool notes and FAQ" part of each tool's README.md.
+
+gen_readmes.py uses these only when a README has no notes block yet. After that the block in
+README.md is the place to edit: regenerating keeps it.
+"""
+
+from __future__ import annotations
+
+NOTES: dict[str, list[str]] = {
+    "activemq": [
+        "**Which protocol?** The check speaks STOMP (port 61613, or 61614 with TLS). The broker "
+        "must have a STOMP acceptor/transport connector enabled; OpenWire (61616) and AMQP are "
+        "not used.",
+        "**Artemis vs Classic:** both answer STOMP. Artemis reports `server: ActiveMQ-Artemis/x`; "
+        "Classic reports `ActiveMQ/x`.",
+        "**Amazon MQ:** use the STOMP+SSL endpoint (`stomp+ssl://...:61614`) with "
+        "`ACTIVEMQ_TLS=1`.",
+        "**Write test:** with `ACTIVEMQ_WRITE_TEST=1` one message goes to a temporary queue and is "
+        "read back. Naming `ACTIVEMQ_DESTINATION` sends to that queue instead, and the message "
+        "stays there if the read times out.",
+    ],
+    "azureblob": [
+        "**Which login wins?** A connection string first, then account key, then SAS, then Entra "
+        "ID (client secret, or the default credential chain: Azure CLI, managed identity...).",
+        "**SAS tokens** must allow `list` (container) or `list` on the service to list "
+        "containers; a SAS scoped to one container cannot list the account.",
+        "**ADLS Gen2:** use the `blob.core.windows.net` endpoint, not `dfs.core.windows.net`.",
+        "**Azurite:** set `AZBLOB_CONNECTION_STRING=UseDevelopmentStorage=true` or the full "
+        "emulator string.",
+        "**Firewall:** a storage account with selected networks answers 403 "
+        "`AuthorizationFailure` even with a valid key; the fix is on the account's networking "
+        "page.",
+    ],
+    "bigquery": [
+        "**Cost:** `SELECT 1` processes no bytes, so the check is free. Listing datasets and "
+        "`testIamPermissions` are free metadata calls.",
+        "**Credentials:** `BIGQUERY_CREDENTIALS` points at a service account JSON key. Empty uses "
+        "Application Default Credentials (`gcloud auth application-default login`, workload "
+        "identity, or the metadata server).",
+        "**Location:** jobs run in the location of `BIGQUERY_LOCATION` (default: US/multi-region "
+        "rules). A dataset in `europe-west1` needs that location for queries against it.",
+        "**403 `bigquery.jobs.create`:** the identity needs BigQuery Job User on the project that "
+        "runs the job, which can differ from the project that holds the data.",
+    ],
+    "cassandra": [
+        "**Astra:** set `CASSANDRA_BUNDLE` to the secure connect bundle zip and use the token as "
+        "the password (user `token`).",
+        "**Amazon Keyspaces:** port 9142, TLS on, service-specific credentials; Keyspaces "
+        "reports a fixed `system.local` and no roles.",
+        "**ScyllaDB:** works as is; shard-aware drivers are not needed for a check.",
+        "**`AuthenticationFailed` vs `NoHostAvailable`:** the first is a wrong login (exit 3); "
+        "the second usually hides a network or TLS problem, and the message lists each host.",
+    ],
+    "clickhouse": [
+        "**HTTP interface:** port 8123 (plain) or 8443 (TLS, `CLICKHOUSE_SECURE=1`). The native "
+        "port 9000/9440 is not used.",
+        "**ClickHouse Cloud:** TLS on port 8443, user `default` unless you created others.",
+        "**Grants:** `SHOW GRANTS` lists the user's own grants; role grants show under roles.",
+    ],
+    "cosmosdb": [
+        "**Only the NoSQL API.** For the MongoDB API use `mongodb`, for Cassandra use "
+        "`cassandra`; their endpoints differ.",
+        "**Entra ID** needs a Cosmos DB data-plane role (Built-in Data Reader or Contributor) "
+        "assigned with `az cosmosdb sql role assignment create`; Azure RBAC Reader alone is not "
+        "enough.",
+        "**Emulator:** set `COSMOS_VERIFY=0` or point `COSMOS_CA` at the emulator certificate.",
+    ],
+    "couchbase": [
+        "**Capella:** use `couchbases://cb.<id>.cloud.couchbase.com` and allow your IP in the "
+        "Capella allowed list.",
+        "**Waits for readiness:** the SDK waits up to `COUCHBASE_TIMEOUT` for the cluster; a "
+        "timeout here usually means a node address the cluster advertises is not reachable from "
+        "this machine (alternate addresses).",
+        "**`SELECT 1` fails but login works:** the query service may not run on any node.",
+    ],
+    "databricks": [
+        "**A stopped warehouse starts** when the check connects, which can take minutes and "
+        "costs DBUs. Use `DATABRICKS_TIMEOUT` (default 120 s) to bound the wait.",
+        "**HTTP path:** copy it from the warehouse's Connection details "
+        "(`/sql/1.0/warehouses/<id>`).",
+        "**Service principals** (OAuth M2M) need workspace access and `CAN USE` on the warehouse.",
+    ],
+    "db2": [
+        "**No client install:** the `ibm-db` wheel ships its own CLI driver.",
+        "**SSL:** Db2 on Cloud uses port 50001 with `DB2_SSL=1`; on-premises servers often need "
+        "`DB2_SSL_CA` pointing at the server's `.arm` certificate.",
+        "**SQL30082N reason 24** is a wrong user or password; **reason 1** is an expired password.",
+        "**Windows:** ibm-db needs the Microsoft Visual C++ Redistributable (x64).",
+    ],
+    "duckdb": [
+        "**Read-only:** the file is opened read-only, so it never changes and can be checked "
+        "while another process holds it read-only, but not while a writer holds the lock.",
+        "**MotherDuck:** use an `md:` path and set `DUCKDB_MOTHERDUCK_TOKEN`.",
+        "**Version mismatch:** a file written by a newer DuckDB cannot be opened by an older one; "
+        "the error names both storage versions.",
+    ],
+    "dynamodb": [
+        "**Credentials order:** keys in `.env`, then `DYNAMODB_PROFILE`, then the AWS default "
+        "chain (environment, `~/.aws`, SSO, instance role).",
+        "**Region matters:** tables are regional; an empty table list often means the wrong "
+        "region.",
+        "**DynamoDB Local:** set `DYNAMODB_ENDPOINT=http://localhost:8000` and any keys.",
+    ],
+    "elasticsearch": [
+        "**OpenSearch** works with basic auth. Amazon OpenSearch with IAM (SigV4) is not "
+        "supported here; use `httpapi` with `API_AUTH=aws`.",
+        "**Elastic Cloud:** set `ES_CLOUD_ID` instead of `ES_URL`.",
+        "**Users in the URL are refused:** put them in `ES_USER` / `ES_PASSWORD`, so they are "
+        "never printed.",
+        "**403 on `_security/user/_has_privileges`:** shown as not visible; the login still "
+        "passed.",
+    ],
+    "exchange": [
+        "**Two back ends:** `EXCHANGE_MODE=ews` for Exchange Server (on-premises, NTLM or "
+        "basic) and `graph` for Exchange Online through Microsoft Graph.",
+        "**Exchange Online basic auth is gone:** use Graph with an app registration "
+        "(`Mail.Read` application permission, admin consent) or OAuth for EWS.",
+        "**Autodiscover** is slow and often blocked; set `EXCHANGE_SERVER` (the OWA host, "
+        "such as `mail.example.com`) to skip it.",
+        "**Read-only:** the inbox is opened and counted, never changed.",
+    ],
+    "flink": [
+        "**Which port?** The JobManager REST API (8081). On YARN or Kubernetes use the proxied "
+        "URL that the Flink UI shows.",
+        "**SQL Gateway** (8083) is optional; with `FLINK_SQL_TEST=1` it opens a session, runs "
+        "`SELECT 1` and closes the session.",
+        "**401/403 behind Knox or a gateway:** set `FLINK_AUTH` and its user or token.",
+    ],
+    "ftp": [
+        "**Default is explicit FTPS** (`AUTH TLS` on port 21). Implicit FTPS uses port 990.",
+        "**Plain FTP with a password is refused** unless `FTP_ALLOW_PLAIN=1`, because the "
+        "password crosses the network in clear.",
+        "**Listing hangs or fails after login:** the data connection is blocked. Passive mode "
+        "(default) needs the server's passive port range open; try `FTP_PASSIVE=0` only on a "
+        "LAN.",
+        "**`522 Data connections must be encrypted`** means the server wants protected data "
+        "channels; the tool already sends `PROT P` with TLS.",
+    ],
+    "gcs": [
+        "**Credentials:** a service account key (`GCS_KEY_FILE`) or Application Default "
+        "Credentials.",
+        "**Uniform bucket-level access** hides object ACLs; permissions come from IAM only.",
+        "**fake-gcs-server:** set `GCS_ENDPOINT=http://localhost:4443` and any project.",
+    ],
+    "grpc": [
+        "**Health check:** uses the standard `grpc.health.v1.Health/Check`. A server without the "
+        "health service answers UNIMPLEMENTED, shown as not available, not as a failure.",
+        "**Reflection** lists services only when the server enables gRPC reflection.",
+        "**Plaintext:** `GRPC_TLS=0` for local servers; most cloud endpoints need TLS on 443.",
+        "**Proxies:** gRPC honours `grpc_proxy` / `https_proxy` itself.",
+    ],
+    "hana": [
+        "**HANA Cloud** needs `HANA_ENCRYPT=1` and port 443.",
+        "**Tenant databases:** connect to the tenant's SQL port (3<instance>15 for the first "
+        "tenant), not the system database port, unless you mean SYSTEMDB.",
+        "**Error 10 / 414:** wrong password, or the user must change the password at first logon.",
+    ],
+    "hiveserver2": [
+        "**Auth modes:** NOSASL, NONE, PLAIN, LDAP, KERBEROS and JWT; they must match "
+        "`hive.server2.authentication` on the server, or the connection hangs or closes.",
+        "**HTTP transport** (`HIVE_HTTP=1`, often behind Knox) needs `HIVE_HTTP_PATH`, usually "
+        "`cliservice`.",
+        "**Kerberos** needs `kinit` first and the `gssapi` package: "
+        "`uv run --with gssapi hiveserver2.py`.",
+        "**Impala** (21050) and **Spark Thrift Server** (10000) speak the same protocol.",
+    ],
+    "httpapi": [
+        "**Read-only by default:** only GET, HEAD and OPTIONS run unless `API_ALLOW_WRITE=1`, "
+        "because POST, PUT, PATCH and DELETE can change data.",
+        "**Secrets in the URL** (`?api_key=...`) are scrubbed from the output, but prefer "
+        "`API_AUTH=apikey` with `API_KEY_IN=header` or `query`.",
+        "**Proxies:** honoured through `HTTPS_PROXY` / `NO_PROXY`; the network check then tests "
+        "the proxy instead of the server.",
+        "**Certificate facts** (issuer, expiry, protocol) show with `--info`; a certificate "
+        "that expires within 30 days gives a warning.",
+    ],
+    "imap": [
+        "**Default is implicit TLS** on 993; `IMAP_TLS=starttls` uses 143.",
+        "**Microsoft 365 and Gmail** need OAuth (`IMAP_AUTH=xoauth2` with a token); basic "
+        "passwords are refused there.",
+        "**Read-only:** the mailbox is opened read-only (`EXAMINE`), so flags never change.",
+        "**`IMAP_TLS=none` is refused** unless `IMAP_ALLOW_PLAIN=1`.",
+    ],
+    "influxdb": [
+        "**Versions:** 1.x uses user and password, 2.x and Cloud use a token and an org, 3.x "
+        "Core/Enterprise uses a token and runs `SELECT 1`.",
+        "**Users in the URL** are scrubbed from the output; prefer `INFLUX_USER` / `INFLUX_TOKEN`.",
+        "**401 with a valid token:** the token may belong to another org; set `INFLUX_ORG`.",
+    ],
+    "kafka": [
+        "**Every advertised broker must be reachable.** Bootstrap often works while the brokers' "
+        "advertised listeners point at internal names; the check lists each broker and whether "
+        "it answers.",
+        "**Confluent Cloud:** `KAFKA_SECURITY=sasl_ssl`, `KAFKA_MECHANISM=plain`, the API key "
+        "as user and its secret as password.",
+        "**Azure Event Hubs:** port 9093, `sasl_ssl`, `plain`, user `$ConnectionString`, the "
+        "connection string as password.",
+        "**Write test** produces one message (key `debox-kit`) to `KAFKA_TOPIC`. Kafka cannot "
+        "delete single messages, so it stays until retention removes it. The topic is never "
+        "created.",
+        "**Linux packages need glibc 2.28+** (RHEL 8, Ubuntu 20.04) because librdkafka wheels "
+        "need it.",
+    ],
+    "ldap": [
+        "**Use LDAPS or StartTLS.** A simple bind over plain `ldap://` is refused unless "
+        "`LDAP_ALLOW_PLAIN=1`, because it sends the password in clear.",
+        "**Active Directory sub-codes** (`data 52e` wrong password, `775` locked, `532` expired, "
+        "`533` disabled) are translated into plain messages.",
+        "**User format:** AD accepts `user@domain` or a DN; NTLM needs `DOMAIN\\\\user`.",
+        "**Several servers:** `LDAP_URL=ldaps://dc1,ldaps://dc2` tries them in order.",
+    ],
+    "memcached": [
+        "**No login by default:** most memcached servers have no auth. SASL needs the binary "
+        "protocol, which this check does not use; TLS works when the server has it on.",
+        "**ElastiCache:** enable in-transit encryption for TLS and use the configuration "
+        "endpoint or each node.",
+        "**Write test** sets a key with a 60 second expiry and deletes it.",
+    ],
+    "mongodb": [
+        "**URI or fields:** `MONGO_URI` (with `mongodb+srv://` for Atlas) or host, user and "
+        "password. The URI is treated as a secret and scrubbed from output.",
+        "**authSource:** users usually live in `admin`; a wrong authSource gives "
+        "`Authentication failed` even with the right password.",
+        "**Atlas IP access list** blocks unknown clients with a timeout, not an auth error.",
+        "**DocumentDB** needs TLS with the Amazon RDS CA bundle and `retryWrites=false`.",
+    ],
+    "mqtt": [
+        "**Ports:** 1883 plain, 8883 TLS, 443/8084 for WebSockets.",
+        "**CONNACK reason codes** (bad user or password, not authorised, client id rejected) "
+        "are shown in words.",
+        "**AWS IoT Core** needs mutual TLS (device certificate and key) and a policy that allows "
+        "`iot:Connect` for the client id.",
+        "**Write test** publishes one message to `MQTT_TOPIC`; retained messages are never used.",
+    ],
+    "mssql": [
+        "**Encryption:** `request` (default) encrypts when the server supports it; Azure SQL "
+        "needs `require`.",
+        "**Named instances:** set `MSSQL_INSTANCE`; without a port the SQL Browser (UDP 1434) "
+        "must answer.",
+        "**Windows logins** use `DOMAIN\\\\user` (NTLM). Kerberos is not supported by this driver.",
+        "**Error 18456** is a failed login; the server log has the state that says why.",
+        "**Linux packages** carry pymssql 2.3 (the last manylinux2014 wheel).",
+    ],
+    "mysql": [
+        "**TLS:** `MYSQL_SSL=off` (default), `on` (encrypt without checking the certificate) or "
+        "`verify`. Servers with `require_secure_transport` refuse plain connections (error "
+        "3159).",
+        "**caching_sha2_password** over plain connections needs TLS or the server's RSA key; "
+        "use `MYSQL_SSL=on` when the login fails with an auth plugin error.",
+        "**Host not allowed (1130):** the account exists but not for this client's host.",
+        "**MariaDB, TiDB, SingleStore, Aurora** speak the same protocol.",
+    ],
+    "nats": [
+        "**Logins:** user and password, token, NKey seed or a `.creds` file (JWT).",
+        "**Users in `NATS_URL`** are scrubbed from the output; prefer `NATS_USER` / "
+        "`NATS_PASSWORD`.",
+        "**Subject rights:** the check subscribes and publishes only when the write test is on.",
+        "**JetStream** info shows when the account has JetStream enabled.",
+    ],
+    "neo4j": [
+        "**Schemes:** `neo4j://` routes across a cluster, `bolt://` talks to one server; add "
+        "`+s` for TLS (Aura uses `neo4j+s://`).",
+        "**Users in the URI are refused;** use `NEO4J_USER` / `NEO4J_PASSWORD`.",
+        "**Community edition** has no roles or privileges to show; they appear as not visible.",
+    ],
+    "oracle": [
+        "**Thin by default:** no Oracle client needed for 12.1+ databases. Older databases, "
+        "native network encryption and 10G password verifiers need thick mode "
+        "(`kit fetch oracle --mode package --with-client`).",
+        "**Service vs SID:** set `ORACLE_SERVICE` for a service name and `ORACLE_SID` for a "
+        "SID; ORA-12514 / ORA-12505 say which one is wrong.",
+        "**Autonomous Database:** unzip the wallet and set `ORACLE_WALLET_DIR` (and its "
+        "password) or use a TLS connect string.",
+        "**ORA-28002** (password expires soon) is a warning, not a failure.",
+    ],
+    "postgres": [
+        "**DSN or fields:** `PG_DSN` (URI or `key=value`) or host, port, database and user. "
+        "Passwords inside the DSN are scrubbed from output.",
+        "**TLS:** libpq's default `prefer` encrypts when possible but does not check the "
+        "certificate. Use `verify-full` with `PG_SSLROOTCERT` to check it.",
+        "**pg_hba.conf** errors (`no pg_hba.conf entry`) mean the server refuses this client "
+        "address, user or database; exit 3.",
+        "**CockroachDB, YugabyteDB, Greenplum, AlloyDB, Aurora** work as is.",
+    ],
+    "presto": [
+        "**Not Athena.** Amazon Athena has its own API; this tool is for Presto servers.",
+        "**HTTPS:** password login needs `PRESTO_HTTPS=1`; Presto refuses passwords over HTTP.",
+        "**User** is required even without a password; it is the identity Presto runs as.",
+    ],
+    "pulsar": [
+        "**URLs:** `pulsar://` (6650) or `pulsar+ssl://` (6651) for the broker, and "
+        "`PULSAR_ADMIN_URL` (8080/8443) for admin facts and permissions.",
+        "**StreamNative Cloud:** OAuth 2 with the key file's issuer URL and audience.",
+        "**Write test** produces one message and reads it back with a non-durable reader, so "
+        "no subscription is left behind.",
+    ],
+    "rabbitmq": [
+        "**AMQP and the management API** are separate: login and permissions use AMQP (5672 / "
+        "5671), tags and permission lists need `RABBITMQ_MANAGEMENT_URL` (15672 / 15671).",
+        "**Virtual host:** `/` by default; a user without rights on the vhost gets "
+        "`ACCESS_REFUSED` (exit 3).",
+        "**Write test** uses a temporary server-named queue that disappears with the connection.",
+    ],
+    "redis": [
+        "**Modes:** single server, cluster (`REDIS_MODE=cluster`) or Sentinel "
+        "(`REDIS_MODE=sentinel` with the master name).",
+        "**ACL users:** set `REDIS_USER`; without it the password authenticates the `default` "
+        "user.",
+        "**Azure Cache** uses TLS on 6380; **ElastiCache** with in-transit encryption needs "
+        "`REDIS_TLS=1`.",
+        "**Write test** sets a key that expires in 60 seconds even if the delete fails.",
+    ],
+    "redshift": [
+        "**IAM login:** `REDSHIFT_AUTH=iam` gets temporary credentials for the cluster or "
+        "workgroup; the caller needs `redshift:GetClusterCredentials` or "
+        "`redshift-serverless:GetCredentials`.",
+        "**Port 5439** by default; publicly accessible clusters still need a security group "
+        "rule for this client.",
+        "**Serverless:** use the workgroup endpoint as host.",
+    ],
+    "s3": [
+        "**Credentials order:** keys in `.env`, then `S3_PROFILE`, then the AWS default chain.",
+        "**S3-compatible stores** (MinIO, Ceph, R2, Wasabi): set `S3_ENDPOINT` and usually "
+        "`S3_PATH_STYLE=1`.",
+        "**403 on listing but object reads work:** the policy allows `s3:GetObject` but not "
+        "`s3:ListBucket` on the bucket ARN (without `/*`).",
+        "**Write test** uploads and deletes `<prefix>.debox-kit-<time>.tmp`. On a versioned "
+        "bucket a delete marker and the old version remain; a refused delete is reported with "
+        "the object name.",
+    ],
+    "sftp": [
+        "**Host keys are checked** against `~/.ssh/known_hosts`, `SFTP_KNOWN_HOSTS` or "
+        "`SFTP_FINGERPRINT`. `accept-new` trusts a first-seen key for this run only.",
+        "**Key files:** OpenSSH and PEM keys work; PuTTY `.ppk` files must be converted "
+        "(`puttygen key.ppk -O private-openssh -o key`).",
+        "**Keyboard-interactive** (common with MFA-less corporate servers) is tried after a "
+        "password is refused.",
+        "**Chrooted accounts** may not see `/`; set `SFTP_PATH` to their folder.",
+    ],
+    "smb": [
+        "**SMB 2 and 3 only;** SMB 1 is not supported (and should be off on the server).",
+        "**Kerberos:** with `SMB_AUTH=kerberos` and an empty user, Windows uses your logon; "
+        "elsewhere run `kinit` first.",
+        "**Azure Files:** port 445 must be open outbound (many ISPs block it); user "
+        "`localhost\\\\<account>` or `AZURE\\\\<account>`, the storage key as password, and "
+        "`SMB_ENCRYPT=1`.",
+        "**Write test** writes and deletes a small file; a refused delete is reported.",
+    ],
+    "smtp": [
+        "**Ports:** 587 STARTTLS (default), 465 implicit TLS, 25 plain (server to server).",
+        "**A login over plain SMTP is refused** unless `SMTP_ALLOW_PLAIN=1`.",
+        "**Microsoft 365** needs SMTP AUTH enabled for the mailbox, or OAuth (`xoauth2`).",
+        "**Envelope check** (`SMTP_TEST_TO`) runs `MAIL FROM` / `RCPT TO` and resets; nothing is "
+        "sent unless `SMTP_SEND_TEST=1`.",
+    ],
+    "snowflake": [
+        "**Account identifier:** `orgname-accountname` (or the legacy locator with region), "
+        "without `.snowflakecomputing.com`.",
+        "**Logins:** password, key pair (`SNOWFLAKE_PRIVATE_KEY_FILE`), OAuth token or "
+        "programmatic access token. Accounts with MFA enforced reject plain passwords.",
+        "**Network policies** reject unknown client IPs with error 390422.",
+        "**Warehouse:** `SELECT 1` needs no running warehouse.",
+    ],
+    "spark": [
+        "**Three targets:** the standalone master UI/REST (8080), the history server (18080, "
+        "also for Spark on YARN) or Livy (8998).",
+        "**Livy session test** (`SPARK_SESSION_TEST=1`) starts a session, runs `1 + 1` and "
+        "deletes it; it can take minutes and uses cluster resources.",
+        "**Knox and EMR:** set the gateway URL and the login it expects (basic or Kerberos).",
+    ],
+    "sparkconnect": [
+        "**`sc://host:15002`** is the default Spark Connect port; Databricks endpoints need "
+        "TLS, a token and the cluster id header.",
+        "**Linux packages need glibc 2.28+** because of the gRPC and Arrow wheels.",
+        "**Version skew:** the client is Spark 4; older Spark 3.4/3.5 servers may refuse "
+        "newer plans.",
+    ],
+    "sqlite": [
+        "**Read-only:** the file is opened with `mode=ro`, so nothing changes.",
+        "**Access checks** open the file for reading and writing without changing it, and "
+        "create a temporary file in the folder, so Windows permissions are honoured.",
+        "**Network shares:** SQLite locking is unreliable on SMB/NFS; checks pass but "
+        "concurrent writers can corrupt the file.",
+    ],
+    "teradata": [
+        "**Logon mechanisms:** TD2 (default), LDAP, KRB5, TDNEGO and JWT, set with "
+        "`TERADATA_LOGMECH`.",
+        "**TLS:** `TERADATA_SSLMODE` from DISABLE to VERIFY-FULL; Vantage Cloud usually needs "
+        "REQUIRE or stronger.",
+        "**Error 8017** is a wrong user or password; **3032** a locked user.",
+    ],
+    "trino": [
+        "**HTTPS is needed for passwords and JWT;** Trino refuses credentials over HTTP.",
+        "**Starburst Galaxy:** port 443, user `email/role`, HTTPS on.",
+        "**Catalogs** listed are those the user may see; access control can hide others.",
+    ],
+    "vertica": [
+        "**TLS modes:** disable, prefer (default), require, verify-ca, verify-full.",
+        "**Connection load balancing** may move the session to another node; that node must be "
+        "reachable too.",
+        "**Error 28000** is an authentication failure (wrong password or client auth rules).",
+    ],
+    "webhdfs": [
+        "**HA NameNodes:** list both URLs; the check finds the active one and warns about the "
+        "standby.",
+        "**Writes go to DataNodes:** the write test follows the redirect to a DataNode, so "
+        "DataNode ports (9864) must be reachable too. Through HttpFS or Knox they are not "
+        "needed.",
+        "**Security:** `simple` sends the user name; Kerberos (`SPNEGO`) needs `kinit`. "
+        "Delegation tokens in URLs are scrubbed from output.",
+    ],
+    "zookeeper": [
+        "**Ensemble string:** `zk1:2181,zk2:2181,zk3:2181`; the session moves between servers.",
+        "**TLS** uses the secure client port (often 2281) and needs `ZK_TLS=1`.",
+        "**`four letter words`** (srvr, mntr) may be disabled by `4lw.commands.whitelist`; the "
+        "server facts then show as not visible.",
+        "**Write test** creates an ephemeral sequential znode that disappears with the session.",
+    ],
+}

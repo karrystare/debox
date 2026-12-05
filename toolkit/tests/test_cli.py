@@ -51,7 +51,7 @@ def test_fetch_json(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert main(["--json", "fetch", "oracle", "--out", "out"]) == 0
     data = json.loads(capsys.readouterr().out)
-    assert data["path"] == str(tmp_path / "out" / "oracle-slim.zip") and data["files"] == 3
+    assert data["path"] == str(tmp_path / "out" / "oracle-slim.zip") and data["files"] == 4
 
 
 @pytest.mark.parametrize(

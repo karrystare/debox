@@ -279,6 +279,17 @@ def test_imap_needs_password_or_token(monkeypatch, tmp_path):
     assert (data["error"]["code"], got) == ("MISSING_SETTING", 2)
 
 
+def test_imap_plaintext_refused_unless_allowed(monkeypatch, tmp_path):
+    env = IMAP_ENV | {"IMAP_TLS": "none"}
+    got, data = run(imap, env, imap_lib(), monkeypatch, tmp_path)
+    assert got == 2 and data["error"]["code"] == "PLAIN_PASSWORD"
+    env |= {"IMAP_ALLOW_PLAIN": "1"}
+    lib = imap_lib()
+    got, data = run(imap, env, lib, monkeypatch, tmp_path)
+    assert got == 0 and any("unencrypted" in w for w in data["warnings"]), data
+    assert ("connect", "IMAP4", 143) in lib.calls
+
+
 # -- LDAP ------------------------------------------------------------------------------
 
 ldap = load_script("ldap")

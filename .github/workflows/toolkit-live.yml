@@ -485,6 +485,7 @@ jobs:
           SMTP_USER: kit@example.com
           SMTP_PASSWORD: "kitMail-pw1"
           SMTP_TEST_TO: kit@example.com
+          SMTP_ALLOW_PLAIN: "1"
         run: |
           for i in $(seq 1 30); do
             SMTP_PORT=3025 SMTP_TLS=none bash "$RUNNER_TEMP/live.sh" smtp 0 > /dev/null 2>&1 && break
@@ -494,11 +495,13 @@ jobs:
           SMTP_PORT=3025 SMTP_TLS=none SMTP_SEND_TEST=1 bash "$RUNNER_TEMP/live.sh" smtp 0
           SMTP_PORT=3025 SMTP_TLS=none SMTP_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" smtp 3
           SMTP_PORT=3025 SMTP_TLS=ssl bash "$RUNNER_TEMP/live.sh" smtp 2
+          SMTP_PORT=3025 SMTP_TLS=none SMTP_ALLOW_PLAIN=0 bash "$RUNNER_TEMP/live.sh" smtp 2
       - name: IMAP
         env:
           IMAP_HOST: 127.0.0.1
           IMAP_USER: kit@example.com
           IMAP_PASSWORD: "kitMail-pw1"
+          IMAP_ALLOW_PLAIN: "1"
         run: |
           IMAP_PORT=3993 IMAP_VERIFY=0 bash "$RUNNER_TEMP/live.sh" imap 0 --all
           IMAP_PORT=3143 IMAP_TLS=none IMAP_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" imap 3

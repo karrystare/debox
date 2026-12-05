@@ -43,7 +43,7 @@ def test_fetch_through_dispatcher_returns_artifact(tmp_path, monkeypatch):
         out = d.dispatch("toolkit.fetch", {"name": "oracle", "out_dir": str(tmp_path)})
     assert out.result.status == Status.SUCCESS
     assert out.result.artifacts[0].path.endswith("oracle-slim.zip")
-    assert out.result.metrics["files"] == 3
+    assert out.result.metrics["files"] == 4
 
 
 def test_unknown_tool_is_invalid_input(tmp_path, monkeypatch):

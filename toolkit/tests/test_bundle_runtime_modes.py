@@ -84,6 +84,7 @@ def test_box_linux_contents_and_exec_bits(oracle_tool, tmp_path, fake_runtimes):
         "oracle/uv",
         "oracle/run.sh",
         "oracle/.env",
+        "oracle/README.md",
         "oracle/oracle.py",
         "oracle/pyproject.toml",
     } == names

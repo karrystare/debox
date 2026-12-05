@@ -15,12 +15,13 @@ def load(path):
     return get_tool(ToolsSource(path.parent, "override"), path.name)
 
 
-def test_slim_zip_has_three_files_under_tool_folder(oracle_tool, tmp_path):
+def test_slim_zip_has_four_files_under_tool_folder(oracle_tool, tmp_path):
     r = build(oracle_tool, out_dir=tmp_path)
     assert r.path == tmp_path / "oracle-slim.zip"
-    assert r.files == 3 and r.run_command == "uv run oracle.py"
+    assert r.files == 4 and r.run_command == "uv run oracle.py"
     assert sorted(zipfile.ZipFile(r.path).namelist()) == [
         "oracle/.env",
+        "oracle/README.md",
         "oracle/oracle.py",
         "oracle/pyproject.toml",
     ]

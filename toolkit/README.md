@@ -1,17 +1,24 @@
 # debox-kit: the instant toolkit
 
 Small, self-contained scripts for quick checks, such as "can I log in to this Oracle database,
-and what can my account do?". Each tool is one folder with exactly three files:
+and what can my account do?". Each tool is one folder with three files and a README:
 
 ```
 oracle/
   .env            settings, with placeholders
   oracle.py       the script
   pyproject.toml  its dependencies, plus [tool.kit] metadata
+  README.md       how to use it, what to expect, troubleshooting and FAQ
 ```
 
-`kit` lists, shows and fetches them as ready-to-copy zips. It needs nothing from debox. debox
-offers the same commands as `debox toolkit list|show|fetch`.
+`kit` lists, shows, fetches and verifies them as ready-to-copy zips. It needs nothing from
+debox. debox offers the same commands as `debox toolkit list|show|fetch|verify|cache|doctor`.
+
+Where to read next:
+
+- `tools/<tool>/README.md`: everything about one tool, for the person running it.
+- [`tools/README.md`](tools/README.md): what a tool is, how to add, check and ship one.
+- [`template/README.md`](template/README.md): the shared code block and the generators.
 
 ## Quick start
 
@@ -21,7 +28,19 @@ From the repository:
 uv run --project toolkit kit list
 uv run --project toolkit kit show oracle
 uv run --project toolkit kit fetch oracle          # writes ./dist/oracle-slim.zip
+uv run --project toolkit kit list --tag database   # filter by tag or --engine
+uv run --project toolkit kit fetch oracle mysql postgres --mode package --target linux
+uv run --project toolkit kit fetch --all --mode box --target windows
+uv run --project toolkit kit verify dist/oracle-slim.zip
+uv run --project toolkit kit doctor                # uv, cache, and whether the download hosts answer
+uv run --project toolkit kit cache list            # what is cached, and how big
+uv run --project toolkit kit cache clean --what wheels
 ```
+
+`kit fetch` with several names (or `--all`) prints one line per tool and exits 1 if any
+failed. Each zip gets a `<zip>.sha256` file next to it. `kit verify` checks a zip against
+that checksum, refuses one with filled-in settings, and says when the tool has changed in the
+checkout since the zip was built.
 
 Or install `kit` once and use it from any folder:
 
@@ -33,7 +52,9 @@ kit fetch oracle
 Inside a debox checkout, `kit` uses that checkout's `toolkit/tools/`. Anywhere else, it uses
 the copy installed with it. `kit list` says which one, and `--tools-dir` picks a folder.
 
-Then copy the zip to the machine, unzip it, fill in `.env` and run it.
+Then copy the zip to the machine, unzip it, fill in `.env` and run it. Each bundle records
+how it was built in `[tool.kit.build]` of its `pyproject.toml` (commit, mode, target), which
+`<tool>.py --version` prints.
 
 ## Modes
 
@@ -55,6 +76,17 @@ Then copy the zip to the machine, unzip it, fill in `.env` and run it.
   Unzip Linux bundles with `unzip` or `tar`, which keep the symlinks inside them.
 - Building box and package zips downloads uv, Python and wheels once, then caches them in
   `~/.cache/debox-kit` (`%LOCALAPPDATA%\debox-kit\cache` on Windows, or `DEBOX_KIT_CACHE`).
+  The uv download is checked against a SHA-256 pinned in `kit`, and each wheel against the
+  hash in its resolved requirements.
+- Every tool runs on Python 3.12 only (`requires-python = ">=3.12,<3.13"`), and each
+  dependency is capped below its next major release, so a new major cannot break a fetch.
+- `run.sh` and `run.cmd` work from any folder, a path with spaces, and a read-only folder (a
+  share or a CD). In a read-only folder they keep the virtual environment in
+  `~/.cache/debox-kit-run/` (`%LOCALAPPDATA%\debox-kit-run\` on Windows) instead.
+- If `run.sh` says uv cannot run, the folder is probably mounted `noexec`: copy the bundle to
+  your home folder. If `run.cmd` says the same on Windows, the zip was blocked as downloaded:
+  unblock it (file Properties) before unzipping.
+- ARM Linux and macOS targets are not built.
 
 ### Oracle Instant Client (`--with-client`)
 
@@ -77,7 +109,8 @@ first time it downloads it. The licence file is in the bundle.
 
 uv reads these from the environment, and the run wrappers pass the environment through:
 `HTTPS_PROXY`, `UV_INDEX_URL` (an internal package mirror), `UV_PYTHON_INSTALL_MIRROR`,
-`SSL_CERT_FILE` and `UV_NATIVE_TLS`. The same variables work when `kit` builds bundles.
+`SSL_CERT_FILE` and `UV_SYSTEM_CERTS` (use the system's certificate store, for TLS inspection
+proxies; older uv versions call it `UV_NATIVE_TLS`). The same variables work when `kit` builds bundles.
 
 ## Settings are never shipped filled in
 
@@ -101,7 +134,7 @@ uncommitted changes.
 | `snowflake` | login (password, key pair, OAuth, PAT), `select 1`, session context, role grants | |
 | `clickhouse` | HTTP(S) login, `select 1`, server info, current grants | ClickHouse Cloud |
 | `trino` | login (none, password, JWT), `select 1`, catalog, schema, roles, visible catalogs | Starburst |
-| `presto` | login (none, password), `select 1`, visible catalogs | Amazon Athena-compatible Presto servers |
+| `presto` | login (none, password), `select 1`, visible catalogs | PrestoDB servers (Ahana, Amazon EMR) |
 | `hana` | login, `select 1 from dummy`, session info, granted roles and privileges | HANA Cloud |
 | `teradata` | login (TD2, LDAP), `select 1`, session info, role and database rights | Vantage |
 | `redshift` | login (password, IAM), `select 1`, session info, database and schema privileges | Redshift Serverless |
@@ -152,12 +185,27 @@ uv run <tool>.py --perms    # plus what the account may do
 uv run <tool>.py --all      # both
 uv run <tool>.py --json     # the same as JSON on stdout
 uv run <tool>.py --env other.env
+uv run <tool>.py --ask      # prompt for empty passwords and tokens instead of storing them
+uv run <tool>.py --timeout 5 --deadline 60   # per-connection and whole-run limits
+uv run <tool>.py --strict   # exit 1 when an info or permission probe errors
+uv run <tool>.py --quiet    # one line on success
+uv run <tool>.py --self-test   # only check that the drivers load: no settings, no network
+uv run <tool>.py --version  # how this copy was built
 ```
 
 `SHOW_INFO=1` and `SHOW_PERMISSIONS=1` in `.env` act like `--info` and `--perms`. Probes the
 account may not run print "not visible" and do not fail the run. Passwords and tokens are never
 printed, and are scrubbed from driver errors. Relative paths in `.env` are relative to the
-script's folder. Checks are read-only: they never change data.
+script's folder. Checks are read-only by default. Tools that can test writing (a file, a
+message, a key) do it only when you set their `*_WRITE_TEST=1` or `*_SEND_TEST=1` key, and
+they delete what they wrote; a failed delete is reported with the name of what was left.
+Tools that would send a password unencrypted (plain SMTP, IMAP, LDAP or FTP) refuse with
+`PLAIN_PASSWORD` unless you set `*_ALLOW_PLAIN=1`.
+
+The network pre-check honours `HTTPS_PROXY` and `NO_PROXY` for HTTP-based tools, and for HTTPS
+it warns when the server's certificate expires within 30 days. `--json` output carries
+`schema_version`, the tool, its build, `duration_ms`, and `failed_after` (the last step that
+worked) next to the steps, info, permissions, warnings and error.
 
 | Exit | Meaning |
 |---|---|
@@ -166,6 +214,7 @@ script's folder. Checks are read-only: they never change data.
 | 2 | invalid settings (placeholders left, unknown database, TLS mismatch, bad file) |
 | 3 | login or permission (wrong password, locked account, host not allowed) |
 | 4 | driver problem, or a feature the driver cannot do |
+| 130 | interrupted (Ctrl-C); a `--deadline` that runs out exits 1 with `DEADLINE` |
 
 Each error prints a hint that names the `.env` key to change. Settings with several hosts
 (`db1,db2:5433`) are pre-checked one by one; the check passes when one answers.
@@ -192,30 +241,5 @@ and its Linux package uses wheels for that glibc.
 
 ## Adding a tool
 
-1. Create `toolkit/tools/<name>/` with `.env`, `<name>.py` and `pyproject.toml`, nothing else.
-2. In `pyproject.toml`, list the script's dependencies and add:
-
-   ```toml
-   [tool.uv]
-   package = false
-
-   [tool.kit]
-   title = "..."
-   summary = "..."
-   engine = "..."
-   script = "<name>.py"
-   tags = ["..."]
-   ```
-
-3. Start the script with its docstring, `from __future__ import annotations` and the two
-   marker lines `# --- kit common: begin` and `# --- kit common: end ---`, then run
-   `uv run python toolkit/template/sync_common.py` to fill in the shared block. Write a rule
-   table (`RULES`), a `check(ctx)` function and `main()` that calls `run(...)`; see
-   `postgres.py`. Import the driver with `require_driver(...)` inside `check`, never at the
-   top: `--help` and the placeholder check must work without it.
-4. Never edit the block inside a script. Change `toolkit/template/kit_common.py` and run the
-   sync script; a test fails when a script's copy differs.
-5. Use one prefix for every `.env` key (`PG_`, `MYSQL_`...), plus `SHOW_INFO` and
-   `SHOW_PERMISSIONS`. Only empty values or `<placeholders>`, with a comment above each key.
-6. Add `tests/test_<name>.py` with a fake driver (see `tests/tool_harness.py`) and run
-   `cd toolkit && uv run pytest`. Check `kit fetch <name> --mode package` for both targets.
+See [`tools/README.md`](tools/README.md) for the folder contract, a step-by-step guide, the
+checks to run and what CI does with a new tool.

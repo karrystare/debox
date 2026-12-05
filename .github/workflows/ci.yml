@@ -54,6 +54,8 @@ jobs:
         run: |
           uv sync --locked
           uv run pytest -m "not integration"
+          uv run python template/sync_common.py --check
+          uv run python template/gen_readmes.py --check
 
   # Builds real package bundles (uv, Python and wheels downloaded) for every tool and runs them
   # as a user would. Each package must create its venv without network; the run then stops at
@@ -118,6 +120,10 @@ jobs:
             else
               echo "::error::$tool: exit $code"; cat "$RUNNER_TEMP/err.txt"; failed=1
             fi
+            # --self-test imports every bundled driver, so a missing native library fails here.
+            if ! sudo unshare --net -- "$RUNNER_TEMP/pkg/$tool/run.sh" --self-test > "$RUNNER_TEMP/err.txt" 2>&1; then
+              echo "::error::$tool: --self-test failed"; cat "$RUNNER_TEMP/err.txt"; failed=1
+            fi
           done
           exit $failed
       - name: Run them (Windows, offline settings)
@@ -135,5 +141,8 @@ jobs:
             $placeholder = Select-String -Quiet -Path "$env:RUNNER_TEMP\err.txt" -Pattern PLACEHOLDER_SETTING
             if ($code -eq 2 -and $placeholder) { Write-Output "${tool}: ok" }
             else { Write-Output "::error::${tool}: exit $code"; Get-Content "$env:RUNNER_TEMP\err.txt"; $failed = 1 }
+            # --self-test imports every bundled driver, so a missing native library fails here.
+            & cmd.exe /d /c "$env:RUNNER_TEMP\pkg\$tool\run.cmd --self-test >$env:RUNNER_TEMP\err.txt 2>&1"
+            if ($LASTEXITCODE -ne 0) { Write-Output "::error::${tool}: --self-test failed"; Get-Content "$env:RUNNER_TEMP\err.txt"; $failed = 1 }
           }
           exit $failed
