@@ -312,11 +312,14 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `portscan` | Check many host:port pairs in parallel and say which are open, refused or filtered. | check |
 | `proxycheck` | Show which proxy a URL takes (HTTP_PROXY, NO_PROXY), try it direct and through the proxy, and print the egress IP of each path. | check |
 | `snapshot` | Collect host facts, network checks, environment variables (secrets hidden) and log tails into one scrubbed zip to attach to a ticket. | oneshot |
+| `sshcheck` | SSH reachability, server banner, host key fingerprint, offered login methods and algorithms; optional login test. | check |
 | `sysinfo` | Print OS, CPU, memory, disks, network, Python, Java, ODBC, Oracle client, proxy and CA facts. | oneshot |
 | `tablechecksum` | Hash tables on a source and a target database (Oracle, PostgreSQL, MySQL, SQL Server, SQLite) to prove a migration copied every row, and name the rows that differ. | check |
+| `tcprelay` | Forward one local port to host:port and log every connection with bytes and duration, for bridging through a jump box. | server |
 | `tlsinspect` | Show protocols, cipher, certificate chain, trust, name match and expiry of TLS endpoints. | check |
 | `uuidulid` | Generate UUIDs of every version (1-8, nil, max) and ULIDs, and decode their version and time. | oneshot |
 | `vntext` | Convert TCVN3 (ABC) and VNI legacy Vietnamese text to Unicode, normalise to NFC or NFD, and strip diacritics for search keys. | oneshot |
+| `wsprobe` | Connect to a WebSocket URL (ws:// or wss://, through the proxy), send one message and print the reply with timings. | check |
 
 ## Adding a tool
 

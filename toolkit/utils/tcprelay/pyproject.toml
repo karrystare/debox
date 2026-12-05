@@ -1,0 +1,17 @@
+[project]
+name = "kit-tcprelay"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "TCP relay"
+summary = "Forward one local port to host:port and log every connection with bytes and duration, for bridging through a jump box."
+engine = "network"
+script = "tcprelay.py"
+kind = "utility"
+shape = "server"
+tags = ["utility", "network", "relay", "forward", "jumpbox"]

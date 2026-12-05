@@ -56,48 +56,48 @@ doc's own order, one group (or part of one) per PR.
 
 ### Task 1: proxycheck (check, stdlib)
 
-- [ ] Tests: proxy chosen per scheme from the environment; `NO_PROXY` suffix, wildcard, CIDR and
+- [x] Tests: proxy chosen per scheme from the environment; `NO_PROXY` suffix, wildcard, CIDR and
   `*` matches name the entry; fetch direct and via a local fake proxy; egress IPs reported and
   compared; proxy 407 → exit 3 `PROXY_REFUSED`; proxy password scrubbed; `--no-egress`.
-- [ ] Implement `proxycheck.py`.
+- [x] Implement `proxycheck.py`.
 
 ### Task 2: netpath (check, stdlib)
 
-- [ ] Tests: ping output parsed on Linux and Windows samples (loss, min/avg/max, jitter);
+- [x] Tests: ping output parsed on Linux and Windows samples (loss, min/avg/max, jitter);
   traceroute and tracert samples parsed into hops; TCP timing against a local port; ICMP silent
   but TCP fine → warning and exit 0; nothing answers → exit 1 `UNREACHABLE`; missing command →
   warning.
-- [ ] Implement `netpath.py`.
+- [x] Implement `netpath.py`.
 
 ### Task 3: ntpcheck (check, stdlib)
 
-- [ ] Tests: SNTP packet build and parse; offset and delay from the four timestamps; a local fake
+- [x] Tests: SNTP packet build and parse; offset and delay from the four timestamps; a local fake
   NTP server with a set skew: under warn → ok, over warn → warning, over max → exit 1
   `CLOCK_SKEW`; no answer → exit 1 `NO_ANSWER`; Kiss-o'-Death / stratum 0 → exit 1 `NOT_SYNCED`.
-- [ ] Implement `ntpcheck.py`.
+- [x] Implement `ntpcheck.py`.
 
 ### Task 4: sshcheck (check, paramiko)
 
-- [ ] Tests (fake paramiko transport): banner, host key SHA256 fingerprint, offered methods,
+- [x] Tests (fake paramiko transport): banner, host key SHA256 fingerprint, offered methods,
   algorithm lists; weak algorithms warned; `SSHCHECK_FINGERPRINT` mismatch → exit 1
   `HOST_KEY_MISMATCH`; login ok; bad password → exit 3 `LOGIN_REFUSED`; password scrubbed. One
   test against a real paramiko server on localhost.
-- [ ] Implement `sshcheck.py`.
+- [x] Implement `sshcheck.py`.
 
 ### Task 5: tcprelay (server, stdlib)
 
-- [ ] Tests: bytes relayed both ways with a local echo server; connection open and close events
+- [x] Tests: bytes relayed both ways with a local echo server; connection open and close events
   with byte counts; `TCPRELAY_ALLOW` refuses other peers; target down → client closed, event
   logged, relay still serving; bad `TCPRELAY_TARGET` → exit 2.
-- [ ] Implement `tcprelay.py`.
+- [x] Implement `tcprelay.py`.
 
 ### Task 6: wsprobe (check, websockets)
 
-- [ ] Tests (local `websockets` sync server): connect, send, reply printed with timings; no reply
+- [x] Tests (local `websockets` sync server): connect, send, reply printed with timings; no reply
   before timeout → exit 1 `NO_REPLY`; HTTP 401/403 on upgrade → exit 3 `REFUSED`; not a
   WebSocket endpoint → exit 1 `NOT_WEBSOCKET`; header secret scrubbed.
-- [ ] Implement `wsprobe.py`.
+- [x] Implement `wsprobe.py`.
 
 ### Task 7: docs and checks
 
-- [ ] `UTIL_NOTES` for the six, README rows, regenerate READMEs, run all checks.
+- [x] `UTIL_NOTES` for the six, README rows, regenerate READMEs, run all checks.

@@ -478,6 +478,57 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**Logs** keep their last SNAPSHOT_LOG_LINES lines (200 by default) so the zip stays "
         "small enough to attach.",
     ],
+    "proxycheck": [
+        "**Which path, and why:** the line under the settings says whether the URL goes through "
+        "the proxy or direct, and names the NO_PROXY entry that sent it direct. The `*` marks "
+        "the path programs on this box really use.",
+        "**Both paths are tried,** so when only the other one works the fix is in HTTP_PROXY or "
+        "NO_PROXY, not in the firewall.",
+        "**Egress IPs** come from PROXYCHECK_ECHO_URL (api.ipify.org by default): give those to "
+        "the partner who has to allow-list you. `--no-egress` skips the call.",
+    ],
+    "netpath": [
+        "**When ping is blocked** (common between data centres), add `--port` with a port the "
+        "target listens on: TCP connect times show the latency and jitter instead.",
+        "**Path MTU below 1500** usually means a VPN or tunnel; large packets that hang (TLS "
+        "handshakes, big queries) while small ones work point there.",
+        "**No admin rights needed:** it runs the system's ping and tracepath, traceroute or "
+        "tracert, whichever is installed.",
+    ],
+    "ntpcheck": [
+        "**Five minutes** is Kerberos' default limit: past it, Active Directory, Hadoop and "
+        "Oracle Kerberos logins fail with confusing errors. The check fails at NTPCHECK_MAX "
+        "(300 s) and warns from NTPCHECK_WARN (1 s).",
+        "**In a Windows domain** ask the domain controllers (`ntpcheck.py dc1.corp.local`); "
+        "`w32tm /query /source` shows which one Windows uses.",
+        "**No answer** usually means UDP 123 is blocked on the way, not that the server is down.",
+    ],
+    "sshcheck": [
+        "**Compare the fingerprint** with the one the server's admin sends (`ssh-keygen -lf "
+        "/etc/ssh/ssh_host_ed25519_key.pub` on the server) and put it in SSHCHECK_FINGERPRINT "
+        "so later runs fail if it ever changes.",
+        "**Login methods** come from the server before any password is sent. A partner SFTP "
+        "that offers only `publickey` will never accept a password, whatever it is.",
+        "**Old algorithms** are listed as a warning: some clients (new OpenSSH, Java) refuse "
+        "them, which shows up as a handshake failure on one side only.",
+    ],
+    "tcprelay": [
+        "**Data passes untouched:** TLS stays end to end, so certificates are checked against "
+        "the real server name; point the client at the relay but keep the original host name "
+        "where the client allows it (hosts file, SNI setting).",
+        "**Limit who may use it** with TCPRELAY_ALLOW, and stop it when done: `--duration` "
+        "ends it on its own.",
+        "**A target that refuses** is logged as `failed` and the client is closed; the relay "
+        "keeps serving the next connection.",
+    ],
+    "wsprobe": [
+        "**HTTP 101** means the upgrade worked. A 200, 404 or 502 instead usually means a proxy "
+        "or load balancer in front does not pass WebSockets on that path.",
+        "**Tokens:** put them in WSPROBE_HEADERS (`Authorization: Bearer <token>`); the value "
+        "is never printed.",
+        "**`--wait`** waits for the first message the server pushes, for feeds that send "
+        "without being asked.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

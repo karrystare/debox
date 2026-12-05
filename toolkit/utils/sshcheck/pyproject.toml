@@ -1,0 +1,17 @@
+[project]
+name = "kit-sshcheck"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["paramiko>=3.4,<6"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "SSH check"
+summary = "SSH reachability, server banner, host key fingerprint, offered login methods and algorithms; optional login test."
+engine = "ssh"
+script = "sshcheck.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "network", "ssh", "sftp"]
