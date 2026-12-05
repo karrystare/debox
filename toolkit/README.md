@@ -307,6 +307,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `fixedwidth` | Turn a fixed-width mainframe or core-banking extract into CSV or Parquet from a layout file, with a rejects file. | oneshot |
 | `hashverify` | Write a SHA-256 (or MD5, SHA-1, SHA-512) manifest for a folder, check files against one, or hash a single file. | oneshot |
 | `httptrace` | Make one HTTP(S) request and time each step (DNS, connect, proxy, TLS, first byte, download), following redirects, with headers shown and proxies honoured. | check |
+| `jsonflatten` | Flatten nested JSON or JSON Lines into a CSV table, with arrays exploded into rows. | oneshot |
 | `jwtdecode` | Decode a JWT: header, claims, expiry in local time, and the signature when a key is given. | oneshot |
 | `kafkatail` | Print messages from a Kafka topic from an offset, a time or the last N, filtered, with JSON and Schema Registry Avro decoded. Read-only. | check |
 | `kerberoscheck` | Find the realm's KDCs, check port 88, kinit with a keytab into a private cache, show ticket expiry and look up SPNs. | check |
@@ -316,6 +317,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `ntpcheck` | Clock skew of this box against NTP servers; warns before Kerberos and TLS start failing. | check |
 | `oauthtoken` | Get a token by client credentials, password or device flow and show its claims and expiry (never the token unless asked). | check |
 | `oracleunwrap` | Turn wrapped PL/SQL (10g and later) back into source, from files or ALL_SOURCE. | oneshot |
+| `parquetmeta` | Row groups, column stats, codecs and encodings of Parquet files; flags tiny files, skew and missing stats. | oneshot |
 | `passgen` | Passwords, passphrases, API keys or hex secrets with chosen rules, from the system's secure random source. | oneshot |
 | `peek` | Show the schema, row count, empty values and first rows of a CSV, Parquet, JSON or Excel file. | oneshot |
 | `piiscan` | Flag columns that look like e-mails, Vietnamese phone, CCCD/CMND or tax numbers, or payment cards, with masked examples. | oneshot |
@@ -325,6 +327,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `schemainfer` | CREATE TABLE for Oracle, PostgreSQL, SQL Server, MySQL or Spark from a sample CSV, Parquet, JSON or Excel file. | oneshot |
 | `secretscan` | Find keys, passwords and tokens in a folder or its git history, masked in the report. | oneshot |
 | `snapshot` | Collect host facts, network checks, environment variables (secrets hidden) and log tails into one scrubbed zip to attach to a ticket. | oneshot |
+| `splitfile` | Split a big CSV by rows, size or a column value, with the header in every part. | oneshot |
 | `sshcheck` | SSH reachability, server banner, host key fingerprint, offered login methods and algorithms; optional login test. | check |
 | `sysinfo` | Print OS, CPU, memory, disks, network, Python, Java, ODBC, Oracle client, proxy and CA facts. | oneshot |
 | `tablechecksum` | Hash tables on a source and a target database (Oracle, PostgreSQL, MySQL, SQL Server, SQLite) to prove a migration copied every row, and name the rows that differ. | check |
@@ -333,6 +336,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `uuidulid` | Generate UUIDs of every version (1-8, nil, max) and ULIDs, and decode their version and time. | oneshot |
 | `vntext` | Convert TCVN3 (ABC) and VNI legacy Vietnamese text to Unicode, normalise to NFC or NFD, and strip diacritics for search keys. | oneshot |
 | `wsprobe` | Connect to a WebSocket URL (ws:// or wss://, through the proxy), send one message and print the reply with timings. | check |
+| `xmltable` | Turn repeating XML elements into CSV rows with simple path rules, streaming so large files fit. | oneshot |
 
 ## Adding a tool
 

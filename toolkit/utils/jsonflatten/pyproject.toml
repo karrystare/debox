@@ -1,0 +1,17 @@
+[project]
+name = "kit-jsonflatten"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "JSON flatten"
+summary = "Flatten nested JSON or JSON Lines into a CSV table, with arrays exploded into rows."
+engine = "files"
+script = "jsonflatten.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "data", "json"]

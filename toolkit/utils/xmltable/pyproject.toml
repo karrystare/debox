@@ -1,0 +1,17 @@
+[project]
+name = "kit-xmltable"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "XML table"
+summary = "Turn repeating XML elements into CSV rows with simple path rules, streaming so large files fit."
+engine = "files"
+script = "xmltable.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "data", "xml"]
