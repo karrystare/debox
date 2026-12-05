@@ -620,6 +620,42 @@ UTIL_NOTES: dict[str, list[str]] = {
         "`<out>.rejects.txt` with their line number and reason, and the run exits 1. `--pad` "
         "accepts lines whose trailing spaces were trimmed.",
     ],
+    "parquetmeta": [
+        "**Reads only the footers,** so it is quick even on large files and on a glob of many.",
+        "**Flags:** many tiny files (compact them), small or uneven row groups, uncompressed "
+        "columns, and columns without statistics (engines cannot skip row groups for them).",
+    ],
+    "jsonflatten": [
+        '**Nested names:** `{"customer": {"id": 7}}` becomes a `customer.id` column. Arrays '
+        "you do not `--explode` are kept as JSON text in one cell.",
+        "**Memory:** JSON Lines is streamed. A single JSON document is read whole, so for very "
+        "large API dumps ask for JSON Lines if the source can give it.",
+    ],
+    "xmltable": [
+        "**Path rules** are relative to the row: `Amt`, `@Ccy`, `Amt/@Ccy`, "
+        "`Party[@role='payer']/Nm`. Namespaces need no prefix.",
+        "**Streams the file** and frees each row once written, so large statements fit in "
+        "memory. External entities are never fetched.",
+    ],
+    "splitfile": [
+        "**Header in every part;** quoted fields with line breaks stay in one row.",
+        "**`--by` values become file names,** cleaned to letters, digits, `.`, `-` and `_`; "
+        "two values that clean to the same name get `~2`. Parts keep the input encoding.",
+    ],
+    "sample": [
+        "**Repeatable:** the same `--seed` gives the same rows on any machine; rows keep their "
+        "order from the file.",
+        "**Stratified with `--by`:** each value keeps its share, and a group too small for its "
+        "share still keeps one row.",
+    ],
+    "dedupe": [
+        "**Never changes the source:** it writes `keep.csv` and `drop.csv`; `_row` is the "
+        "1-based row in the file and `_dup_of` the row that was kept.",
+        "**Cleaning:** spaces, case and Vietnamese accents are ignored unless `--strict`. Rows "
+        "whose key columns are all empty are never treated as duplicates.",
+        "**Fuzzy cost:** pairs are only compared inside a block (`--key` columns plus `--block`, "
+        "or the first three letters), so pick a block that keeps groups small.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

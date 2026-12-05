@@ -25,10 +25,10 @@ and stream, so files bigger than memory work.
 - **parquetmeta engine.** A: `pyarrow.parquet` metadata. B: DuckDB's `parquet_metadata()` and
   `parquet_file_metadata()`. B reads globs and remote paths the same way and keeps the
   utility on one dependency, so **B chosen**.
-- **Random order in sample and dedupe.** A: `USING SAMPLE ... REPEATABLE(seed)`. B: order by
-  `hash(seed, every column)`. DuckDB documents that `REPEATABLE` is only repeatable with one
-  thread, and stratified sampling needs a per-group order anyway, so **B chosen**: the same
-  seed gives the same sample on any machine.
+- **Random order in sample.** A: `USING SAMPLE ... REPEATABLE(seed)`. B: order by
+  `hash(seed, rowid)` over a table loaded in file order. DuckDB documents that `REPEATABLE` is
+  only repeatable with one thread, and stratified sampling needs a per-group order anyway, so
+  **B chosen**: the same seed gives the same sample on any machine.
 - **Fuzzy dedupe cost.** Comparing every pair is quadratic. Pairs are only compared inside a
   block (`--block` column, or the first three characters of the normalised value), using
   DuckDB's `jaro_winkler_similarity`.
@@ -53,44 +53,44 @@ and stream, so files bigger than memory work.
 
 ### Task 1: parquetmeta (oneshot, duckdb)
 
-- [ ] Tests: rows, row groups, sizes, codec and encodings per column; min, max and nulls from
+- [x] Tests: rows, row groups, sizes, codec and encodings per column; min, max and nulls from
   the stats; many tiny files flagged; row-group skew flagged; uncompressed flagged; no-stats
   file; not a Parquet file → 2.
-- [ ] Implement `parquetmeta.py`.
+- [x] Implement `parquetmeta.py`.
 
 ### Task 2: jsonflatten (oneshot, stdlib)
 
-- [ ] Tests: nested objects to `a.b` columns; `--explode` an array of objects into rows;
+- [x] Tests: nested objects to `a.b` columns; `--explode` an array of objects into rows;
   arrays not exploded kept as JSON text; JSONL and JSON array input; union header; `--root`
   path; CSV and JSONL output; bad JSON → 2 with the line number.
-- [ ] Implement `jsonflatten.py`.
+- [x] Implement `jsonflatten.py`.
 
 ### Task 3: xmltable (oneshot, stdlib)
 
-- [ ] Tests: `--row` element with `--col name=path` rules (text, `@attr`, child `@attr`);
+- [x] Tests: `--row` element with `--col name=path` rules (text, `@attr`, child `@attr`);
   default namespace; streaming leaves memory flat (elements cleared); no rows → 1; bad rule
   → 2; bad XML → 2 with the line.
-- [ ] Implement `xmltable.py`.
+- [x] Implement `xmltable.py`.
 
 ### Task 4: splitfile (oneshot, stdlib)
 
-- [ ] Tests: `--rows`, `--size`, `--by column`; header in every part; quoted newlines kept
+- [x] Tests: `--rows`, `--size`, `--by column`; header in every part; quoted newlines kept
   inside one row; unsafe values cleaned; `--max-files` limit; existing folder needs `--force`.
-- [ ] Implement `splitfile.py`.
+- [x] Implement `splitfile.py`.
 
 ### Task 5: sample (oneshot, duckdb)
 
-- [ ] Tests: `--rows`, `--percent`; same seed gives the same rows; `--by` keeps each group's
+- [x] Tests: `--rows`, `--percent`; same seed gives the same rows; `--by` keeps each group's
   share and at least one row; CSV and Parquet output.
-- [ ] Implement `sample.py`.
+- [x] Implement `sample.py`.
 
 ### Task 6: dedupe (oneshot, duckdb)
 
-- [ ] Tests: exact duplicates by `--key`; normalisation (trim, case, accents); `--fuzzy` with
+- [x] Tests: exact duplicates by `--key`; normalisation (trim, case, accents); `--fuzzy` with
   `--threshold` inside blocks; keep and drop files with `_row`, `_dup_of`, `_score`; `--keep
   last`; no duplicates → drop file has only the header.
-- [ ] Implement `dedupe.py`.
+- [x] Implement `dedupe.py`.
 
 ### Task 7: docs and checks
 
-- [ ] `UTIL_NOTES`, README rows, regenerate READMEs, run all checks.
+- [x] `UTIL_NOTES`, README rows, regenerate READMEs, run all checks.
