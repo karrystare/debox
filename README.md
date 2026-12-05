@@ -116,7 +116,11 @@ batch.zip`; unsafe paths, links, bombs and oversized archives are refused.
 every table of a schema into a `dumps/...` storage scope with a `dump.json`; a failed table
 makes the run partial, `--resume RUN_ID` finishes it, and `debox ws attach W --scope
 dumps/... --as-schema legacy` queries it at once. SQLite files work as a platform too:
-`--platform sqlite --path scope:inbox/legacy.db`.
+`--platform sqlite --path scope:inbox/legacy.db`. Remote files come over `--platform sftp` (host keys pinned,
+never auto-added) or from Exchange mail attachments (`--platform owa`, read-only). HTTP
+APIs are saved as JSON endpoint templates (`debox query save NAME --engine http --file
+endpoint.json`) and fetched page by page with `debox api fetch NAME --profile P --bind
+k=v [--ingest --dataset D]`.
 
 `debox ws create|attach|sql|materialize|load-file|export` is a DuckDB workbench. A
 workspace pins exact dataset versions and scope files in `workspace.toml`; `ws sql` is

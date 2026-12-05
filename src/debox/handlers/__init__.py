@@ -15,6 +15,7 @@ from debox.datasets import handlers as dataset_handlers
 from debox.datasets.registry import DatasetIndexer
 from debox.handlers.system import ListOperations
 from debox.mapping import handlers as mapping_handlers
+from debox.modules.api import handlers as api_handlers
 from debox.modules.database import AdapterRegistry
 from debox.modules.database import handlers as database_handlers
 from debox.modules.files import FormatRegistry
@@ -46,11 +47,12 @@ def default_adapters() -> AdapterRegistry:
 
 def default_transports() -> TransportRegistry:
     """Every built-in transport. Libraries are only imported when used."""
+    from debox.modules.transfer.types.http import HttpTransport
     from debox.modules.transfer.types.local import LocalTransport
     from debox.modules.transfer.types.owa import OwaTransport
     from debox.modules.transfer.types.sftp import SftpTransport
 
-    return TransportRegistry([LocalTransport(), SftpTransport(), OwaTransport()])
+    return TransportRegistry([LocalTransport(), SftpTransport(), OwaTransport(), HttpTransport()])
 
 
 def default_formats() -> FormatRegistry:
@@ -110,6 +112,7 @@ def build_dispatcher(
     runs_handlers.register(dispatcher, run_store)
     storage_handlers.register(dispatcher, storage)
     transfer_handlers.register(dispatcher, transports, profiles, storage)
+    api_handlers.register(dispatcher, transports, profiles, storage)
     file_handlers.register(dispatcher, formats, storage)
     toolkit_handlers.register(dispatcher)
     return dispatcher

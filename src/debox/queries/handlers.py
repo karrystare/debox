@@ -34,6 +34,7 @@ BINDS = {
     "oracle": re.compile(r"(?<![:\w]):([A-Za-z][A-Za-z0-9_$#]*)"),
     "postgres": re.compile(r"%\(([A-Za-z_][A-Za-z0-9_]*)\)s"),
     "sqlite": re.compile(r"(?<![:\w]):([A-Za-z_][A-Za-z0-9_]*)"),
+    "http": re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}"),  # api.fetch templates
 }
 # Given by the saved query itself, so not accepted by query.run.
 OWN_PARAMS = {"sql", "table", "where"}
@@ -51,35 +52,40 @@ class QueryHandler(Handler):
         return home, open_registry(home)
 
     def _query(self, con, name: Any) -> dict[str, Any]:
-        if not isinstance(name, str):
-            raise _invalid("INVALID_PARAMS", "name must be a string")
-        name, _, rev = name.partition("@")
-        row = con.execute("SELECT * FROM queries WHERE name = ?", (name,)).fetchone()
-        if row is None:
-            raise _invalid("QUERY_NOT_FOUND", f"No saved query {name!r}.")
-        revision = row["revision"]
-        if rev:
-            found = con.execute(
-                "SELECT revision FROM query_revisions WHERE name = ? AND revision LIKE ?",
-                (name, rev + "%"),
-            ).fetchall()
-            if len(found) != 1:
-                raise _invalid("QUERY_NOT_FOUND", f"No single revision {rev!r} of {name!r}.")
-            revision = found[0][0]
-        rev_row = con.execute(
-            "SELECT * FROM query_revisions WHERE name = ? AND revision = ?", (name, revision)
-        ).fetchone()
-        return {
-            "name": name,
-            "engine": row["engine"],
-            "description": row["description"],
-            "tags": json.loads(row["tags_json"]),
-            "revision": revision,
-            "latest": revision == row["revision"],
-            "binds": json.loads(rev_row["binds_json"]),
-            "path": rev_row["path"],
-            "created_at": rev_row["created_at"],
-        }
+        return find(con, name)
+
+
+def find(con, name: Any) -> dict[str, Any]:
+    """A saved query (``NAME`` or ``NAME@REV``) with its revision row."""
+    if not isinstance(name, str):
+        raise _invalid("INVALID_PARAMS", "name must be a string")
+    name, _, rev = name.partition("@")
+    row = con.execute("SELECT * FROM queries WHERE name = ?", (name,)).fetchone()
+    if row is None:
+        raise _invalid("QUERY_NOT_FOUND", f"No saved query {name!r}.")
+    revision = row["revision"]
+    if rev:
+        found = con.execute(
+            "SELECT revision FROM query_revisions WHERE name = ? AND revision LIKE ?",
+            (name, rev + "%"),
+        ).fetchall()
+        if len(found) != 1:
+            raise _invalid("QUERY_NOT_FOUND", f"No single revision {rev!r} of {name!r}.")
+        revision = found[0][0]
+    rev_row = con.execute(
+        "SELECT * FROM query_revisions WHERE name = ? AND revision = ?", (name, revision)
+    ).fetchone()
+    return {
+        "name": name,
+        "engine": row["engine"],
+        "description": row["description"],
+        "tags": json.loads(row["tags_json"]),
+        "revision": revision,
+        "latest": revision == row["revision"],
+        "binds": json.loads(rev_row["binds_json"]),
+        "path": rev_row["path"],
+        "created_at": rev_row["created_at"],
+    }
 
 
 class SaveHandler(QueryHandler):
@@ -99,6 +105,10 @@ class SaveHandler(QueryHandler):
         tags = params.get("tags", [])
         if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
             raise _invalid("INVALID_PARAMS", "tags must be a list of strings")
+        if engine == "http":
+            from debox.modules.api import template
+
+            template.parse(sql)  # INVALID_TEMPLATE before anything is saved
         revision = hashlib.sha256(sql.encode()).hexdigest()
         relative = f"queries/{engine}/{name}.{revision[:12]}.sql"
         binds = declared_binds(engine, sql)
@@ -224,6 +234,10 @@ class RunHandler(QueryHandler):
                 "BIND_MISMATCH",
                 f"{query['name']} declares binds [{', '.join(query['binds'])}]; "
                 f"got [{', '.join(sorted(binds))}]",
+            )
+        if query["engine"] == "http":
+            raise _invalid(
+                "ENGINE_MISMATCH", f"{query['name']} is an HTTP endpoint; run it with api fetch"
             )
         if params.pop("platform", query["engine"]) != query["engine"]:
             raise _invalid("ENGINE_MISMATCH", f"{query['name']} is saved for {query['engine']}.")

@@ -15,7 +15,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     save = _command(commands, "save", "save SQL as a new revision of NAME")
     save.add_argument("name")
     save.add_argument("file", type=Path, help="SQL file")
-    save.add_argument("--engine", required=True, choices=("oracle", "postgres"))
+    save.add_argument("--engine", required=True, choices=("oracle", "postgres", "sqlite", "http"))
     save.add_argument("--description")
     save.add_argument("--tag", action="append", dest="tags", help="tag (repeatable)")
     save.set_defaults(build=_save)

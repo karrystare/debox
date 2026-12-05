@@ -27,6 +27,7 @@ from debox.contracts import ErrorCategory, ExecutionResult, ExitCode, Issue, Sta
 from debox.datasets import cli as dataset_cli
 from debox.handlers import build_dispatcher
 from debox.mapping import cli as mapping_cli
+from debox.modules.api import cli as api_cli
 from debox.modules.database import cli as db_cli
 from debox.modules.files import cli as file_cli
 from debox.modules.transfer import cli as transfer_cli
@@ -67,6 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
     mapping_cli.register(sub)
     transfer_cli.register(sub)
     file_cli.register(sub)
+    api_cli.register(sub)
     dataset_cli.register(sub)
     workbench_cli.register(sub)
 

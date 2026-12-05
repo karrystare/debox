@@ -985,12 +985,22 @@ Fetches land in a run scope that stays `open` until marked done, so nothing is d
 
 Uses only the standard library (`urllib.request`, `ssl`), so no new dependency.
 
-- [ ] An `http` transport profile holds `base_url`, `auth = none | bearer | basic | api_key_header | oauth_client`, `headers` (no secrets), `verify_tls` (default true, and `false` requires `--allow-insecure-tls`), `rate_limit_per_s` and `timeout`. Secrets are in the keyring.
-- [ ] Endpoint templates are saved in the query registry (Task 3.6) with engine `http`: method, path, query params, JSON body template and binds. Binds are URL-encoded or JSON-encoded, never string-spliced.
-- [ ] `api.fetch NAME --profile P --bind k=v` follows a declared pagination style (`link_header`, `cursor: <json path>`, `offset`, `page`), stopping at `--max-pages` and `--max-bytes`. It retries 429 and 5xx with backoff, honours `Retry-After`, and times out per request. Each page is saved raw as `page-0001.json` in a scope with `responses.jsonl` (status, url without query secrets, bytes, sha256), so a run can be re-ingested offline.
-- [ ] `file.ingest --format json --record-path …` (Task 3.13) turns the pages into a dataset. `api.fetch --ingest` chains the two in one run.
-- [ ] Tests: an in-process `http.server` with each pagination style, 429 with `Retry-After`, a 500 then success, auth headers checked and never echoed, and an injection attempt in a bind value that stays a literal.
-- [ ] Commit: `feat: HTTP API fetch with pagination`.
+- [x] An `http` transport profile holds `base_url`, `auth = none | bearer | basic | api_key_header | oauth_client`, `headers` (no secrets), `verify_tls` (default true, and `false` requires `--allow-insecure-tls`), `rate_limit_per_s` and `timeout`. Secrets are in the keyring.
+- [x] Endpoint templates are saved in the query registry (Task 3.6) with engine `http`: method, path, query params, JSON body template and binds. Binds are URL-encoded or JSON-encoded, never string-spliced.
+- [x] `api.fetch NAME --profile P --bind k=v` follows a declared pagination style (`link_header`, `cursor: <json path>`, `offset`, `page`), stopping at `--max-pages` and `--max-bytes`. It retries 429 and 5xx with backoff, honours `Retry-After`, and times out per request. Each page is saved raw as `page-0001.json` in a scope with `responses.jsonl` (status, url without query secrets, bytes, sha256), so a run can be re-ingested offline.
+- [x] `file.ingest --format json --record-path …` (Task 3.13) turns the pages into a dataset. `api.fetch --ingest` chains the two in one run.
+- [x] Tests: an in-process `http.server` with each pagination style, 429 with `Retry-After`, a 500 then success, auth headers checked and never echoed, and an injection attempt in a bind value that stays a literal.
+- [x] Commit: `feat: HTTP API fetch with pagination`.
+
+  *As built:* `modules/transfer/types/http.py` (`http` transport and `HttpClient`), `modules/api/{template,handlers,cli}.py` (`debox api fetch`), and `query save --engine http` (the "SQL" is the JSON template, validated on save; binds are `{{name}}`).
+  - Template fields: `method` (GET or POST), `path`, `query`, `body`, `records` (a dotted path) and `pagination` (`style` plus `path` / `param` / `limit_param` / `limit` / `start`).
+  - Path binds are percent-encoded per segment. A body value that is exactly `{{x}}` keeps its JSON type.
+  - Requests never leave the `base_url` origin: a `Link` to another host is `OFF_SITE_URL`, so auth headers cannot leak. The oauth_client token URL is the only exception, and it is called without the API auth header.
+  - Retries: 5 attempts on 429 and 5xx. `Retry-After` (seconds or an HTTP date) is honoured and capped at 60 s; otherwise the backoff is 1, 2, 4… seconds.
+  - `responses.jsonl` records the URL without its query and only the query keys, so neither binds nor tokens are written. Pages hold the response bodies as received.
+  - `--ingest` dispatches `file.ingest --format json --glob 'page-*.json'` with `record_path` = the template's `records`.
+  - `query.run` refuses http templates; `api.fetch` refuses SQL queries.
+
 
 - [ ] **Milestone 3 acceptance adds:**
   - SFTP fixture fetch of a zip → `file.unpack` → ingest the Excel and JSON members → `ws.attach` → a SQL join gives the expected rows;
