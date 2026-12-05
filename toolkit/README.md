@@ -239,6 +239,19 @@ only if it is pure Python; otherwise the fetch fails and names it. A tool whose 
 has no manylinux2014 wheel at all sets `glibc = "2.28"` (or another floor) in `[tool.kit]`,
 and its Linux package uses wheels for that glibc.
 
+## Utilities
+
+Utilities live in [`utils/`](utils/README.md) and ship the same way (`kit fetch <name>`), but
+they are quick fixes rather than connection checks: a port listener, a file peek, a JWT
+decoder. Each has a shape: **oneshot** (input in, result out), **check** (connect and report)
+or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--quiet`, `--env`,
+`--self-test` and `--version`, the exit codes 0 ok, 1 failure, 2 invalid settings or input,
+3 refused, 4 dependency problem, and secret scrubbing. `kit list --kind utility` lists them;
+`kit fetch --all` builds tools and utilities (`--kind` narrows it).
+
+| Utility | What it does | Shape |
+|---|---|---|
+
 ## Adding a tool
 
 See [`tools/README.md`](tools/README.md) for the folder contract, a step-by-step guide, the

@@ -24,6 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TOOLKIT = HERE.parent
 TOOLS_DIR = TOOLKIT / "tools"
+UTILS_DIR = TOOLKIT / "utils"
 NOTES_BEGIN = "<!-- notes: begin (hand-written; kept when the README is regenerated) -->"
 NOTES_END = "<!-- notes: end -->"
 GENERATED = (
@@ -360,13 +361,149 @@ def render(tool: str, notes: str) -> str:
     return "\n".join(out)
 
 
+UTIL_EXIT_MEANING = {
+    0: "ok (warnings allowed)",
+    1: "the work failed (network, file or server)",
+    2: "invalid settings or input",
+    3: "refused (login, permission or signature)",
+    4: "a dependency is missing or did not load",
+}
+SHAPE_TEXT = {
+    "oneshot": "It reads its input, prints the result and exits.",
+    "check": "It connects to what you name, reports what it finds and exits.",
+    "server": "It keeps running and prints one line per event until you press Ctrl-C "
+    "(or `--duration S` passes).",
+}
+
+
+def render_utility(name: str, notes: str) -> str:
+    """README for a utility in toolkit/utils."""
+    folder = UTILS_DIR / name
+    meta = tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))
+    kit = meta["tool"]["kit"]
+    script = folder / kit["script"]
+    deps = meta["project"].get("dependencies", [])
+    entries = env_entries(folder / ".env")
+    module = _load(script)
+    examples = getattr(module, "EXAMPLES", ())
+    errors = getattr(module, "ERRORS", ())
+    shape = kit["shape"]
+    out: list[str] = [f"# {kit['title']}", "", kit["summary"], "", GENERATED, ""]
+    out += ["## What it is", "", description(script) or kit["summary"], ""]
+    out += [
+        f"**Shape:** {shape}. {SHAPE_TEXT[shape]}",
+        "",
+        f"**Needs:** {', '.join(f'`{d}`' for d in deps) or 'Python standard library only'}. "
+        f"**Tags:** {', '.join(kit.get('tags', []))}.",
+        "",
+        "It is one of the debox toolkit's utilities: a folder with this README, `.env`, "
+        f"`{script.name}` and `pyproject.toml`, and nothing else. It does not need debox.",
+        "",
+    ]
+    out += [
+        "## How to use it",
+        "",
+        "1. Get the zip (from a debox checkout, or wherever `kit` is installed):",
+        "",
+        "   ```sh",
+        f"   kit fetch {name}                                  # slim: Python 3.12 + uv + internet",
+        f"   kit fetch {name} --mode box --target linux        # carries uv; needs internet",
+        f"   kit fetch {name} --mode package --target windows  # carries everything; offline",
+        "   ```",
+        "",
+        "2. Copy the zip to the machine, unzip it (on Linux with `unzip` or `tar`).",
+        "3. Fill in `.env` if the defaults do not suit you (see Settings).",
+        "4. Run it: `uv run " + script.name + "` (slim), `./run.sh` (Linux) or `run.cmd` "
+        "(Windows), with the arguments below.",
+        "",
+    ]
+    if examples:
+        out += ["```sh", *(f"{cmd:<48}# {what}" for cmd, what in examples), "```", ""]
+    out += ["## Settings (.env)", ""]
+    if entries:
+        out += ["| Key | What it is |", "|---|---|", *_settings_rows(entries), ""]
+    else:
+        out += ["This utility has no settings.", ""]
+    out += [
+        "- Empty means the default. A value like `<host>` is a placeholder and stops the run "
+        "with exit 2 until you replace it.",
+        "- Real environment variables win over `.env`; `--env other.env` reads another file.",
+        "- Relative paths are relative to this folder.",
+        "",
+    ]
+    out += [
+        "## Flags",
+        "",
+        "Every utility takes these, besides its own arguments (`--help` lists them all):",
+        "",
+        "| Flag | What it does |",
+        "|---|---|",
+        "| `--json` | machine-readable output on stdout |",
+        "| `--quiet` | print only the outcome |",
+        "| `--env FILE` | read settings from FILE instead of `.env` |",
+        "| `--self-test` | check that the dependencies load, offline |",
+        "| `--version` | print where this copy came from (commit, mode, target) |",
+    ]
+    if shape == "server":
+        out += ["| `--duration S` | stop after S seconds |"]
+    out += [""]
+    out += [
+        "## What to expect",
+        "",
+        "| Exit | Meaning |",
+        "|---|---|",
+        *[f"| {code} | {meaning} |" for code, meaning in UTIL_EXIT_MEANING.items()],
+        "| 130 | interrupted (Ctrl-C) |",
+        "",
+        "`--json` gives one object with `schema` (`kit-utility-report`), `schema_version`, "
+        "`tool`, `build`, `kind`, `shape`, `ok`, `exit_code`, `duration_ms`, `result`, "
+        "`warnings` and `error` (`code`, `message`, `hint`)."
+        + (
+            " A server prints one JSON line per event first, and the summary object last."
+            if shape == "server"
+            else ""
+        ),
+        "",
+        "Passwords, tokens and keys it reads are replaced by `***` everywhere in the output.",
+        "",
+    ]
+    out += ["## Troubleshooting", ""]
+    if errors:
+        out += [
+            "| Code | Exit | Meaning | What to do |",
+            "|---|---|---|---|",
+            *[
+                f"| `{_cell(code)}` | {exit_code} | {_cell(message)} | {_cell(hint) or '-'} |"
+                for code, exit_code, message, hint in errors
+            ],
+        ]
+    else:
+        out += ["| Code | Exit | Meaning | What to do |", "|---|---|---|---|"]
+    out += [
+        "| `PLACEHOLDER_SETTING`, `BAD_SETTING`, `MISSING_SETTING` | 2 | a `.env` value is a "
+        "placeholder, malformed or missing | the message names the key |",
+        "| `DRIVER_MISSING`, `DRIVER_LOAD_FAILED` | 4 | a dependency is missing or did not load "
+        "| run with `uv run`, `run.sh` or `run.cmd`, not `python` |",
+        "| `UNEXPECTED` | 1 | an error no rule knows | the message has the error type |",
+        "",
+        "## Notes and FAQ",
+        "",
+        NOTES_BEGIN,
+        notes.strip("\n"),
+        NOTES_END,
+        "",
+    ]
+    return "\n".join(out)
+
+
 def seed_notes(tool: str) -> str:
     sys.path.insert(0, str(HERE))
     try:
-        from readme_notes import NOTES  # noqa: PLC0415
+        from readme_notes import NOTES, UTIL_NOTES  # noqa: PLC0415
     finally:
         sys.path.remove(str(HERE))
-    return "\n".join(f"- {note}" for note in NOTES.get(tool, [])) or "- (none yet)"
+    found = NOTES.get(tool) or UTIL_NOTES.get(tool, [])
+    return "\n".join(f"- {note}" for note in found) or "- (none yet)"
 
 
 def current_notes(text: str) -> str | None:
@@ -380,15 +517,24 @@ def tools(tools_dir: Path = TOOLS_DIR) -> list[str]:
     return sorted(p.name for p in tools_dir.iterdir() if (p / "pyproject.toml").is_file())
 
 
+def utils(utils_dir: Path = UTILS_DIR) -> list[str]:
+    if not utils_dir.is_dir():
+        return []
+    return sorted(p.name for p in utils_dir.iterdir() if (p / "pyproject.toml").is_file())
+
+
 def sync(*, check: bool) -> list[str]:
     stale = []
-    for tool in tools():
-        path = TOOLS_DIR / tool / "README.md"
+    jobs = [(t, TOOLS_DIR, render) for t in tools()] + [
+        (u, UTILS_DIR, render_utility) for u in utils()
+    ]
+    for name, root, renderer in jobs:
+        path = root / name / "README.md"
         old = path.read_text(encoding="utf-8") if path.is_file() else ""
         notes = current_notes(old)
-        new = render(tool, notes if notes is not None else seed_notes(tool))
+        new = renderer(name, notes if notes is not None else seed_notes(name))
         if new != old:
-            stale.append(tool)
+            stale.append(name)
             if not check:
                 path.write_text(new, encoding="utf-8")
     return stale

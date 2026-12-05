@@ -417,3 +417,6 @@ NOTES: dict[str, list[str]] = {
         "**Write test** creates an ephemeral sequential znode that disappears with the session.",
     ],
 }
+
+# Notes for utilities in toolkit/utils, same rules as NOTES.
+UTIL_NOTES: dict[str, list[str]] = {}

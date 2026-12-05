@@ -93,11 +93,11 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .kit-cache
-          key: kit-${{ matrix.target }}-${{ hashFiles('toolkit/tools/*/pyproject.toml', 'toolkit/src/debox_kit/runtimes.py') }}
+          key: kit-${{ matrix.target }}-${{ hashFiles('toolkit/tools/*/pyproject.toml', 'toolkit/utils/*/pyproject.toml', 'toolkit/src/debox_kit/runtimes.py') }}
           restore-keys: kit-${{ matrix.target }}-
-      - name: Build a package bundle for every tool
+      - name: Build a package bundle for every tool and utility
         run: |
-          for dir in toolkit/tools/*/; do
+          for dir in toolkit/tools/*/ toolkit/utils/*/; do
             tool=$(basename "$dir")
             echo "::group::$tool"
             uv run --locked --project toolkit kit fetch "$tool" --mode package \
@@ -111,6 +111,16 @@ jobs:
           for zip in "$RUNNER_TEMP"/kit/*-package-linux.zip; do
             tool=$(basename "$zip" -package-linux.zip)
             unzip -q "$zip" -d "$RUNNER_TEMP/pkg"
+            if [ -d "toolkit/utils/$tool" ]; then
+              # Utilities have no required settings: --help and --self-test must pass offline.
+              for flag in --help --self-test; do
+                if ! sudo unshare --net -- "$RUNNER_TEMP/pkg/$tool/run.sh" $flag > "$RUNNER_TEMP/err.txt" 2>&1; then
+                  echo "::error::$tool: $flag failed"; cat "$RUNNER_TEMP/err.txt"; failed=1
+                fi
+              done
+              echo "$tool: ok"
+              continue
+            fi
             set +e
             sudo unshare --net -- "$RUNNER_TEMP/pkg/$tool/run.sh" 2> "$RUNNER_TEMP/err.txt"
             code=$?
@@ -136,6 +146,15 @@ jobs:
           foreach ($zip in Get-ChildItem "$env:RUNNER_TEMP\kit\*-package-windows.zip") {
             $tool = $zip.Name -replace '-package-windows\.zip$', ''
             Expand-Archive $zip.FullName "$env:RUNNER_TEMP\pkg"
+            if (Test-Path "toolkit\utils\$tool") {
+              # Utilities have no required settings: --help and --self-test must pass offline.
+              foreach ($flag in @('--help', '--self-test')) {
+                & cmd.exe /d /c "$env:RUNNER_TEMP\pkg\$tool\run.cmd $flag >$env:RUNNER_TEMP\err.txt 2>&1"
+                if ($LASTEXITCODE -ne 0) { Write-Output "::error::${tool}: $flag failed"; Get-Content "$env:RUNNER_TEMP\err.txt"; $failed = 1 }
+              }
+              Write-Output "${tool}: ok"
+              continue
+            }
             & cmd.exe /d /c "$env:RUNNER_TEMP\pkg\$tool\run.cmd 2>$env:RUNNER_TEMP\err.txt"
             $code = $LASTEXITCODE
             $placeholder = Select-String -Quiet -Path "$env:RUNNER_TEMP\err.txt" -Pattern PLACEHOLDER_SETTING

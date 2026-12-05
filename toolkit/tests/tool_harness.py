@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 import types
 from pathlib import Path
@@ -10,7 +11,9 @@ from typing import Any
 
 TOOLKIT_DIR = Path(__file__).resolve().parents[1]
 TOOLS_DIR = TOOLKIT_DIR / "tools"
+UTILS_DIR = TOOLKIT_DIR / "utils"
 TEMPLATE = TOOLKIT_DIR / "template" / "kit_common.py"
+UTIL_TEMPLATE = TOOLKIT_DIR / "template" / "kit_util.py"
 
 
 def load_path(name: str, path: Path) -> types.ModuleType:
@@ -27,6 +30,24 @@ def load_script(tool: str) -> types.ModuleType:
 
 def load_template() -> types.ModuleType:
     return load_path("kit_common_template", TEMPLATE)
+
+
+def load_util(name: str) -> types.ModuleType:
+    return load_path(f"kit_util_{name}", UTILS_DIR / name / f"{name}.py")
+
+
+def load_util_template() -> types.ModuleType:
+    return load_path("kit_util_template", UTIL_TEMPLATE)
+
+
+def run_util(module: types.ModuleType, argv: list[str], environ: dict | None = None, capsys=None):
+    """Run a utility's main with --json; returns (exit code, parsed JSON, stderr)."""
+    code = module.main(["--json", *argv], dict(environ or {}))
+    out, err = capsys.readouterr()
+    lines = [line for line in out.splitlines() if line.strip()]
+    if lines and lines[0].startswith("{") and lines[-1].endswith("}") and not out.startswith("{\n"):
+        return code, json.loads(lines[-1]), err  # server: JSON lines, summary last
+    return code, json.loads(out), err
 
 
 class FakeCursor:
