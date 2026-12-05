@@ -43,10 +43,12 @@ def start(tmp_path, monkeypatch, capsys):
         return holder["code"], lines[:-1], lines[-1]
 
     go.finish = finish
-    return go
+    yield go
+    if "thread" in holder:  # never leave a listener printing into the next test
+        holder["thread"].join(15)
 
 
-def connect(port, tries=50):
+def connect(port, tries=200):
     for _ in range(tries):
         try:
             return socket.create_connection(("127.0.0.1", port), timeout=2)

@@ -511,6 +511,7 @@ DEFAULT_TCP = (8080,)
 MAX_CLIENTS = 64
 HTTP_METHODS = (b"GET ", b"POST ", b"PUT ", b"HEAD ", b"DELETE ", b"OPTIONS ", b"PATCH ")
 LOG_CHARS = 200
+HOSTNAME = socket.gethostname()
 
 EXAMPLES = (
     ("uv run listener.py", "TCP 8080 on every interface"),
@@ -673,9 +674,8 @@ def self_signed_context(folder: Path, names: list[str]) -> ssl.SSLContext:
 
 
 def local_addresses() -> list[str]:
+    # No name lookups here: resolving our own host name can take many seconds (macOS, VPNs).
     found: list[str] = []
-    with contextlib.suppress(OSError):
-        found += socket.gethostbyname_ex(socket.gethostname())[2]
     with contextlib.suppress(OSError):  # no packet is sent: UDP connect only picks a route
         probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         probe.connect(("10.255.255.255", 1))
@@ -722,7 +722,7 @@ class Listener:
         return False
 
     def banner(self, port: int) -> bytes:
-        text = self.cfg["banner"] or f"debox listener {socket.gethostname()}:{port} OK"
+        text = self.cfg["banner"] or f"debox listener {HOSTNAME}:{port} OK"
         return (text + "\r\n").encode("utf-8", "replace")
 
     # -- TCP -------------------------------------------------------------------------------
@@ -866,6 +866,12 @@ def listen(ctx: Ctx) -> None:
     if cfg["log"] is not None:
         server.log_file = open(cfg["log"], "a", encoding="utf-8")  # noqa: SIM115
         ctx.stack.callback(server.log_file.close)
+    threads = []
+    for sock, port, proto in sockets:
+        target = server.accept_loop if proto == "tcp" else server.udp_loop
+        thread = threading.Thread(target=target, args=(sock, port), daemon=True)
+        thread.start()
+        threads.append(thread)
     where = cfg["host"] or "every interface"
     ports = ", ".join(f"{p}/{proto}" for _, p, proto in sockets)
     report.say(f"listening on {where}: {ports}{' (TLS, self-signed)' if cfg['tls'] else ''}")
@@ -881,12 +887,6 @@ def listen(ctx: Ctx) -> None:
     if cfg["allow"]:
         report.say(f"only answering: {', '.join(str(n) for n in cfg['allow'])}")
     report.say("Ctrl-C to stop.")
-    threads = []
-    for sock, port, proto in sockets:
-        target = server.accept_loop if proto == "tcp" else server.udp_loop
-        thread = threading.Thread(target=target, args=(sock, port), daemon=True)
-        thread.start()
-        threads.append(thread)
     report.result.update(
         {
             "listening": [{"port": p, "proto": proto} for _, p, proto in sockets],
