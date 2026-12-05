@@ -8,6 +8,8 @@ format, options}``. Every input must read with the same schema.
 
 from __future__ import annotations
 
+import os
+import shutil
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
@@ -128,6 +130,19 @@ class IngestHandler(FileHandler):
                 fmt = fmt or reader.name
                 relative = path.relative_to(scope.root).as_posix()
                 inputs.append({"path": relative, "sha256": sha256_file(path)})
+                if getattr(reader, "zero_copy", False):
+                    schema, count = _link(
+                        pq,
+                        reader,
+                        path,
+                        options,
+                        schema,
+                        relative,
+                        writer.staging / f"part-{n:04d}.parquet",
+                        inputs[-1]["sha256"],
+                    )
+                    rows += count
+                    continue
                 out = None
                 try:
                     for batch in reader.batches(path, options, BATCH_ROWS, warnings.append):
@@ -178,6 +193,30 @@ class IngestHandler(FileHandler):
                 "inputs": inputs,
             },
         )
+
+
+def _link(pq, reader, path, options, schema, relative, dest, digest):
+    """Publish a Parquet input as it is: hard link (same volume) or copy, then sha check."""
+    with pq.ParquetFile(path) as meta:
+        own, count = meta.schema_arrow, meta.metadata.num_rows
+    reader.check(path, own, options)
+    if schema is not None and not own.equals(schema):
+        raise HandlerError(
+            ErrorCategory.INVALID_INPUT,
+            "SCHEMA_MISMATCH",
+            f"{relative} has a different schema than the first file",
+        )
+    try:
+        os.link(path, dest)
+    except OSError:  # another volume, or links not allowed
+        shutil.copyfile(path, dest)
+    if sha256_file(dest) != digest:
+        raise HandlerError(
+            ErrorCategory.EXECUTION,
+            "INTEGRITY_FAILED",
+            f"{relative} changed while it was published",
+        )
+    return own, count
 
 
 def _unique(issues: list[Issue]) -> list[Issue]:

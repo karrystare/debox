@@ -45,12 +45,17 @@ def default_adapters() -> AdapterRegistry:
 
 def default_transports() -> TransportRegistry:
     """Every built-in transport. Libraries are only imported when used."""
-    return TransportRegistry([])
+    from debox.modules.transfer.types.local import LocalTransport
+
+    return TransportRegistry([LocalTransport()])
 
 
 def default_formats() -> FormatRegistry:
     """Every built-in file format reader."""
-    return FormatRegistry([])
+    from debox.modules.files.formats.csv import CsvReader
+    from debox.modules.files.formats.parquet import ParquetReader
+
+    return FormatRegistry([CsvReader(), ParquetReader()])
 
 
 def build_dispatcher(

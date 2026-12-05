@@ -831,10 +831,23 @@ Fetches land in a run scope that stays `open` until marked done, so nothing is d
 
 ### Task 3.12: Local files, CSV and Parquet
 
-- [ ] `local` transport: `transfer.fetch --platform local --path DIR --glob '*.csv'` copies into a scope and never modifies the originals.
-- [ ] CSV reader: delimiter, quote and encoding detection (UTF-8, UTF-8-BOM, cp1258 and latin-1, reported never guessed silently: `ENCODING_ASSUMED`). Header handling, an explicit schema option, and reading with DuckDB `read_csv` with `all_varchar` and then cast by the plan, so leading zeros survive.
-- [ ] Parquet reader: `file.inspect` reads only the footer (schema, row groups, statistics, writer). `file.ingest` re-validates the schema against an optional expected schema and publishes zero-copy where the filesystem allows (hard link when on the same volume, otherwise a copy) with a SHA check.
-- [ ] Commit: `feat: local, CSV and Parquet sources`.
+- [x] `local` transport: `transfer.fetch --platform local --path DIR --glob '*.csv'` copies into a scope and never modifies the originals.
+- [x] CSV reader: delimiter, quote and encoding detection (UTF-8, UTF-8-BOM, cp1258 and latin-1, reported never guessed silently: `ENCODING_ASSUMED`). Header handling, an explicit schema option, and reading with DuckDB `read_csv` with `all_varchar` and then cast by the plan, so leading zeros survive.
+- [x] Parquet reader: `file.inspect` reads only the footer (schema, row groups, statistics, writer). `file.ingest` re-validates the schema against an optional expected schema and publishes zero-copy where the filesystem allows (hard link when on the same volume, otherwise a copy) with a SHA check.
+- [x] Commit: `feat: local, CSV and Parquet sources`.
+
+  *As built:* `modules/transfer/types/local.py`, `modules/files/formats/{csv,parquet}.py`, registered by default.
+  - **`local`:** `--path DIR` (or the `base_dir` param, which a vault profile can hold). The glob matches the path relative to DIR, and `*` crosses folders. Originals are opened read-only; symlinked folders are not followed.
+  - **CSV:**
+    - The dialect comes from DuckDB `sniff_csv`.
+    - Encoding: a BOM → `utf-8-sig`; valid UTF-8 → `utf-8`; otherwise cp1258 if it decodes, else latin-1, both with `ENCODING_ASSUMED`. Non-UTF-8 files are transcoded to a temporary UTF-8 copy.
+    - Reading is `read_csv(all_varchar)` then `CAST` by the plan: sniffed types (DuckDB already keeps `001` as VARCHAR) overridden by the `schema` option.
+    - A bad value → `CSV_CAST_FAILED`.
+  - **Parquet:**
+    - `describe` reads only the footer.
+    - `file.ingest` publishes inputs as they are, with a hard link when possible (else a copy) and a sha256 check. A hard link shares the inode, so editing the scope file in place would also change the dataset file; `dataset validate` detects it.
+    - `expected_schema` compares Arrow type strings.
+
 
 ### Task 3.13: JSON and NDJSON
 

@@ -103,6 +103,13 @@ business reviewers; `mapping import-review review.xlsx` brings their edits back 
 the transformation, and `mapping apply PROJECT REV --dataset NAME` publishes the mapped
 data as a new dataset version.
 
+Files come in through storage scopes: `debox transfer fetch --platform local --path DIR
+--glob '*.csv' --scope inbox` copies them (originals untouched, logged in `fetched.jsonl`),
+`debox file inspect inbox data.csv` shows the detected format, encoding, columns and a
+sample, and `debox file ingest inbox --glob '*.csv' --dataset NAME` publishes a version.
+CSV leading zeros survive; a non-UTF-8 file is reported (`ENCODING_ASSUMED`), never guessed
+silently.
+
 `debox ws create|attach|sql|materialize|load-file|export` is a DuckDB workbench. A
 workspace pins exact dataset versions and scope files in `workspace.toml`; `ws sql` is
 read-only and can only see files in DEBOX_HOME. Deleting `workspace.duckdb` loses nothing:
