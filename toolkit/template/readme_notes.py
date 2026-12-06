@@ -1169,6 +1169,36 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**HEAD refused:** servers that answer 403, 405 or 501 to HEAD are asked again with "
         "GET before a link is called broken.",
     ],
+    "diffdir": [
+        "Files are compared by SHA-256. `--quick` compares sizes only, which is faster on big"
+        " trees but misses an edit that keeps the size.",
+        "Paths are matched case-insensitively on Windows. `--ignore` takes a name or a glob and"
+        " applies at any depth; `DIFFDIR_IGNORE` holds the defaults, comma separated.",
+    ],
+    "encode": [
+        "`basic` asks for the password (or reads `ENCODE_PASSWORD`) and prints the whole header;"
+        " `basic -d` shows the user and only the password's length.",
+        "Binary output (for example `gzip -d`) needs `-o FILE`, so it never garbles the terminal.",
+        "`base85` is the RFC 1924 alphabet that git and Python use; `ascii85` is the PDF and"
+        " PostScript one, with or without `<~ ~>`.",
+    ],
+    "envdiff": [
+        "Reads `.env`, `.properties`, YAML (every document merged in order), JSON and TOML,"
+        " flattened to dotted keys, so `server.port` in YAML matches `server.port=` in"
+        " properties.",
+        "Values stay hidden unless you pass `--show-values`; keys that look like secrets"
+        " (password, token, key, secret) stay hidden even then.",
+    ],
+    "jsonyaml": [
+        "YAML is read with the safe loader, so tags like `!!python/object` are refused.",
+        "TOML has no null and needs a table at the top; such input fails with `CANNOT_CONVERT`"
+        " instead of being changed quietly.",
+    ],
+    "regextest": [
+        "Uses Python's `re`. `(?<name>...)` from other languages is read as `(?P<name>...)` with"
+        " a warning; PCRE-only syntax such as `\\h` or `[[:digit:]]` is flagged.",
+        "`--expect` makes a missing match exit 1, which suits CI checks.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

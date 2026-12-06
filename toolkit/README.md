@@ -311,9 +311,12 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `ddldump` | Export the DDL of tables, views, routines, triggers, sequences and grants of a schema to files. | check |
 | `dedupe` | Find duplicate rows by key or fuzzy match and write keep and drop lists. | oneshot |
 | `diffdata` | Compare two CSV, Parquet or JSON files by key: added, removed and changed rows, with the changed columns named. | oneshot |
+| `diffdir` | Compares two folders by content hash: files missing on one side, extra on the other, and changed, with optional ignore patterns and a quick size-only mode. | oneshot |
 | `diskhog` | Largest folders and files under a path, with growth since a saved snapshot when run twice. | oneshot |
 | `dnscheck` | Look up A, AAAA, CNAME, MX, TXT, SRV and PTR records and compare this machine's resolver with named DNS servers to spot split-horizon DNS. | check |
+| `encode` | Base64, Base32, Base58, Base85, hex, URL, HTML and gzip encode or decode, numbers between bases, and HTTP Basic auth headers, for text, files or stdin. | oneshot |
 | `envaudit` | Environment variables with secrets hidden, plus PATH problems: missing folders, duplicates and commands shadowed by an earlier folder. | oneshot |
+| `envdiff` | Compares two .env, properties, YAML, JSON or TOML files key by key (nested keys flattened) with values hidden: missing, extra and changed keys. | oneshot |
 | `errorgroup` | Groups similar error lines into patterns, with counts, first and last seen and one full example each, so a thousand stack traces become a short list. | oneshot |
 | `explain` | Execution plan of a query from any supported database in one readable form, with full scans flagged. | check |
 | `filecrypt` | Encrypt or decrypt a file with a passphrase (AES-256-GCM, scrypt) to send it over chat or email. | oneshot |
@@ -333,6 +336,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `javacheck` | Installed JDKs and JREs, JAVA_HOME and the PATH java, and the truststore: certificate count, expired or expiring CAs, and whether your CA is in it. | oneshot |
 | `jobnotify` | Wraps any command and sends Slack, Teams, Telegram, email or webhook a message when it fails (or always), with its exit code, run time and the tail of its output. | oneshot |
 | `jsonflatten` | Flatten nested JSON or JSON Lines into a CSV table, with arrays exploded into rows. | oneshot |
+| `jsonyaml` | Converts between JSON, YAML and TOML, validates a file (with the line of the first error), and pretty-prints or compacts it. | oneshot |
 | `jwtdecode` | Decode a JWT: header, claims, expiry in local time, and the signature when a key is given. | oneshot |
 | `k8speek` | Pods that are not ready, crash-looping or restarting, deployments short of replicas, unhealthy nodes and recent warning events, in one namespace or all. Read-only. | check |
 | `kafkalag` | Consumer group lag per partition, who owns each partition, and a threshold to fail on. Read-only. | check |
@@ -365,6 +369,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `proxycheck` | Show which proxy a URL takes (HTTP_PROXY, NO_PROXY), try it direct and through the proxy, and print the egress IP of each path. | check |
 | `pythoncheck` | Pythons on the machine, pip and uv index and certificate settings, and whether each Python's certifi bundle trusts your corporate CA. | oneshot |
 | `queuedepth` | Messages waiting, in flight and consumers per queue on RabbitMQ, ActiveMQ Classic, Artemis or Amazon SQS, with thresholds to fail on. Read-only. | check |
+| `regextest` | Tests a regular expression against sample lines and shows each match with its numbered and named groups, positions, and an optional replacement preview. | oneshot |
 | `registrycheck` | An image's digest, platforms, size and tags in a container registry (Docker Hub, GHCR, ECR, ACR, Harbor ...), and whether you can pull it. Read-only. | check |
 | `retry` | Reruns a command with exponential backoff and jitter until it succeeds, a limit of attempts or time is hit, or it fails in a way you said not to retry. | oneshot |
 | `rowcountcompare` | Row counts per table between a source and a target database, with the difference. | check |

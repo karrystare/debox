@@ -1,0 +1,17 @@
+[project]
+name = "kit-diffdir"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Folder diff"
+summary = "Compares two folders by content hash: files missing on one side, extra on the other, and changed, with optional ignore patterns and a quick size-only mode."
+engine = "files"
+script = "diffdir.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "files", "compare"]

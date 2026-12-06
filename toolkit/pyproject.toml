@@ -47,6 +47,7 @@ utils = [
     "azure-storage-blob>=12.19,<13",
     "kubernetes>=31,<38",
     "pyyaml>=6,<7",
+    "tomli-w>=1,<2",
 ]
 
 [build-system]

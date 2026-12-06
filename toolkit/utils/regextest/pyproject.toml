@@ -1,0 +1,17 @@
+[project]
+name = "kit-regextest"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Regex test"
+summary = "Tests a regular expression against sample lines and shows each match with its numbered and named groups, positions, and an optional replacement preview."
+engine = "text"
+script = "regextest.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "text", "developer"]

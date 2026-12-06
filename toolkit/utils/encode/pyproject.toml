@@ -1,0 +1,17 @@
+[project]
+name = "kit-encode"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Encode"
+summary = "Base64, Base32, Base58, Base85, hex, URL, HTML and gzip encode or decode, numbers between bases, and HTTP Basic auth headers, for text, files or stdin."
+engine = "text"
+script = "encode.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "text", "developer"]
