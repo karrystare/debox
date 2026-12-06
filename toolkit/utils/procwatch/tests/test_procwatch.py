@@ -56,7 +56,10 @@ def test_name_pattern_finds_the_child(child, capsys):
     process, marker = child
     code, data, _ = run_util(pw, ["--name", marker, "--samples", "1"], {}, capsys)
     assert code == 0, data["error"]
-    assert list(data["result"]["peaks"]) == [str(process.pid)]
+    # On Windows a venv's python.exe is a launcher that starts the real interpreter with the
+    # same command line, so the pattern can match two processes.
+    assert str(process.pid) in data["result"]["peaks"]
+    assert str(os.getpid()) not in data["result"]["peaks"]
 
 
 def test_pattern_matching_nothing_fails(capsys):
