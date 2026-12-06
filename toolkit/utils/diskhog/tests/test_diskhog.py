@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import pytest
 
 from tool_harness import load_util, run_util
@@ -71,3 +73,13 @@ def test_bad_snapshot(tree, tmp_path, capsys):
     snap.write_text('{"schema": "other"}', encoding="utf-8")
     code, data, _ = run_util(dh, [str(tree), "--compare", str(snap)], capsys=capsys)
     assert code == 2 and data["error"]["code"] == "BAD_SNAPSHOT"
+
+
+def test_folder_device_when_scandir_gives_no_device(tree):
+    class Entry:  # what Windows scandir returns: st_dev left at 0
+        path = str(tree / "big")
+
+        def stat(self, follow_symlinks=True):
+            return type("S", (), {"st_dev": 0})()
+
+    assert dh.folder_device(Entry()) == os.lstat(tree / "big").st_dev

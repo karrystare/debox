@@ -537,10 +537,16 @@ def human(size: float) -> str:
     return f"{size:.1f} TB"
 
 
+def folder_device(entry: os.DirEntry[str]) -> int:
+    """The device a folder is on. Windows scandir leaves st_dev at 0, so ask lstat there."""
+    device = entry.stat(follow_symlinks=False).st_dev
+    return device or os.lstat(entry.path).st_dev
+
+
 def scan(root: Path, top: int, skip: set[str]) -> Scan:
     """Sizes of every folder under root (including its sub-folders) and the biggest files."""
     result = Scan()
-    device = root.stat().st_dev
+    device = os.lstat(root).st_dev
 
     def walk(folder: Path) -> int:
         total = 0
@@ -556,7 +562,7 @@ def scan(root: Path, top: int, skip: set[str]) -> Scan:
                 result.unreadable += 1
                 continue
             if stat.S_ISDIR(info.st_mode):
-                if entry.name in skip or info.st_dev != device:
+                if entry.name in skip or entry.is_junction() or folder_device(entry) != device:
                     continue
                 total += walk(Path(entry.path))
             elif stat.S_ISREG(info.st_mode):
