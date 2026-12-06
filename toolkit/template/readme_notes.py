@@ -1199,6 +1199,45 @@ UTIL_NOTES: dict[str, list[str]] = {
         " a warning; PCRE-only syntax such as `\\h` or `[[:digit:]]` is flagged.",
         "`--expect` makes a missing match exit 1, which suits CI checks.",
     ],
+    "epoch": [
+        "Numbers are read as seconds, millis, micros or nanos from their size (below 1e11 is"
+        " seconds). Say `--unit` when a value is ambiguous, such as a small millisecond count.",
+        "ISO text without an offset is read in the chosen zone (`--tz`, `EPOCH_TZ`, or this"
+        " computer's), which is what a person usually means.",
+    ],
+    "fileshare": [
+        "Every request needs the password. Without `FILESHARE_PASSWORD`, a new one is made at"
+        " each start and shown once; pass it on to whoever downloads.",
+        "Dotfiles, links that point outside the folder and `..` paths are refused. Uploads are"
+        " off unless `--upload`, never overwrite (a copy gets ` (1)`), and stop at"
+        " `FILESHARE_MAX_MB`.",
+        "It is plain HTTP: use it on a network you trust, and stop it when done (`--duration`).",
+    ],
+    "freeport": [
+        "A port is free when this computer lets the script bind it, so a port held by another"
+        " program, or reserved by Windows, counts as taken.",
+        "`--check` exits 1 when any port is taken, which suits a start script.",
+    ],
+    "gitstats": [
+        "Merge commits are left out, because their diff repeats work already counted. Binary"
+        " files count as touched but add no lines.",
+        "Names come from git, so a `.mailmap` in the repository merges an author's aliases.",
+    ],
+    "render": [
+        "Templates run in Jinja's sandbox, and a missing value is an error, not an empty string.",
+        "With `--csv`, every row is rendered before any file is written, so one bad row leaves"
+        " nothing half done. File names stay inside the output folder.",
+    ],
+    "textclean": [
+        "The default clean: control characters (not tabs or line breaks), invisible characters"
+        " (zero-width space, BOM, soft hyphen, direction marks) and odd spaces go; line endings"
+        " become `\\n`; Unicode becomes NFC; lines are trimmed; empty lines at the start and"
+        " end go. The zero-width joiner stays, because emoji need it.",
+        "Every step has a switch (`--keep-controls`, `--keep-invisible`, `--keep-spaces`,"
+        " `--trim`, `--empty-lines`, `--normalize`) and the last three have settings in `.env`.",
+        "It warns with a count of each hidden character it removed; `--reveal` shows them in"
+        " place as `<U+200B>` without changing anything.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

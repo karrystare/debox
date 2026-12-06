@@ -1,0 +1,17 @@
+[project]
+name = "kit-epoch"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["tzdata>=2024.1,<2100"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Epoch"
+summary = "Converts timestamps between epoch seconds, millis, micros or nanos, ISO 8601 and local or any time zone, guessing the unit from the size."
+engine = "text"
+script = "epoch.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "text", "developer", "time"]

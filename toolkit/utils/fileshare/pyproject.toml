@@ -1,0 +1,17 @@
+[project]
+name = "kit-fileshare"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "File share"
+summary = "Serves a folder over HTTP on the LAN behind a password made fresh each run, read-only unless --upload, hiding dotfiles and refusing paths outside the folder."
+engine = "network"
+script = "fileshare.py"
+kind = "utility"
+shape = "server"
+tags = ["utility", "network", "developer"]

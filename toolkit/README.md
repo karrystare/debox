@@ -317,13 +317,17 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `encode` | Base64, Base32, Base58, Base85, hex, URL, HTML and gzip encode or decode, numbers between bases, and HTTP Basic auth headers, for text, files or stdin. | oneshot |
 | `envaudit` | Environment variables with secrets hidden, plus PATH problems: missing folders, duplicates and commands shadowed by an earlier folder. | oneshot |
 | `envdiff` | Compares two .env, properties, YAML, JSON or TOML files key by key (nested keys flattened) with values hidden: missing, extra and changed keys. | oneshot |
+| `epoch` | Converts timestamps between epoch seconds, millis, micros or nanos, ISO 8601 and local or any time zone, guessing the unit from the size. | oneshot |
 | `errorgroup` | Groups similar error lines into patterns, with counts, first and last seen and one full example each, so a thousand stack traces become a short list. | oneshot |
 | `explain` | Execution plan of a query from any supported database in one readable form, with full scans flagged. | check |
 | `filecrypt` | Encrypt or decrypt a file with a passphrase (AES-256-GCM, scrypt) to send it over chat or email. | oneshot |
 | `fileql` | Run a SQL query over the CSV, Parquet, JSON and Excel files in a folder (each file is a view) and print or save the result. | oneshot |
+| `fileshare` | Serves a folder over HTTP on the LAN behind a password made fresh each run, read-only unless --upload, hiding dotfiles and refusing paths outside the folder. | server |
 | `filewatch` | Alerts on Slack, Teams, Telegram, email or a webhook when an expected file has not landed by a deadline, or when a folder stops changing, and again when it recovers. | server |
 | `firewallmatrix` | Test every host and port row of a firewall request CSV from this machine and write a pass/fail CSV for the network team. | check |
 | `fixedwidth` | Turn a fixed-width mainframe or core-banking extract into CSV or Parquet from a layout file, with a rejects file. | oneshot |
+| `freeport` | Finds a free local TCP or UDP port, checks whether given ports are taken, or lists the free ones in a range. | oneshot |
+| `gitstats` | Commits per author and churn (lines added and removed) per file and folder over a date range, from git log, merges left out. | oneshot |
 | `grantdiff` | Compare the grants of two users or roles, on one database or two. | check |
 | `graphqltry` | Introspects a GraphQL endpoint to list its queries, mutations and their arguments, and runs a query with variables and your token. | check |
 | `harreplay` | Replays a request saved from the browser's network tab (a HAR file), optionally against another host, and compares the status and size with the recording. | check |
@@ -371,6 +375,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `queuedepth` | Messages waiting, in flight and consumers per queue on RabbitMQ, ActiveMQ Classic, Artemis or Amazon SQS, with thresholds to fail on. Read-only. | check |
 | `regextest` | Tests a regular expression against sample lines and shows each match with its numbered and named groups, positions, and an optional replacement preview. | oneshot |
 | `registrycheck` | An image's digest, platforms, size and tags in a container registry (Docker Hub, GHCR, ECR, ACR, Harbor ...), and whether you can pull it. Read-only. | check |
+| `render` | Renders a Jinja template with values from a .env file, --set or a CSV (one output file per row), in a sandbox that fails on missing values. | oneshot |
 | `retry` | Reruns a command with exponential backoff and jitter until it succeeds, a limit of attempts or time is hit, or it fails in a way you said not to retry. | oneshot |
 | `rowcountcompare` | Row counts per table between a source and a target database, with the difference. | check |
 | `s3du` | Size and object count per bucket and folder, with old versions and storage classes. Works with AWS and S3-compatible storage. Read-only. | check |
@@ -394,6 +399,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `sysinfo` | Print OS, CPU, memory, disks, network, Python, Java, ODBC, Oracle client, proxy and CA facts. | oneshot |
 | `tablechecksum` | Hash tables on a source and a target database (Oracle, PostgreSQL, MySQL, SQL Server, SQLite) to prove a migration copied every row, and name the rows that differ. | check |
 | `tcprelay` | Forward one local port to host:port and log every connection with bytes and duration, for bridging through a jump box. | server |
+| `textclean` | Cleans text: strips control, invisible and odd space characters, trims lines and empty lines, and can change case, slugify, sort or dedupe lines, or reveal hidden characters. | oneshot |
 | `timeline` | Merges several log files, in different formats and time zones, into one stream ordered by timestamp, each line tagged with its file. | oneshot |
 | `tlsinspect` | Show protocols, cipher, certificate chain, trust, name match and expiry of TLS endpoints. | check |
 | `uptimewatch` | Checks URLs and TCP ports on an interval and sends Slack, Teams, Telegram, email or webhook a message when one goes down, and again when it is back. | server |

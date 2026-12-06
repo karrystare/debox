@@ -1,0 +1,17 @@
+[project]
+name = "kit-gitstats"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Git stats"
+summary = "Commits per author and churn (lines added and removed) per file and folder over a date range, from git log, merges left out."
+engine = "git"
+script = "gitstats.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "git", "developer"]

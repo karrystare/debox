@@ -1,0 +1,17 @@
+[project]
+name = "kit-textclean"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Text clean"
+summary = "Cleans text: strips control, invisible and odd space characters, trims lines and empty lines, and can change case, slugify, sort or dedupe lines, or reveal hidden characters."
+engine = "text"
+script = "textclean.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "text", "developer"]

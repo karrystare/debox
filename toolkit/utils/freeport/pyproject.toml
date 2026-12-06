@@ -1,0 +1,17 @@
+[project]
+name = "kit-freeport"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Free port"
+summary = "Finds a free local TCP or UDP port, checks whether given ports are taken, or lists the free ones in a range."
+engine = "network"
+script = "freeport.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "network", "developer"]
