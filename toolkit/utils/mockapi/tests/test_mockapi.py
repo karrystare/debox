@@ -117,3 +117,13 @@ def test_bad_input(argv, fixtures, capsys):
 
 def test_delay_range():
     assert ma.parse_delay("0.1-0.5") == (0.1, 0.5) and ma.parse_delay("2") == (2.0, 2.0)
+
+
+def test_port_in_use(fixtures, capsys):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        port = sock.getsockname()[1]
+        code = ma.main(["--json", str(fixtures), "--port", str(port), "--duration", "0.2"], {})
+    data = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert code == 1 and data["error"]["code"] == "PORT_IN_USE"

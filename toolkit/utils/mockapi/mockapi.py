@@ -502,6 +502,7 @@ def run(
 # --- kit util: end ---
 import http.server  # noqa: E402
 import random  # noqa: E402
+import socket  # noqa: E402
 
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 EXAMPLES = (
@@ -710,10 +711,25 @@ def make_handler(cfg: Settings, report: Report, stats: dict[str, int], seed: int
     return Handler
 
 
+class Server(http.server.ThreadingHTTPServer):
+    """Refuses a port another program holds; SO_REUSEADDR on Windows would share it instead."""
+
+    allow_reuse_address = os.name != "nt"
+    daemon_threads = True
+
+    def server_bind(self) -> None:
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def bind(cfg: Settings, handler: type) -> http.server.ThreadingHTTPServer:
     try:
-        server = http.server.ThreadingHTTPServer((cfg.host, cfg.port), handler)
+        return Server((cfg.host, cfg.port), handler)
     except PermissionError:
+        if os.name == "nt" and cfg.port >= 1024:  # Windows says "access denied" for a taken port
+            raise UtilError("PORT_IN_USE", EXIT_FAILED, f"Port {cfg.port} is in use or reserved "
+                            "by Windows.", "Use --port with another one.") from None  # fmt: skip
         raise UtilError("PORT_DENIED", EXIT_REFUSED, f"The system refused port {cfg.port}.",
                         "Use a port above 1024, or run as admin.") from None  # fmt: skip
     except OSError as exc:
@@ -722,8 +738,6 @@ def bind(cfg: Settings, handler: type) -> http.server.ThreadingHTTPServer:
                             "Use --port with another one.") from None  # fmt: skip
         raise UtilError("BIND_FAILED", EXIT_FAILED, f"Cannot listen on {cfg.host}:{cfg.port}: "
                         f"{type(exc).__name__}.") from None  # fmt: skip
-    server.daemon_threads = True
-    return server
 
 
 def work(ctx: Ctx) -> None:

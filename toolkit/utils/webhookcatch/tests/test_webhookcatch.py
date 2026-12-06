@@ -96,7 +96,7 @@ def test_port_in_use(capsys):
         port = sock.getsockname()[1]
         code = wc.main(["--json", "--port", str(port), "--duration", "0.2"], {})
     data = json.loads(capsys.readouterr().out.splitlines()[-1])
-    assert code == 1 and data["error"]["code"] in ("PORT_IN_USE", "BIND_FAILED")
+    assert code == 1 and data["error"]["code"] == "PORT_IN_USE"
 
 
 def test_bad_status(capsys):
