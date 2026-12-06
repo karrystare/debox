@@ -428,6 +428,13 @@ def print_json(report: Report, exit_code: int, duration_ms: int) -> None:
     print(json.dumps(scrub_value(data, report.secrets), indent=indent, default=str))
 
 
+def parse_command_line(parser: argparse.ArgumentParser, argv: list[str] | None) -> Any:
+    """Let options sit between positionals ("hex -d 41"); REMAINDER needs the plain parser."""
+    if any(action.nargs == argparse.REMAINDER for action in parser._actions):
+        return parser.parse_args(argv)
+    return parser.parse_intermixed_args(argv)
+
+
 def run(
     description: str,
     work: Callable[[Ctx], None],
@@ -455,7 +462,7 @@ def run(
     if add_arguments:
         add_arguments(parser)
     try:
-        args = parser.parse_args(argv)
+        args = parse_command_line(parser, argv)
     except SystemExit as exc:
         return int(exc.code or 0) and EXIT_INPUT
     if args.version:

@@ -138,3 +138,34 @@ def test_env_file_and_relative_paths(tmp_path, monkeypatch):
     assert _run(work, ["--env", str(env_file)]) == 0
     assert seen["dir"] == ku.SCRIPT_DIR / "out dir" and seen["n"] == 5
     assert _run(work, ["--env", str(tmp_path / "missing.env")]) == 2
+
+
+def test_options_between_optional_positionals(capsys, monkeypatch, tmp_path):
+    # Python 3.12.3's parse_args leaves the second "?" positional unmatched after an option.
+    monkeypatch.setattr(ku, "DEFAULT_ENV", tmp_path / "none")
+    seen = {}
+
+    def add(parser):
+        parser.add_argument("kind", nargs="?")
+        parser.add_argument("text", nargs="?")
+        parser.add_argument("-d", action="store_true")
+
+    def work(ctx):
+        seen.update(vars(ctx.args))
+
+    code = _run(work, ["--json", "hex", "-d", "41"], add_arguments=add)
+    assert code == 0 and (seen["kind"], seen["text"], seen["d"]) == ("hex", "41", True)
+
+
+def test_remainder_still_parses(monkeypatch, tmp_path):
+    monkeypatch.setattr(ku, "DEFAULT_ENV", tmp_path / "none")
+    seen = {}
+
+    def add(parser):
+        parser.add_argument("command", nargs="...")
+
+    def work(ctx):
+        seen["command"] = ctx.args.command
+
+    assert _run(work, ["--", "echo", "-n", "x"], add_arguments=add) == 0
+    assert seen["command"][-3:] == ["echo", "-n", "x"]
