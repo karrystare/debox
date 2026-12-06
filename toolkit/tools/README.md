@@ -146,16 +146,20 @@ values could be committed.
 ## What CI runs
 
 - **Toolkit CI** (`.github/workflows/toolkit.yml`), only when something under `toolkit/`
-  changes, on Linux, macOS and Windows: lint, the common block and README checks, and the
-  tests of the tools and utilities the change touches (`template/changed_items.py` picks
-  them; a change to the kit package, the test harness, `pyproject.toml` or `uv.lock` runs
-  everything). Then it builds a package bundle of each changed item for Linux and Windows and
-  runs it with no network: it must stop at `PLACEHOLDER_SETTING` (exit 2) and pass
-  `--self-test` (exit 0). The main CI (`ci.yml`) skips toolkit-only changes.
-- **Live checks** (`.github/workflows/toolkit-live.yml`): real servers in containers. Add a
-  step for your tool if its server runs in a container: one good run with `--all`, one wrong
-  password (exit 3), and one bad setting (exit 2). The helper `live.sh TOOL EXIT [ARGS]` runs
-  a fresh copy of the tool with the step's environment.
+  changes, on Linux and Windows: lint, the common block and README checks, and the tests of
+  the tools and utilities the change touches (`template/changed_items.py` picks them). A
+  change to the kit package or the test harness runs everything. A `uv.lock` change runs the
+  items whose packages changed (directly or through a package they use), and a test helper
+  such as `tests/s3_fixtures.py` runs the items whose tests import it. Then it builds a
+  package bundle of each changed item for Linux and Windows and runs it with no network: it
+  must stop at `PLACEHOLDER_SETTING` (exit 2) and pass `--self-test` (exit 0). The main CI
+  (`ci.yml`) skips changes that only touch `toolkit/` or `docs/`.
+- **Live checks** (`.github/workflows/toolkit-live.yml`): real servers in containers. Only
+  the jobs that run a changed item, or whose own steps changed, start. Add a step for your
+  tool if its server runs in a container: one good run with `--all`, one wrong password
+  (exit 3), and one bad setting (exit 2). The helper `live.sh TOOL EXIT [ARGS]` runs a fresh
+  copy of the tool with the step's environment. Call it as `live.sh <name>` or
+  `"$live" <name>`, so the picker can see which job runs your item.
 
 ## How tools reach users
 

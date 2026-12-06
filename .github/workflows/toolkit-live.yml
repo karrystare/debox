@@ -4,6 +4,8 @@ name: Toolkit live checks
 # container: the login must pass with --all (exit 0) and a wrong password must exit 3.
 # Utilities that talk to a service (toolkit/utils) run here too, through the same helper.
 # Runs when toolkit tools or this workflow change, or by hand (Actions -> Toolkit live checks).
+# Only the jobs that run a changed item, or whose own steps changed, start: the changes job
+# asks template/changed_items.py (a change to shared kit code starts them all).
 on:
   workflow_dispatch:
   push:
@@ -28,8 +30,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Live checks to run
+    runs-on: ubuntu-latest
+    outputs:
+      live: ${{ steps.pick.outputs.live }}
+    steps:
+      # The repository uses the SHA-256 object format, which actions/checkout
+      # cannot fetch (it initializes a SHA-1 repository). Check out with git directly.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+            fetch -q --depth=1 --no-tags origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+      - name: Pick the jobs
+        id: pick
+        env:
+          TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Fetch the commit to compare with; when it cannot be fetched, run every job.
+          args="--everything"
+          if [ "$EVENT" != workflow_dispatch ] && [ -n "$BASE" ] && [ "${BASE//0/}" != "" ]; then
+            auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+            if git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+                fetch -q --depth=1 --no-tags origin "$BASE"; then
+              args="--base $BASE --head HEAD"
+            fi
+          fi
+          python3 toolkit/template/changed_items.py $args \
+            --live-workflow .github/workflows/toolkit-live.yml --github-output "$GITHUB_OUTPUT"
+
   sql:
     name: Toolkit live checks (SQL)
+    needs: changes
+    if: contains(needs.changes.outputs.live, ' sql ')
     runs-on: ubuntu-latest
     # Throwaway passwords for disposable service containers only.
     services:
@@ -333,6 +374,8 @@ jobs:
           bash "$RUNNER_TEMP/live.sh" trino 0 --all
   nosql:
     name: Toolkit live checks (NoSQL)
+    needs: changes
+    if: contains(needs.changes.outputs.live, ' nosql ')
     runs-on: ubuntu-latest
     # Throwaway passwords for disposable service containers only.
     services:
@@ -476,6 +519,8 @@ jobs:
           bash "$RUNNER_TEMP/live.sh" cassandra 0 --all
   files:
     name: Toolkit live checks (files)
+    needs: changes
+    if: contains(needs.changes.outputs.live, ' files ')
     runs-on: ubuntu-latest
     # Throwaway passwords for disposable service containers only.
     defaults:
@@ -637,6 +682,8 @@ jobs:
           GCS_BUCKET=missing bash "$RUNNER_TEMP/live.sh" gcs 2
   apps:
     name: Toolkit live checks (mail, directory, API)
+    needs: changes
+    if: contains(needs.changes.outputs.live, ' apps ')
     runs-on: ubuntu-latest
     # Throwaway passwords for disposable service containers only.
     services:
@@ -807,6 +854,8 @@ jobs:
           docker rm -f airflow > /dev/null
   messaging:
     name: Toolkit live checks (messaging and caches)
+    needs: changes
+    if: contains(needs.changes.outputs.live, ' messaging ')
     runs-on: ubuntu-latest
     # Throwaway passwords for disposable containers only.
     defaults:
@@ -1121,6 +1170,8 @@ jobs:
           PULSAR_TOPIC=persistent://nope/default/kit bash "$RUNNER_TEMP/live.sh" pulsar 2
   compute:
     name: Toolkit live checks (Spark and Flink)
+    needs: changes
+    if: contains(needs.changes.outputs.live, ' compute ')
     runs-on: ubuntu-latest
     defaults:
       run:

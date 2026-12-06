@@ -1,15 +1,18 @@
 name: CI
 
-# debox itself. Toolkit-only changes are tested by toolkit.yml, so they skip this workflow.
+# debox itself. Toolkit-only changes are tested by toolkit.yml, so they skip this workflow, and
+# so do changes that only touch docs/ (no test reads it).
 on:
   push:
     branches: [main]
     paths-ignore:
       - "toolkit/**"
+      - "docs/**"
       - ".github/workflows/toolkit*.yml"
   pull_request:
     paths-ignore:
       - "toolkit/**"
+      - "docs/**"
       - ".github/workflows/toolkit*.yml"
 
 permissions:

@@ -2,9 +2,11 @@ name: Toolkit
 
 # The instant toolkit (toolkit/): lint, the kit's own tests, each changed tool's or utility's
 # tests (toolkit/<tools|utils>/<name>/tests) and a real package bundle of each changed item.
-# Only what a change touches runs: template/changed_items.py picks the items, and a change to
-# code they all share (the kit package, the test harness, the toolkit's pyproject.toml or
-# uv.lock, this workflow) selects everything. The main CI skips toolkit-only changes.
+# Only what a change touches runs: template/changed_items.py picks the items. A change to code
+# they all share (the kit package, the test harness, this workflow) selects everything; a
+# uv.lock change selects the items whose packages changed, and a test helper the items whose
+# tests import it. Tests and bundles run on Linux and Windows, the two systems the toolkit
+# supports. The main CI skips toolkit-only changes.
 on:
   workflow_dispatch:
   push:
@@ -72,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     defaults:
       run:
         shell: bash
