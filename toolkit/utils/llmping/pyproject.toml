@@ -1,0 +1,17 @@
+[project]
+name = "kit-llmping"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "LLM ping"
+summary = "Checks an LLM API endpoint and key (OpenAI-compatible, Anthropic or Azure OpenAI): reachability, the model list, and one tiny call, with plain reasons for 401, 403, 404 and 429."
+engine = "http"
+script = "llmping.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "http", "llm", "api"]

@@ -1,0 +1,17 @@
+[project]
+name = "kit-linkcheck"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Link check"
+summary = "Crawls a site to a set depth and lists broken links (with the page they are on) and slow pages, staying on the start host and honouring robots.txt."
+engine = "http"
+script = "linkcheck.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "http", "web"]

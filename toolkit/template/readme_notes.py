@@ -1139,6 +1139,36 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**Faults:** a SOAP fault exits 1 and shows its code and text, whatever the HTTP "
         "status. `SOAPCALL_PASSWORD` is sent with HTTP Basic and never printed.",
     ],
+    "curlconvert": [
+        "**Copy as cURL:** browsers copy requests with many headers (cookies, `sec-ch-*`); "
+        "the code keeps them all, so delete the ones the API does not need.",
+        "**Secrets:** `Authorization`, `Cookie`, API key headers and `-u` passwords become "
+        "`os.environ[...]` lookups and are hidden in the output; set those variables before "
+        "running the code, or pass `--keep-secrets`.",
+        "**Supported:** `-X -H -d --data-raw --data-binary --data-urlencode --json -F -u -b "
+        "-A -e -k -L -G -m -x --url`. Other options stop with `UNSUPPORTED` and name the "
+        "option. `--to-curl` reads literal values only.",
+    ],
+    "llmping": [
+        "**Providers:** `openai` covers OpenAI and compatible servers (vLLM, Ollama, LiteLLM, "
+        "LM Studio: set `LLMPING_BASE_URL` to their `/v1`), `anthropic` the Anthropic API, "
+        "`azure` Azure OpenAI (the model is the deployment name).",
+        "**Cost:** the tiny call asks for at most 16 tokens and is billed like any request; "
+        "`--no-call` only lists models and spends nothing.",
+        "**Reasons:** 401 means a wrong or revoked key, 403 no access to that model or "
+        "region, 404 a wrong address, model or deployment, 429 a rate limit or an empty "
+        "quota or credit balance.",
+    ],
+    "linkcheck": [
+        "**Depth:** the start page is depth 0. Pages up to `--depth` links away are fetched "
+        "and their links are checked; links on the deepest pages are checked with HEAD but "
+        "not followed.",
+        "**Politeness:** it honours `robots.txt`, sends `User-Agent: debox-kit-linkcheck`, uses "
+        "4 parallel requests and stops at `LINKCHECK_MAX_PAGES`. Use `--ignore-robots` only "
+        "on your own site.",
+        "**HEAD refused:** servers that answer 403, 405 or 501 to HEAD are asked again with "
+        "GET before a link is called broken.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

@@ -305,6 +305,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `costpeek` | Cloud spend for a period from AWS Cost Explorer, Azure Cost Management or the GCP billing export, split by service, account, region or tag, with a month-end estimate and a budget check. Read-only. | oneshot |
 | `cronexplain` | A cron string in words and its next run times in your time zone, with daylight-saving gaps named. | oneshot |
 | `csvdoctor` | Detect a CSV's encoding, BOM, delimiter and quoting, list broken rows, and write a repaired UTF-8 copy. | oneshot |
+| `curlconvert` | Turns a curl command into Python requests code, and a requests call back into curl, keeping secrets out of the generated code. | oneshot |
 | `dataprofile` | Per-column statistics for CSV, Parquet, JSON or Excel: nulls, distinct counts, min/max, top values and pattern shapes like 999-AAA. | oneshot |
 | `dbspace` | Largest tables and indexes, and tablespace, file or database use, with a fill limit. | check |
 | `ddldump` | Export the DDL of tables, views, routines, triggers, sequences and grants of a schema to files. | check |
@@ -341,7 +342,9 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `kerberoscheck` | Find the realm's KDCs, check port 88, kinit with a keytab into a private cache, show ticket expiry and look up SPNs. | check |
 | `keystore` | Inspect and convert PEM, DER, PFX/P12 and Java JKS keystores: list aliases and expiry, convert between formats, and build a truststore from a chain. | oneshot |
 | `limits` | ulimits, open files per process against their limit, and inotify, file handle and ephemeral port limits with how much is in use. | oneshot |
+| `linkcheck` | Crawls a site to a set depth and lists broken links (with the page they are on) and slow pages, staying on the start host and honouring robots.txt. | check |
 | `listener` | Answer telnet, nc, UDP and HTTP calls on chosen ports and log who connected. | server |
+| `llmping` | Checks an LLM API endpoint and key (OpenAI-compatible, Anthropic or Azure OpenAI): reachability, the model list, and one tiny call, with plain reasons for 401, 403, 404 and 429. | check |
 | `loggrep` | Filters big logs by time window, level and regex, gzip, bz2 and xz included, keeping stack traces with the line they belong to. | oneshot |
 | `mockapi` | Serves JSON fixtures from a folder as a fake REST API, with wildcard path segments, per-method files, delays and an error rate. | server |
 | `netpath` | Ping, traceroute, path MTU, jitter and TCP connect times between this box and a target. | check |

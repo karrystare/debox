@@ -1,0 +1,17 @@
+[project]
+name = "kit-curlconvert"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "curl convert"
+summary = "Turns a curl command into Python requests code, and a requests call back into curl, keeping secrets out of the generated code."
+engine = "http"
+script = "curlconvert.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "http", "developer"]
