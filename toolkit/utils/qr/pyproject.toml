@@ -1,0 +1,17 @@
+[project]
+name = "kit-qr"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["segno>=1.6,<2"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "QR code"
+summary = "Makes QR codes from text, a URL, Wi-Fi details or a contact card, as PNG, SVG or in the terminal."
+engine = "text"
+script = "qr.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "office", "text"]

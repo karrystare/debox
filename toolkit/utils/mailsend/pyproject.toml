@@ -1,0 +1,17 @@
+[project]
+name = "kit-mailsend"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Mail send test"
+summary = "Sends a real test email, with attachments, through SMTP or Microsoft Graph, to prove a mail setup works end to end."
+engine = "mail"
+script = "mailsend.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "mail", "office", "network"]

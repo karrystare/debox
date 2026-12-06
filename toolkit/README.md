@@ -298,6 +298,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `avrodecode` | Decode Confluent-framed Avro or Protobuf bytes, or an Avro container file, to JSON with a schema file or the registry. | oneshot |
 | `backfillplan` | Turns a date range into partition or batch windows: a list, CSV, or a bash, PowerShell or cmd script. | oneshot |
 | `bucketaudit` | Public access, encryption, versioning, lifecycle, ownership and logging per S3 bucket, with a verdict. Read-only. | check |
+| `bulkrename` | Renames many files by a pattern, a template or a CSV map, with a preview first, collision checks and an undo map. | oneshot |
 | `certexpiry` | List the certificates of TLS endpoints and certificate files or folders that expire within N days, or already have. | check |
 | `certgen` | Make a key plus a self-signed certificate, a CSR, a local CA or a certificate signed by it. | oneshot |
 | `charsetcheck` | Database and client character sets, and a Vietnamese text round trip to catch mojibake. | check |
@@ -319,6 +320,8 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `envdiff` | Compares two .env, properties, YAML, JSON or TOML files key by key (nested keys flattened) with values hidden: missing, extra and changed keys. | oneshot |
 | `epoch` | Converts timestamps between epoch seconds, millis, micros or nanos, ISO 8601 and local or any time zone, guessing the unit from the size. | oneshot |
 | `errorgroup` | Groups similar error lines into patterns, with counts, first and last seen and one full example each, so a thousand stack traces become a short list. | oneshot |
+| `excelcompare` | Finds cell-by-cell differences between two workbooks and writes a copy of the new one with changed, added and removed cells highlighted and the old values in comments. | oneshot |
+| `excelmerge` | Merges workbooks into one, as separate sheets or stacked rows matched by header, and splits a workbook by sheet or by a column value into sheets or files. | oneshot |
 | `explain` | Execution plan of a query from any supported database in one readable form, with full scans flagged. | check |
 | `fakedata` | Realistic test rows for a schema, Vietnamese or English: names, addresses, phones, emails, CCCD and tax codes that pass their checks, numbers, dates and choices, to CSV, JSON lines, JSON or SQL inserts. | oneshot |
 | `filecrypt` | Encrypt or decrypt a file with a passphrase (AES-256-GCM, scrypt) to send it over chat or email. | oneshot |
@@ -337,6 +340,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `httpbench` | A small load test: N requests at a set concurrency, with p50, p95 and p99 latency, requests per second, status counts and errors, and optional pass limits. | check |
 | `httptrace` | Make one HTTP(S) request and time each step (DNS, connect, proxy, TLS, first byte, download), following redirects, with headers shown and proxies honoured. | check |
 | `iamwhoami` | Who your credentials are on AWS, Azure and GCP (account, role, tenant, project) and a few read-only permission probes. | check |
+| `imageshrink` | Resizes and recompresses the images in a folder for email or the web, turns them upright and strips EXIF data such as GPS location, writing copies unless told otherwise. | oneshot |
 | `invalidobjects` | Oracle invalid objects with their compile errors, and a recompile script. | check |
 | `javacheck` | Installed JDKs and JREs, JAVA_HOME and the PATH java, and the truststore: certificate count, expired or expiring CAs, and whether your CA is in it. | oneshot |
 | `jobnotify` | Wraps any command and sends Slack, Teams, Telegram, email or webhook a message when it fails (or always), with its exit code, run time and the tail of its output. | oneshot |
@@ -356,6 +360,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `llmping` | Checks an LLM API endpoint and key (OpenAI-compatible, Anthropic or Azure OpenAI): reachability, the model list, and one tiny call, with plain reasons for 401, 403, 404 and 429. | check |
 | `loadtable` | Bulk loads a CSV, Parquet or JSON lines file into a table on Oracle, PostgreSQL, MySQL, SQL Server or SQLite, in batches inside one transaction, creating the table from the file's types if asked. | check |
 | `loggrep` | Filters big logs by time window, level and regex, gzip, bz2 and xz included, keeping stack traces with the line they belong to. | oneshot |
+| `mailsend` | Sends a real test email, with attachments, through SMTP or Microsoft Graph, to prove a mail setup works end to end. | check |
 | `masker` | Copies a table with personal data masked: consistent tokens, deterministic fake names, phones, emails and CCCDs, partial masks, date shifts and number noise, to another database table or a CSV or JSON lines file. | check |
 | `mockapi` | Serves JSON fixtures from a folder as a fake REST API, with wildcard path segments, per-method files, delays and an error rate. | server |
 | `netpath` | Ping, traceroute, path MTU, jitter and TCP connect times between this box and a target. | check |
@@ -368,6 +373,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `oracleunwrap` | Turn wrapped PL/SQL (10g and later) back into source, from files or ALL_SOURCE. | oneshot |
 | `parquetmeta` | Row groups, column stats, codecs and encodings of Parquet files; flags tiny files, skew and missing stats. | oneshot |
 | `passgen` | Passwords, passphrases, API keys or hex secrets with chosen rules, from the system's secure random source. | oneshot |
+| `pdftools` | Merges, splits, picks and rotates PDF pages, and extracts the text or the tables (to CSV or Excel), including password-protected files. | oneshot |
 | `peek` | Show the schema, row count, empty values and first rows of a CSV, Parquet, JSON or Excel file. | oneshot |
 | `piiscan` | Flag columns that look like e-mails, Vietnamese phone, CCCD/CMND or tax numbers, or payment cards, with masked examples. | oneshot |
 | `portscan` | Check many host:port pairs in parallel and say which are open, refused or filtered. | check |
@@ -376,6 +382,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `procwatch` | Samples CPU, memory, threads and open files of one or more processes every few seconds into a CSV, until they exit or you stop it. | server |
 | `proxycheck` | Show which proxy a URL takes (HTTP_PROXY, NO_PROXY), try it direct and through the proxy, and print the egress IP of each path. | check |
 | `pythoncheck` | Pythons on the machine, pip and uv index and certificate settings, and whether each Python's certifi bundle trusts your corporate CA. | oneshot |
+| `qr` | Makes QR codes from text, a URL, Wi-Fi details or a contact card, as PNG, SVG or in the terminal. | oneshot |
 | `queuedepth` | Messages waiting, in flight and consumers per queue on RabbitMQ, ActiveMQ Classic, Artemis or Amazon SQS, with thresholds to fail on. Read-only. | check |
 | `regextest` | Tests a regular expression against sample lines and shows each match with its numbered and named groups, positions, and an optional replacement preview. | oneshot |
 | `registrycheck` | An image's digest, platforms, size and tags in a container registry (Docker Hub, GHCR, ECR, ACR, Harbor ...), and whether you can pull it. Read-only. | check |
@@ -407,6 +414,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `textclean` | Cleans text: strips control, invisible and odd space characters, trims lines and empty lines, and can change case, slugify, sort or dedupe lines, or reveal hidden characters. | oneshot |
 | `timeline` | Merges several log files, in different formats and time zones, into one stream ordered by timestamp, each line tagged with its file. | oneshot |
 | `tlsinspect` | Show protocols, cipher, certificate chain, trust, name match and expiry of TLS endpoints. | check |
+| `tzconvert` | Shows a meeting time in several time zones at once, marks who is outside working hours, and finds the hours that suit everyone. | oneshot |
 | `uptimewatch` | Checks URLs and TCP ports on an interval and sends Slack, Teams, Telegram, email or webhook a message when one goes down, and again when it is back. | server |
 | `uuidulid` | Generate UUIDs of every version (1-8, nil, max) and ULIDs, and decode their version and time. | oneshot |
 | `vietqr` | Makes a VietQR (NAPAS 247) payment code for a bank account, amount and message, as the payload text, a PNG or an SVG, and decodes and checks an existing VietQR payload. | oneshot |

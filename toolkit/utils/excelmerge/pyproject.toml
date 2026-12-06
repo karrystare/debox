@@ -1,0 +1,17 @@
+[project]
+name = "kit-excelmerge"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["openpyxl>=3.1,<4"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Excel merge and split"
+summary = "Merges workbooks into one, as separate sheets or stacked rows matched by header, and splits a workbook by sheet or by a column value into sheets or files."
+engine = "files"
+script = "excelmerge.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "files", "office", "excel"]

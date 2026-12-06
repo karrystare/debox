@@ -1302,6 +1302,68 @@ UTIL_NOTES: dict[str, list[str]] = {
         "`--decode` checks the checksum before it shows anything, so a changed or cut payload"
         " is refused.",
     ],
+    "tzconvert": [
+        "A time without an offset is read in the `--from` zone (default this computer's);"
+        " daylight saving is applied for the date given, so the same meeting can shift by an"
+        " hour between March and November.",
+        '"Outside working hours" means before or after `--hours` (default 9-18) or on a'
+        " weekend. `--find` lists the whole hours of a day, in the first zone, that suit"
+        " everyone.",
+        "City aliases cover common business cities; any IANA name works, and `--zones` searches"
+        " both.",
+    ],
+    "bulkrename": [
+        "Nothing changes without `--apply`; the preview is the same list, so check it first.",
+        "It refuses the whole batch when two files would get one name, a new name is taken,"
+        " or a name Windows cannot hold (`con.txt`, `a?.txt`, a trailing dot). Names that"
+        " differ only in case count as the same, as on Windows and macOS.",
+        "Renames go through temporary names, so swaps and case-only changes work. If a rename"
+        " fails midway, files not yet renamed are put back. `--undo undo.csv` writes a map that"
+        " `--map undo.csv --apply` reverses.",
+    ],
+    "excelcompare": [
+        "Cells are compared by position; inserting a row shifts everything below it, so it"
+        " shows as many changes. Trailing spaces and empty text are ignored unless you add"
+        " `--keep-spaces`.",
+        "By default formulas are compared as written. `--values` compares the results Excel"
+        " last saved; files saved by scripts may hold no results.",
+        "It exits 1 when the workbooks differ and 0 when they match, so it can gate a script.",
+    ],
+    "excelmerge": [
+        "Values are copied, not formatting, formulas or charts; a formula cell keeps the result"
+        " Excel last saved.",
+        "`--stack` matches columns by header name and warns when the inputs' headers differ;"
+        " a column missing from one input is left empty for its rows.",
+        "Sheet names are cut to Excel's 31 characters and made unique; characters Excel does"
+        " not allow in sheet or file names become `_`.",
+    ],
+    "qr": [
+        "The Wi-Fi password comes from `QR_WIFI_PASSWORD` or a prompt and is never printed;"
+        " anyone who scans the code can read it, so print it only where guests should join.",
+        "Error level M (the default) survives a smudge; use H for codes printed small or on"
+        " rough surfaces, L to fit more text.",
+    ],
+    "imageshrink": [
+        "Copies go to `-o`; originals change only with `--in-place`. Phone photos are turned"
+        " upright before EXIF (camera, time, GPS) is removed, so they do not end up sideways.",
+        "Colour profiles are kept. Transparent images saved as JPEG get a white background."
+        " Animated GIFs are left alone.",
+    ],
+    "pdftools": [
+        "Pages are counted from 1, and lists keep your order: `--pages 3,1-2,10-` puts page 3"
+        " first. `rotate` turns clockwise.",
+        "`text` reads the text layer only; a scanned PDF has none and needs OCR, which it"
+        " warns about. `tables` finds tables drawn with lines best.",
+        "Protected files open with `PDFTOOLS_PASSWORD`; outputs are written without protection.",
+    ],
+    "mailsend": [
+        "It really sends a message; `--dry-run` builds it and checks the settings without"
+        " connecting.",
+        "SMTP logs in only over TLS unless `MAILSEND_ALLOW_PLAIN=1`. Microsoft 365 may need SMTP"
+        " AUTH turned on for the mailbox; Graph needs an app with the Mail.Send application"
+        " permission and admin consent, and sends at most 3 MB of attachments.",
+        "Passwords, client secrets and tokens are never printed.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

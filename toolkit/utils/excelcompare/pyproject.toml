@@ -1,0 +1,17 @@
+[project]
+name = "kit-excelcompare"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["openpyxl>=3.1,<4"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Excel compare"
+summary = "Finds cell-by-cell differences between two workbooks and writes a copy of the new one with changed, added and removed cells highlighted and the old values in comments."
+engine = "files"
+script = "excelcompare.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "files", "office", "excel"]

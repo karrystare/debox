@@ -1,0 +1,17 @@
+[project]
+name = "kit-tzconvert"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["tzdata>=2024.1,<2100"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Time zone converter"
+summary = "Shows a meeting time in several time zones at once, marks who is outside working hours, and finds the hours that suit everyone."
+engine = "text"
+script = "tzconvert.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "time", "office"]
