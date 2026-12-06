@@ -1005,9 +1005,10 @@ jobs:
         run: |
           api=http://127.0.0.1:15672/api
           auth=(-u "admin:kitRabbit pw1" -H 'content-type: application/json')
-          curl -sf "${auth[@]}" -X PUT "$api/queues/%2F/kit.depth" -d '{"durable":false}'
+          # RabbitMQ 4 refuses transient non-exclusive queues, so the queue is durable.
+          curl -sSf "${auth[@]}" -X PUT "$api/queues/%2F/kit.depth" -d '{"durable":true}'
           for n in 1 2 3; do
-            curl -sf "${auth[@]}" -X POST "$api/exchanges/%2F/amq.default/publish" \
+            curl -sSf "${auth[@]}" -X POST "$api/exchanges/%2F/amq.default/publish" \
               -d '{"properties":{},"routing_key":"kit.depth","payload":"x","payload_encoding":"string"}'
           done
           for i in $(seq 1 10); do  # the management API counts every few seconds
