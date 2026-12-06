@@ -1,7 +1,8 @@
 """Find tools and utilities and read their metadata.
 
 A tool is a folder with exactly three files: ``.env``, one script and ``pyproject.toml``, plus
-an optional ``README.md`` and an optional ``tests/`` folder, which is never bundled.
+an optional ``README.md``, the data files ``[tool.kit] data`` declares (shipped with it), and
+an optional ``tests/`` folder, which is never bundled.
 Its metadata lives in the ``[tool.kit]`` table of that ``pyproject.toml``. Connection checks
 live in ``tools/``; utilities (``kind = "utility"``) live in the sibling ``utils/`` folder and
 are fetched the same way.
@@ -128,7 +129,8 @@ def _load_tool(path: Path) -> Tool:
     if not isinstance(kit, dict) or not kit.get("script"):
         raise InvalidInput("BAD_TOOL", f"{path.name}: pyproject.toml has no [tool.kit] script")
     script = str(kit["script"])
-    expected = {".env", script, "pyproject.toml"}
+    data_files = _data_files(path, kit, script)
+    expected = {".env", script, "pyproject.toml", *data_files}
     present = {
         p.name
         for p in path.iterdir()
@@ -175,10 +177,24 @@ def _load_tool(path: Path) -> Tool:
         client=str(kit["client"]) if kit.get("client") else None,
         dependencies=tuple(str(d) for d in data.get("project", {}).get("dependencies", [])),
         glibc=glibc,
-        extras=extras,
+        extras=extras + data_files,
         kind=kind,
         shape=shape,
     )
+
+
+def _data_files(path: Path, kit: dict, script: str) -> tuple[str, ...]:
+    """Files declared in ``[tool.kit] data``: plain names in the folder, shipped with it."""
+    declared = kit.get("data", [])
+    if not isinstance(declared, list) or not all(isinstance(d, str) for d in declared):
+        raise InvalidInput("BAD_TOOL", f"{path.name}: [tool.kit] data must be a list of names")
+    reserved = {".env", script, "pyproject.toml", *OPTIONAL_FILES}
+    for name in declared:
+        if name in reserved or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.\-]*", name):
+            raise InvalidInput("BAD_TOOL", f"{path.name}: [tool.kit] data cannot name {name!r}")
+        if not (path / name).is_file():
+            raise InvalidInput("BAD_TOOL", f"{path.name}: data file {name} is missing")
+    return tuple(dict.fromkeys(declared))
 
 
 def _load_in(path: Path, expected: str | None) -> Tool:

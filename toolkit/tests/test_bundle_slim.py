@@ -102,3 +102,10 @@ def test_tests_folder_is_allowed_and_never_bundled(make_tool, tmp_path):
     r = build(load(path), out_dir=tmp_path / "out")
     names = zipfile.ZipFile(r.path).namelist()
     assert names and not [n for n in names if "/tests/" in n or n.endswith("test_demo.py")]
+
+
+def test_declared_data_file_is_bundled(make_tool, tmp_path):
+    path = make_tool(files={"rules.toml": "x = 1\n"}, kit={"data": ["rules.toml"]})
+    r = build(load(path), out_dir=tmp_path / "out")
+    names = zipfile.ZipFile(r.path).namelist()
+    assert any(n.endswith("/rules.toml") or n == "rules.toml" for n in names)

@@ -120,6 +120,12 @@ def description(script: Path) -> str:
     return "\n\n".join(text).replace("``", "`")
 
 
+def folder_files(script: Path, kit: dict) -> str:
+    """ "`x.py` and `pyproject.toml`", with the declared data files between them."""
+    names = [script.name, *kit.get("data", [])]
+    return ", ".join(f"`{n}`" for n in names) + " and `pyproject.toml`"
+
+
 def render(tool: str, notes: str) -> str:
     folder = TOOLS_DIR / tool
     meta = tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))
@@ -146,7 +152,7 @@ def render(tool: str, notes: str) -> str:
         f"**Tags:** {', '.join(kit.get('tags', []))}.",
         "",
         "It is one of the debox instant toolkit's tools: a folder with this README, `.env`, "
-        f"`{script.name}` and `pyproject.toml`, and nothing else. It does not need debox.",
+        f"{folder_files(script, kit)}, and nothing else. It does not need debox.",
         "",
     ]
 
@@ -397,7 +403,7 @@ def render_utility(name: str, notes: str) -> str:
         f"**Tags:** {', '.join(kit.get('tags', []))}.",
         "",
         "It is one of the debox toolkit's utilities: a folder with this README, `.env`, "
-        f"`{script.name}` and `pyproject.toml`, and nothing else. It does not need debox.",
+        f"{folder_files(script, kit)}, and nothing else. It does not need debox.",
         "",
     ]
     out += [

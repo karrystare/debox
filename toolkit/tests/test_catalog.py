@@ -185,3 +185,24 @@ def test_checkout_source_includes_utils(tmp_path):
     (repo / "toolkit" / "tools").mkdir(parents=True)
     (repo / "toolkit" / "pyproject.toml").write_text('[project]\nname = "debox-kit"\n')
     assert find_tools_dir(cwd=repo).utils == repo / "toolkit" / "utils"
+
+
+def test_declared_data_file_is_accepted_and_listed(make_tool, tmp_path):
+    make_tool(files={"rules.toml": "x = 1\n", "README.md": "# r\n"}, kit={"data": ["rules.toml"]})
+    (tool,) = list_tools(ToolsSource(tmp_path / "tools", "override"))
+    assert tool.extras == ("README.md", "rules.toml")
+
+
+def test_declared_data_file_that_is_missing_is_rejected(make_tool, tmp_path):
+    make_tool(kit={"data": ["rules.toml"]})
+    with pytest.raises(InvalidInput) as e:
+        list_tools(ToolsSource(tmp_path / "tools", "override"))
+    assert e.value.code == "BAD_TOOL" and "rules.toml" in e.value.message
+
+
+@pytest.mark.parametrize("name", ["sub/rules.toml", "..", ".env", "demo.py", "pyproject.toml"])
+def test_data_file_names_are_checked(make_tool, tmp_path, name):
+    make_tool(kit={"data": [name]})
+    with pytest.raises(InvalidInput) as e:
+        list_tools(ToolsSource(tmp_path / "tools", "override"))
+    assert e.value.code == "BAD_TOOL"
