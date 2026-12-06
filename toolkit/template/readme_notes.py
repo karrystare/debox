@@ -976,6 +976,35 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**Patterns:** a folder means every file in it; otherwise a glob such as "
         "`/data/in/sales_*.csv`. `**` matches subfolders with `--recursive`.",
     ],
+    "loggrep": [
+        "**Records, not lines:** a line that starts with a timestamp starts a record; lines "
+        "without one (stack traces, wrapped messages) belong to it, so filters see and print "
+        "the whole record.",
+        "**Timestamps:** ISO 8601 and log4j (`2026-12-06 01:05:00,123`), Apache and nginx "
+        "(`[06/Dec/2026:01:05:00 +0000]`), syslog (`Dec  6 01:05:00`, this year) and JSON lines "
+        "(`time`, `ts`, `@timestamp`, epoch seconds or millis). Times without a zone are in "
+        "`LOGGREP_TZ`, or this computer's zone.",
+        "**Files:** plain, `.gz`, `.bz2` and `.xz`; folders and globs expand; `-` reads "
+        "stdin. Exit 1 when nothing matched.",
+    ],
+    "timeline": [
+        "**Order:** each log is read in its own order and the records are merged by time, so "
+        "a log that is not in time order merges only roughly. Records before a log's first "
+        "timestamp are left out (and counted in a warning).",
+        "**Zones:** `TIMELINE_TZ` applies to stamps without a zone; `file@+02:00` overrides it "
+        "for one file. Output times are in the local zone, or UTC with `--utc`.",
+        "**Same reader as loggrep:** formats, compression and multi-line records work the same.",
+    ],
+    "errorgroup": [
+        "**Masking:** timestamps, UUIDs, e-mail addresses, IP addresses, hex ids, quoted values "
+        "and numbers become `<time>`, `<uuid>`, `<email>`, `<ip>`, `<hex>`, `<str>` and `<n>`; "
+        "the level word is dropped. For JSON lines the `msg` or `message` field is used.",
+        "**Stack traces:** the example keeps up to 40 lines of the first record; `cause` is "
+        "the last `...Exception`/`...Error` line. `--by-cause` groups on that line instead of "
+        "the first, which separates one log statement with different causes.",
+        "**Levels:** errors and worse by default, `--level warn` adds warnings, `--all` takes "
+        "every record (use `-e` to pick).",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

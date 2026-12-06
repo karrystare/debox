@@ -1,0 +1,17 @@
+[project]
+name = "kit-timeline"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Timeline"
+summary = "Merges several log files, in different formats and time zones, into one stream ordered by timestamp, each line tagged with its file."
+engine = "files"
+script = "timeline.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "logs", "incident", "files"]

@@ -311,6 +311,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `dedupe` | Find duplicate rows by key or fuzzy match and write keep and drop lists. | oneshot |
 | `diffdata` | Compare two CSV, Parquet or JSON files by key: added, removed and changed rows, with the changed columns named. | oneshot |
 | `dnscheck` | Look up A, AAAA, CNAME, MX, TXT, SRV and PTR records and compare this machine's resolver with named DNS servers to spot split-horizon DNS. | check |
+| `errorgroup` | Groups similar error lines into patterns, with counts, first and last seen and one full example each, so a thousand stack traces become a short list. | oneshot |
 | `explain` | Execution plan of a query from any supported database in one readable form, with full scans flagged. | check |
 | `filecrypt` | Encrypt or decrypt a file with a passphrase (AES-256-GCM, scrypt) to send it over chat or email. | oneshot |
 | `fileql` | Run a SQL query over the CSV, Parquet, JSON and Excel files in a folder (each file is a view) and print or save the result. | oneshot |
@@ -334,6 +335,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `kerberoscheck` | Find the realm's KDCs, check port 88, kinit with a keytab into a private cache, show ticket expiry and look up SPNs. | check |
 | `keystore` | Inspect and convert PEM, DER, PFX/P12 and Java JKS keystores: list aliases and expiry, convert between formats, and build a truststore from a chain. | oneshot |
 | `listener` | Answer telnet, nc, UDP and HTTP calls on chosen ports and log who connected. | server |
+| `loggrep` | Filters big logs by time window, level and regex, gzip, bz2 and xz included, keeping stack traces with the line they belong to. | oneshot |
 | `netpath` | Ping, traceroute, path MTU, jitter and TCP connect times between this box and a target. | check |
 | `notify` | Sends one message to Slack, Teams, Telegram, email or a webhook from a shell script or a scheduler; one failing channel does not stop the others. | oneshot |
 | `ntpcheck` | Clock skew of this box against NTP servers; warns before Kerberos and TLS start failing. | check |
@@ -371,6 +373,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `sysinfo` | Print OS, CPU, memory, disks, network, Python, Java, ODBC, Oracle client, proxy and CA facts. | oneshot |
 | `tablechecksum` | Hash tables on a source and a target database (Oracle, PostgreSQL, MySQL, SQL Server, SQLite) to prove a migration copied every row, and name the rows that differ. | check |
 | `tcprelay` | Forward one local port to host:port and log every connection with bytes and duration, for bridging through a jump box. | server |
+| `timeline` | Merges several log files, in different formats and time zones, into one stream ordered by timestamp, each line tagged with its file. | oneshot |
 | `tlsinspect` | Show protocols, cipher, certificate chain, trust, name match and expiry of TLS endpoints. | check |
 | `uptimewatch` | Checks URLs and TCP ports on an interval and sends Slack, Teams, Telegram, email or webhook a message when one goes down, and again when it is back. | server |
 | `uuidulid` | Generate UUIDs of every version (1-8, nil, max) and ULIDs, and decode their version and time. | oneshot |

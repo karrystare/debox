@@ -1,0 +1,17 @@
+[project]
+name = "kit-loggrep"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Log grep"
+summary = "Filters big logs by time window, level and regex, gzip, bz2 and xz included, keeping stack traces with the line they belong to."
+engine = "files"
+script = "loggrep.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "logs", "incident", "files"]

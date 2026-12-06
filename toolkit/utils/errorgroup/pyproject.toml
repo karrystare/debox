@@ -1,0 +1,17 @@
+[project]
+name = "kit-errorgroup"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Error groups"
+summary = "Groups similar error lines into patterns, with counts, first and last seen and one full example each, so a thousand stack traces become a short list."
+engine = "files"
+script = "errorgroup.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "logs", "incident", "files"]
