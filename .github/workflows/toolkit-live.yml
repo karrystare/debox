@@ -662,6 +662,21 @@ jobs:
           fi
           rm -rf "$work"
           EOF
+      - name: Start Airflow (boots while the other checks run)
+        run: |
+          # A DAG file that cannot import, so airflowstatus has something to report.
+          mkdir -p "$RUNNER_TEMP/airflow/dags" "$RUNNER_TEMP/airflow/auth"
+          echo "import not_a_module" > "$RUNNER_TEMP/airflow/dags/broken.py"
+          echo '{"kit": "kitAirflow-pw1"}' > "$RUNNER_TEMP/airflow/auth/passwords.json"
+          chmod -R 777 "$RUNNER_TEMP/airflow"
+          docker run -d --name airflow -p 8088:8080 \
+            -v "$RUNNER_TEMP/airflow/dags:/opt/airflow/dags" \
+            -v "$RUNNER_TEMP/airflow/auth:/opt/airflow/auth" \
+            -e AIRFLOW__CORE__LOAD_EXAMPLES=False \
+            -e AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS=kit:admin \
+            -e AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE=/opt/airflow/auth/passwords.json \
+            -e AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL=10 \
+            apache/airflow:3.4.0 standalone
       - name: SMTP
         env:
           SMTP_HOST: 127.0.0.1
@@ -740,6 +755,23 @@ jobs:
           GRPC_TARGET=localhost:50052 GRPC_TOKEN=kit-token bash "$RUNNER_TEMP/live.sh" grpc 2
           # Stop the servers: a running `uv run` holds the uv cache that setup-uv prunes.
           pkill -f live_grpc_server.py || true
+      - name: airflowstatus (Airflow 3)
+        env:
+          AIRFLOW_URL: http://127.0.0.1:8088
+          AIRFLOW_USER: kit
+          AIRFLOW_PASSWORD: "kitAirflow-pw1"
+        run: |
+          # Wait for the API, then for the DAG processor to report the broken file.
+          for i in $(seq 1 100); do
+            out=$(cd toolkit/utils/airflowstatus && uv run -q airflowstatus.py --json || true)
+            echo "$out" | grep -q '"IMPORT_ERRORS"' && break
+            sleep 5
+          done
+          echo "$out" | grep -q '"IMPORT_ERRORS"' || { docker logs --tail 50 airflow; exit 1; }
+          bash "$RUNNER_TEMP/live.sh" airflowstatus 1
+          bash "$RUNNER_TEMP/live.sh" airflowstatus 2 no_such_dag
+          AIRFLOW_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" airflowstatus 3
+          docker rm -f airflow > /dev/null
   messaging:
     name: Toolkit live checks (messaging and caches)
     runs-on: ubuntu-latest
@@ -817,7 +849,7 @@ jobs:
           CONF
           docker run -d -p 4222:4222 -v "$cfg/nats:/c" nats:2 -c /c/nats.conf
           docker run -d -p 2181:2181 zookeeper:3.9
-          docker run -d -p 61613:61613 -e ARTEMIS_USER=kit -e ARTEMIS_PASSWORD="kitAmq-pw1" \
+          docker run -d -p 61613:61613 -p 8161:8161 -e ARTEMIS_USER=kit -e ARTEMIS_PASSWORD="kitAmq-pw1" \
             apache/activemq-artemis:2.39.0
           docker run -d -p 6650:6650 -p 8080:8080 --name pulsar apachepulsar/pulsar:4.0.4 \
             bin/pulsar standalone -nss
@@ -964,6 +996,29 @@ jobs:
           RABBITMQ_VHOST=nope bash "$RUNNER_TEMP/live.sh" rabbitmq 3
           RABBITMQ_USER=kit RABBITMQ_PASSWORD="kitKit pw1" RABBITMQ_WRITE_TEST=1 \
             bash "$RUNNER_TEMP/live.sh" rabbitmq 3
+      - name: queuedepth (RabbitMQ)
+        env:
+          QUEUEDEPTH_TYPE: rabbitmq
+          QUEUEDEPTH_URL: http://127.0.0.1:15672
+          QUEUEDEPTH_USER: admin
+          QUEUEDEPTH_PASSWORD: "kitRabbit pw1"
+        run: |
+          api=http://127.0.0.1:15672/api
+          auth=(-u "admin:kitRabbit pw1" -H 'content-type: application/json')
+          curl -sf "${auth[@]}" -X PUT "$api/queues/%2F/kit.depth" -d '{"durable":false}'
+          for n in 1 2 3; do
+            curl -sf "${auth[@]}" -X POST "$api/exchanges/%2F/amq.default/publish" \
+              -d '{"properties":{},"routing_key":"kit.depth","payload":"x","payload_encoding":"string"}'
+          done
+          for i in $(seq 1 10); do  # the management API counts every few seconds
+            bash "$RUNNER_TEMP/live.sh" queuedepth 1 "kit.*" --warn 3 > /dev/null 2>&1 && break
+            sleep 2
+          done
+          bash "$RUNNER_TEMP/live.sh" queuedepth 0 "kit.*"
+          bash "$RUNNER_TEMP/live.sh" queuedepth 1 "kit.*" --warn 3
+          bash "$RUNNER_TEMP/live.sh" queuedepth 1 "kit.*" --require-consumers
+          QUEUEDEPTH_VHOST=nope bash "$RUNNER_TEMP/live.sh" queuedepth 2
+          QUEUEDEPTH_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" queuedepth 3
       - name: MQTT
         env:
           MQTT_HOST: 127.0.0.1
@@ -1009,6 +1064,15 @@ jobs:
           ACTIVEMQ_WRITE_TEST=1 ACTIVEMQ_DESTINATION=/queue/kit.test \
             bash "$RUNNER_TEMP/live.sh" activemq 0
           ACTIVEMQ_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" activemq 3
+      - name: queuedepth (Artemis, Jolokia)
+        env:
+          QUEUEDEPTH_TYPE: artemis
+          QUEUEDEPTH_URL: http://127.0.0.1:8161
+          QUEUEDEPTH_USER: kit
+          QUEUEDEPTH_PASSWORD: "kitAmq-pw1"
+        run: |
+          bash "$RUNNER_TEMP/live.sh" queuedepth 0
+          QUEUEDEPTH_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" queuedepth 3
       - name: Pulsar
         env:
           PULSAR_URL: pulsar://127.0.0.1:6650
@@ -1101,6 +1165,23 @@ jobs:
           bash "$RUNNER_TEMP/live.sh" sparkconnect 0 --all
           SPARK_CONNECT_TLS=1 bash "$RUNNER_TEMP/live.sh" sparkconnect 2
           SPARK_CONNECT_DATABASE=nope bash "$RUNNER_TEMP/live.sh" sparkconnect 2
+      - name: sparklog (event logs written by spark-submit)
+        run: |
+          ev="$RUNNER_TEMP/eventlogs"
+          mkdir -p "$ev/zstd" "$ev/rolling" && chmod -R 777 "$ev"
+          submit() {
+            docker run --rm -v "$ev:/ev" apache/spark:3.5.5 /opt/spark/bin/spark-submit \
+              --master "local[2]" --conf spark.eventLog.enabled=true "$@" \
+              --class org.apache.spark.examples.SparkPi \
+              /opt/spark/examples/jars/spark-examples_2.12-3.5.5.jar 20
+          }
+          submit --conf spark.eventLog.dir=file:/ev/zstd --conf spark.eventLog.compress=true \
+            --conf spark.eventLog.compression.codec=zstd
+          submit --conf spark.eventLog.dir=file:/ev/rolling --conf spark.eventLog.rolling.enabled=true
+          ls -R "$ev"
+          bash "$RUNNER_TEMP/live.sh" sparklog 0 "$(ls -d "$ev"/zstd/*)"
+          bash "$RUNNER_TEMP/live.sh" sparklog 0 "$(ls -d "$ev"/rolling/*)"
+          bash "$RUNNER_TEMP/live.sh" sparklog 2 "$ev/zstd/missing"
       - name: Flink
         env:
           FLINK_URL: http://127.0.0.1:8081

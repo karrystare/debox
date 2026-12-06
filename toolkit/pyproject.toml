@@ -36,6 +36,9 @@ utils = [
     "websockets>=16,<17",
     "pyarrow>=17,<27",
     "sqlglot>=30,<31",
+    "tzdata>=2024.1,<2100",
+    "boto3>=1.35,<2",
+    "zstandard>=0.22,<1",
 ]
 
 [build-system]

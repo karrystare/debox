@@ -1,0 +1,17 @@
+[project]
+name = "kit-airflowstatus"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Airflow status"
+summary = "Scheduler health, DAG import errors, and recent failed DAG runs with their failed tasks, on Airflow 2 or 3. Read-only."
+engine = "airflow"
+script = "airflowstatus.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "pipelines", "airflow"]

@@ -294,11 +294,14 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 
 | Utility | What it does | Shape |
 |---|---|---|
+| `airflowstatus` | Scheduler health, DAG import errors, and recent failed DAG runs with their failed tasks, on Airflow 2 or 3. Read-only. | check |
 | `avrodecode` | Decode Confluent-framed Avro or Protobuf bytes, or an Avro container file, to JSON with a schema file or the registry. | oneshot |
+| `backfillplan` | Turns a date range into partition or batch windows: a list, CSV, or a bash, PowerShell or cmd script. | oneshot |
 | `certexpiry` | List the certificates of TLS endpoints and certificate files or folders that expire within N days, or already have. | check |
 | `certgen` | Make a key plus a self-signed certificate, a CSR, a local CA or a certificate signed by it. | oneshot |
 | `charsetcheck` | Database and client character sets, and a Vietnamese text round trip to catch mojibake. | check |
 | `convert` | Convert between CSV, Parquet, JSON, JSONL, Excel and Arrow, with the format taken from the file names. | oneshot |
+| `cronexplain` | A cron string in words and its next run times in your time zone, with daylight-saving gaps named. | oneshot |
 | `csvdoctor` | Detect a CSV's encoding, BOM, delimiter and quoting, list broken rows, and write a repaired UTF-8 copy. | oneshot |
 | `dataprofile` | Per-column statistics for CSV, Parquet, JSON or Excel: nulls, distinct counts, min/max, top values and pattern shapes like 999-AAA. | oneshot |
 | `dbspace` | Largest tables and indexes, and tablespace, file or database use, with a fill limit. | check |
@@ -334,6 +337,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `piiscan` | Flag columns that look like e-mails, Vietnamese phone, CCCD/CMND or tax numbers, or payment cards, with masked examples. | oneshot |
 | `portscan` | Check many host:port pairs in parallel and say which are open, refused or filtered. | check |
 | `proxycheck` | Show which proxy a URL takes (HTTP_PROXY, NO_PROXY), try it direct and through the proxy, and print the egress IP of each path. | check |
+| `queuedepth` | Messages waiting, in flight and consumers per queue on RabbitMQ, ActiveMQ Classic, Artemis or Amazon SQS, with thresholds to fail on. Read-only. | check |
 | `rowcountcompare` | Row counts per table between a source and a target database, with the difference. | check |
 | `samldecode` | Decode a SAML request or response (POST or Redirect binding, or a whole URL) and show issuer, audience, subject, attributes and validity window. | oneshot |
 | `sample` | Random or stratified sample of a big CSV, Parquet, JSON or Excel file, repeatable with a seed. | oneshot |
@@ -344,6 +348,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `seqcheck` | Sequences, identity and auto-increment columns close to their maximum value. | check |
 | `sessiontop` | Active sessions, blockers and waiters, and the longest-running queries of a database. | check |
 | `snapshot` | Collect host facts, network checks, environment variables (secrets hidden) and log tails into one scrubbed zip to attach to a ticket. | oneshot |
+| `sparklog` | Summarises a Spark event log: slowest stages, skewed tasks, spill, shuffle sizes and failures. | oneshot |
 | `splitfile` | Split a big CSV by rows, size or a column value, with the header in every part. | oneshot |
 | `sqlformat` | Format and lint SQL files for any dialect: SELECT *, UPDATE or DELETE without WHERE, comma joins. | oneshot |
 | `sqlrun` | Run a SQL script statement by statement with timings and results to CSV; rolls back unless told to commit. | check |

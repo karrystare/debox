@@ -1,0 +1,17 @@
+[project]
+name = "kit-backfillplan"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Backfill plan"
+summary = "Turns a date range into partition or batch windows: a list, CSV, or a bash, PowerShell or cmd script."
+engine = "dates"
+script = "backfillplan.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "pipelines", "scheduling"]

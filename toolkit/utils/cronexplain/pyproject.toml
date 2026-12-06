@@ -1,0 +1,18 @@
+[project]
+name = "kit-cronexplain"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+# tzdata is calendar-versioned (2025.2); the cap only keeps the floor-and-cap rule.
+dependencies = ["tzdata>=2024.1,<2100"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Cron explain"
+summary = "A cron string in words and its next run times in your time zone, with daylight-saving gaps named."
+engine = "cron"
+script = "cronexplain.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "pipelines", "scheduling"]

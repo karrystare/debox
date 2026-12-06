@@ -784,6 +784,55 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**Leftover bytes** after an Avro record mean the schema is not the one the producer "
         "used; check the schema id in the message.",
     ],
+    "queuedepth": [
+        "**Brokers:** RabbitMQ through the management API (the login needs the `monitoring` "
+        "tag), ActiveMQ Classic and Artemis through the web console's Jolokia endpoint (port "
+        "8161), Amazon SQS through the AWS API with the usual credential chain.",
+        "**Columns:** waiting is ready to deliver; in flight is delivered but not yet "
+        "acknowledged (SQS: not visible). SQS cannot count consumers, so it shows `-`.",
+        "**In a scheduler:** `--warn 1000` exits 1 when a queue has 1000 or more waiting; "
+        "`--require-consumers` exits 1 when a queue has messages and no consumer.",
+    ],
+    "airflowstatus": [
+        "**Airflow 2 and 3:** it asks `/api/v2/version` first (Airflow 3, which trades the "
+        "login for a token at `/auth/token`) and falls back to `/api/v1` with basic auth. "
+        "Set `AIRFLOW_API` to skip the question, or `AIRFLOW_TOKEN` to use a ready token.",
+        "**Exit 1** when a component is unhealthy, a DAG file fails to import, or a DAG run "
+        "failed in the window (`--since 24h` by default). A triggerer or DAG processor that "
+        "never reported is a warning, since not every install runs one.",
+        "**Rights:** the Viewer role is enough.",
+    ],
+    "sparklog": [
+        "**Where the log is:** the folder in `spark.eventLog.dir` (the history server reads "
+        "the same files). Plain, `.gz`, `.bz2` and `.zstd` files and `eventlog_v2_*` rolling "
+        "folders work; lz4, snappy and lzf use Spark-only framing and are refused.",
+        "**Skew:** a stage is listed when its slowest successful task takes `--skew` times "
+        "(default 3) the median and at least a second, with the executor and the shuffle "
+        "read of that task next to the median's.",
+        "**Settings:** only a short list of sizing settings is printed, because Spark "
+        "properties can hold passwords and keys.",
+    ],
+    "cronexplain": [
+        "**Format:** five fields (minute, hour, day of month, month, day of week) with `*`, "
+        "lists, ranges, steps and names (`MON-FRI`, `JAN`), or `@hourly`, `@daily`, "
+        "`@weekly`, `@monthly`, `@yearly`. A leading `CRON_TZ=Zone` is understood. Quartz "
+        "strings with seconds are refused with a hint.",
+        "**Day rule:** when both day of month and day of week are restricted, either one is "
+        "enough (`0 0 13 * 5` is the 13th and every Friday), as in Vixie cron.",
+        "**Daylight saving:** a run time the clocks skip is listed as skipped. Exit 1 when the "
+        "string matches no date (`0 0 31 2 *`).",
+    ],
+    "backfillplan": [
+        "**Ends:** a date (`2024-01-31`) or month (`2024-03`) as the end is included; a time "
+        "(`2024-02-01T00:00`) is where the range stops. Windows line up with the calendar "
+        "(weeks start on Monday) unless `--no-align`, and the first and last are cut to the "
+        "range and marked partial.",
+        "**Templates:** `{start}` and `{end}` (end not included), `{last}` (last day or "
+        "second included), `{partition}` (`2024-01-31`, `2024-W05`, `2024-01`, `2024-Q1`), "
+        "`{index}` and `{count}`; `{start:%Y%m%d}` picks another date format.",
+        "**Scripts:** `--as bash`, `powershell` or `cmd` writes a script that prints each "
+        "step and stops at the first failing command. Nothing is run by the tool itself.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "
