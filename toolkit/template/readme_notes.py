@@ -1076,6 +1076,43 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**CSV:** appended with a header when the file is new, one row per process per round, "
         "flushed each round so you can chart it while it runs. Command lines are not written.",
     ],
+    "webhookcatch": [
+        "**Safe default:** it listens on 127.0.0.1 only. Use `--host 0.0.0.0` (and open the "
+        "firewall) when the sender is another machine.",
+        "**Secrets:** values of `Authorization`, `Cookie`, API key, token and signature "
+        "headers, and of token-like query values, are replaced with `***` on screen and in "
+        "saved files.",
+        "**Answer:** every request gets `WEBHOOKCATCH_STATUS` (200) and `WEBHOOKCATCH_REPLY`; "
+        "use `--status 500` to test the sender's retries.",
+    ],
+    "mockapi": [
+        "**Layout:** `users.json` answers `GET /users`, `users/7.json` answers `GET /users/7`, "
+        "`users/_id.json` answers any `GET /users/<x>`, `users.POST.json` answers "
+        "`POST /users`, and `index.json` answers a folder's own path. Unknown paths get 404 "
+        "with the list of routes.",
+        '**Status and headers:** a fixture like `{"$mock": {"status": 409, "headers": '
+        '{"Retry-After": "5"}, "delay": 1, "body": {...}}}` controls its answer. POST answers '
+        "201 by default.",
+        "**Chaos:** `--delay 0.2-1.0` adds a random delay and `--error-rate 0.1` answers 10% "
+        "of requests with 500; `--seed` makes both repeatable. Paths cannot leave the folder.",
+    ],
+    "httpbench": [
+        "**Percentiles** use the nearest-rank method over successful round trips (any status "
+        "code); connection errors count as failures but not in latency.",
+        "**Pass limits:** by default any failed request (connection error or status 400 and "
+        "above) fails the run; `--max-errors 0.01` allows 1%. `--max-p95-ms` fails a slow run.",
+        "**Limits:** at most 100,000 requests and 200 workers, from one machine. Only test "
+        "services you own or are allowed to test.",
+    ],
+    "harreplay": [
+        "**Saving a HAR:** in Chrome or Edge DevTools, Network tab, right-click a request, "
+        "Save all as HAR with content. Firefox: the gear menu, Save All As HAR.",
+        "**What is sent:** the recorded method, URL, headers and body; pseudo-headers "
+        "(`:authority`), `Host`, `Content-Length` and `Accept-Encoding` are left for the "
+        "client to set. `--no-cookies` drops cookies and `-H` replaces a header.",
+        "**Secrets:** HAR files hold live cookies and tokens. They are hidden in the output, "
+        "but treat the file itself like a password and delete it when done.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

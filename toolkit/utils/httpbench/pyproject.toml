@@ -1,0 +1,17 @@
+[project]
+name = "kit-httpbench"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "HTTP bench"
+summary = "A small load test: N requests at a set concurrency, with p50, p95 and p99 latency, requests per second, status counts and errors, and optional pass limits."
+engine = "http"
+script = "httpbench.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "http", "performance", "testing"]

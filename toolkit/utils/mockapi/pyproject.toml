@@ -1,0 +1,17 @@
+[project]
+name = "kit-mockapi"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Mock API"
+summary = "Serves JSON fixtures from a folder as a fake REST API, with wildcard path segments, per-method files, delays and an error rate."
+engine = "http"
+script = "mockapi.py"
+kind = "utility"
+shape = "server"
+tags = ["utility", "http", "mock", "testing"]

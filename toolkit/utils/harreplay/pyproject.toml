@@ -1,0 +1,17 @@
+[project]
+name = "kit-harreplay"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "HAR replay"
+summary = "Replays a request saved from the browser's network tab (a HAR file), optionally against another host, and compares the status and size with the recording."
+engine = "http"
+script = "harreplay.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "http", "browser", "debugging"]

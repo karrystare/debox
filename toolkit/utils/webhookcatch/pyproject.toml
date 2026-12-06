@@ -1,0 +1,17 @@
+[project]
+name = "kit-webhookcatch"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Webhook catcher"
+summary = "A local receiver that prints every request it gets (method, path, headers with secrets hidden, body) and can save each one as a JSON file."
+engine = "http"
+script = "webhookcatch.py"
+kind = "utility"
+shape = "server"
+tags = ["utility", "http", "webhook", "testing"]

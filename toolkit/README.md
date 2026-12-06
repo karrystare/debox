@@ -321,8 +321,10 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `firewallmatrix` | Test every host and port row of a firewall request CSV from this machine and write a pass/fail CSV for the network team. | check |
 | `fixedwidth` | Turn a fixed-width mainframe or core-banking extract into CSV or Parquet from a layout file, with a rejects file. | oneshot |
 | `grantdiff` | Compare the grants of two users or roles, on one database or two. | check |
+| `harreplay` | Replays a request saved from the browser's network tab (a HAR file), optionally against another host, and compares the status and size with the recording. | check |
 | `hashverify` | Write a SHA-256 (or MD5, SHA-1, SHA-512) manifest for a folder, check files against one, or hash a single file. | oneshot |
 | `heartbeat` | Proves a host or job is alive: on an interval it rewrites a heartbeat file, pings a URL (healthchecks.io, Uptime Kuma push, any webhook) or updates a SQLite row. | server |
+| `httpbench` | A small load test: N requests at a set concurrency, with p50, p95 and p99 latency, requests per second, status counts and errors, and optional pass limits. | check |
 | `httptrace` | Make one HTTP(S) request and time each step (DNS, connect, proxy, TLS, first byte, download), following redirects, with headers shown and proxies honoured. | check |
 | `iamwhoami` | Who your credentials are on AWS, Azure and GCP (account, role, tenant, project) and a few read-only permission probes. | check |
 | `invalidobjects` | Oracle invalid objects with their compile errors, and a recompile script. | check |
@@ -340,6 +342,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `limits` | ulimits, open files per process against their limit, and inotify, file handle and ephemeral port limits with how much is in use. | oneshot |
 | `listener` | Answer telnet, nc, UDP and HTTP calls on chosen ports and log who connected. | server |
 | `loggrep` | Filters big logs by time window, level and regex, gzip, bz2 and xz included, keeping stack traces with the line they belong to. | oneshot |
+| `mockapi` | Serves JSON fixtures from a folder as a fake REST API, with wildcard path segments, per-method files, delays and an error rate. | server |
 | `netpath` | Ping, traceroute, path MTU, jitter and TCP connect times between this box and a target. | check |
 | `notify` | Sends one message to Slack, Teams, Telegram, email or a webhook from a shell script or a scheduler; one failing channel does not stop the others. | oneshot |
 | `ntpcheck` | Clock skew of this box against NTP servers; warns before Kerberos and TLS start failing. | check |
@@ -385,6 +388,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `uptimewatch` | Checks URLs and TCP ports on an interval and sends Slack, Teams, Telegram, email or webhook a message when one goes down, and again when it is back. | server |
 | `uuidulid` | Generate UUIDs of every version (1-8, nil, max) and ULIDs, and decode their version and time. | oneshot |
 | `vntext` | Convert TCVN3 (ABC) and VNI legacy Vietnamese text to Unicode, normalise to NFC or NFD, and strip diacritics for search keys. | oneshot |
+| `webhookcatch` | A local receiver that prints every request it gets (method, path, headers with secrets hidden, body) and can save each one as a JSON file. | server |
 | `whichall` | Every copy of a command on PATH with its version and real location, marking the one that runs. | oneshot |
 | `wsprobe` | Connect to a WebSocket URL (ws:// or wss://, through the proxy), send one message and print the reply with timings. | check |
 | `xmltable` | Turn repeating XML elements into CSV rows with simple path rules, streaming so large files fit. | oneshot |
