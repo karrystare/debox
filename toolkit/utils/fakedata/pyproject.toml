@@ -1,0 +1,17 @@
+[project]
+name = "kit-fakedata"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["pyyaml>=6,<7"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Fake data"
+summary = "Realistic test rows for a schema, Vietnamese or English: names, addresses, phones, emails, CCCD and tax codes that pass their checks, numbers, dates and choices, to CSV, JSON lines, JSON or SQL inserts."
+engine = "text"
+script = "fakedata.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "data", "testing", "vietnam"]

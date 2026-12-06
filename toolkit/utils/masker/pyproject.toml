@@ -1,0 +1,17 @@
+[project]
+name = "kit-masker"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["oracledb>=3.4,<27", "psycopg[binary]>=3.2,<4", "pymysql>=1.1,<2", "pymssql>=2.3,<3"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Masker"
+summary = "Copies a table with personal data masked: consistent tokens, deterministic fake names, phones, emails and CCCDs, partial masks, date shifts and number noise, to another database table or a CSV or JSON lines file."
+engine = "database"
+script = "masker.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "database", "data", "testing", "privacy", "vietnam"]

@@ -320,6 +320,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `epoch` | Converts timestamps between epoch seconds, millis, micros or nanos, ISO 8601 and local or any time zone, guessing the unit from the size. | oneshot |
 | `errorgroup` | Groups similar error lines into patterns, with counts, first and last seen and one full example each, so a thousand stack traces become a short list. | oneshot |
 | `explain` | Execution plan of a query from any supported database in one readable form, with full scans flagged. | check |
+| `fakedata` | Realistic test rows for a schema, Vietnamese or English: names, addresses, phones, emails, CCCD and tax codes that pass their checks, numbers, dates and choices, to CSV, JSON lines, JSON or SQL inserts. | oneshot |
 | `filecrypt` | Encrypt or decrypt a file with a passphrase (AES-256-GCM, scrypt) to send it over chat or email. | oneshot |
 | `fileql` | Run a SQL query over the CSV, Parquet, JSON and Excel files in a folder (each file is a view) and print or save the result. | oneshot |
 | `fileshare` | Serves a folder over HTTP on the LAN behind a password made fresh each run, read-only unless --upload, hiding dotfiles and refusing paths outside the folder. | server |
@@ -353,7 +354,9 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `linkcheck` | Crawls a site to a set depth and lists broken links (with the page they are on) and slow pages, staying on the start host and honouring robots.txt. | check |
 | `listener` | Answer telnet, nc, UDP and HTTP calls on chosen ports and log who connected. | server |
 | `llmping` | Checks an LLM API endpoint and key (OpenAI-compatible, Anthropic or Azure OpenAI): reachability, the model list, and one tiny call, with plain reasons for 401, 403, 404 and 429. | check |
+| `loadtable` | Bulk loads a CSV, Parquet or JSON lines file into a table on Oracle, PostgreSQL, MySQL, SQL Server or SQLite, in batches inside one transaction, creating the table from the file's types if asked. | check |
 | `loggrep` | Filters big logs by time window, level and regex, gzip, bz2 and xz included, keeping stack traces with the line they belong to. | oneshot |
+| `masker` | Copies a table with personal data masked: consistent tokens, deterministic fake names, phones, emails and CCCDs, partial masks, date shifts and number noise, to another database table or a CSV or JSON lines file. | check |
 | `mockapi` | Serves JSON fixtures from a folder as a fake REST API, with wildcard path segments, per-method files, delays and an error rate. | server |
 | `netpath` | Ping, traceroute, path MTU, jitter and TCP connect times between this box and a target. | check |
 | `notify` | Sends one message to Slack, Teams, Telegram, email or a webhook from a shell script or a scheduler; one failing channel does not stop the others. | oneshot |
@@ -396,6 +399,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `sqlrun` | Run a SQL script statement by statement with timings and results to CSV; rolls back unless told to commit. | check |
 | `sqltranslate` | Translate SQL between dialects, e.g. Oracle to PostgreSQL or Spark, and list what it could not. | oneshot |
 | `sshcheck` | SSH reachability, server banner, host key fingerprint, offered login methods and algorithms; optional login test. | check |
+| `subset` | Copies a small, referentially consistent slice of a database: rows from a start table plus every parent they reference (and children if asked), into another database or a folder of CSVs in load order. | check |
 | `sysinfo` | Print OS, CPU, memory, disks, network, Python, Java, ODBC, Oracle client, proxy and CA facts. | oneshot |
 | `tablechecksum` | Hash tables on a source and a target database (Oracle, PostgreSQL, MySQL, SQL Server, SQLite) to prove a migration copied every row, and name the rows that differ. | check |
 | `tcprelay` | Forward one local port to host:port and log every connection with bytes and duration, for bridging through a jump box. | server |

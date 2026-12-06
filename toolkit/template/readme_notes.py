@@ -1238,6 +1238,34 @@ UTIL_NOTES: dict[str, list[str]] = {
         "It warns with a count of each hidden character it removed; `--reveal` shows them in"
         " place as `<U+200B>` without changing anything.",
     ],
+    "fakedata": [
+        "People are consistent within a row: name, gender, birth date, email and CCCD belong to"
+        " one person, and the CCCD carries that person's gender, century and birth year. Tax"
+        " codes carry a valid check digit.",
+        "Emails use example domains and English phones use 555 numbers, so nothing can reach a"
+        " real person. CSV files get a BOM so Excel shows Vietnamese correctly (`--no-bom` to"
+        " drop it).",
+    ],
+    "loadtable": [
+        "Batches go in one transaction: a refused batch rolls everything back and names the"
+        " rows. A table made by `--create` stays, because most databases commit DDL at once.",
+        "`--create` sizes text columns at twice the longest value in the file (at least 50), so"
+        " check the CREATE statement with `--dry-run` before loading real volumes.",
+    ],
+    "masker": [
+        "Masking is deterministic for one `MASKER_KEY`: the same input always gives the same"
+        " output, so masked keys still join across tables and runs. Keep the key secret; anyone"
+        " with it can test guesses against tokens.",
+        "`--auto` reads column names (email, phone, cccd, ho_ten, dia_chi, ngay_sinh, luong, ...)"
+        " and always shows its plan; check it with `--dry-run`, because a column it does not"
+        " recognise is kept as it is.",
+    ],
+    "subset": [
+        "Parents of every row come along, up to the top; parents never fan out to their other"
+        " children, so the slice stays small. `--children N` adds child rows down N levels.",
+        "The target's tables must already exist. Rows go in parent-first order in one"
+        " transaction; a foreign key cycle needs the target to defer its checks.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "
