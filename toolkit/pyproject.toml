@@ -43,6 +43,9 @@ utils = [
     "azure-identity>=1.17,<2",
     "google-auth>=2.30,<3",
     "requests>=2.31,<3",
+    "google-cloud-storage>=2.14,<4",
+    "azure-storage-blob>=12.19,<13",
+    "kubernetes>=31,<38",
 ]
 
 [build-system]

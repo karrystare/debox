@@ -501,8 +501,9 @@ def run(
 
 from collections import defaultdict  # noqa: E402
 
-# --- s3 block (copied in s3du, s3synccheck, objectfind and bucketaudit; keep the copies alike) ---
-# The settings use the S3_ names of the s3 connection check, so one .env serves all of them.
+# --- s3 block (copied in s3du, s3synccheck, objectfind, bucketaudit, presign; keep alike) ---
+# The settings use the S3_ names of the s3 connection check, so one .env serves all of them
+# (presign, which signs for three clouds, reads them as PRESIGN_S3_...).
 S3_RULES = (
     (r"InvalidAccessKeyId|InvalidClientTokenId|SignatureDoesNotMatch|ExpiredToken|"
      r"RequestExpired|InvalidToken", "LOGIN_FAILED", EXIT_REFUSED,
@@ -527,27 +528,31 @@ UNITS = {"": 1, "B": 1, "K": 1024, "KB": 1024, "M": 1024**2, "MB": 1024**2, "G":
          "GB": 1024**3, "T": 1024**4, "TB": 1024**4}  # fmt: skip
 
 
-def s3_client(env: Env) -> Any:
+def s3_client(env: Env, prefix: str = "S3") -> Any:
+    """A boto3 S3 client from the <prefix>_ACCESS_KEY_ID, ... settings."""
     boto3, config_module = need("boto3"), need("botocore.config")
-    key, secret = env.get("S3_ACCESS_KEY_ID"), env.secret("S3_SECRET_ACCESS_KEY")
+    key, secret = env.get(f"{prefix}_ACCESS_KEY_ID"), env.secret(f"{prefix}_SECRET_ACCESS_KEY")
     if bool(key) != bool(secret):
-        raise bad_input("MISSING_SETTING", "Set both S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY.")
-    endpoint = env.get("S3_ENDPOINT")
+        raise bad_input(
+            "MISSING_SETTING", f"Set both {prefix}_ACCESS_KEY_ID and {prefix}_SECRET_ACCESS_KEY."
+        )
+    endpoint = env.get(f"{prefix}_ENDPOINT")
     if endpoint and not re.match(r"https?://[^/]+", endpoint, re.IGNORECASE):
-        raise bad_input("BAD_SETTING", "S3_ENDPOINT must look like https://host:9000.")
-    session_args: dict[str, Any] = {"region_name": env.get("S3_REGION")}
+        raise bad_input("BAD_SETTING", f"{prefix}_ENDPOINT must look like https://host:9000.")
+    session_args: dict[str, Any] = {"region_name": env.get(f"{prefix}_REGION")}
     if key:
         session_args.update(aws_access_key_id=key, aws_secret_access_key=secret,
-                            aws_session_token=env.secret("S3_SESSION_TOKEN"))  # fmt: skip
+                            aws_session_token=env.secret(f"{prefix}_SESSION_TOKEN"))  # fmt: skip
     else:
-        session_args["profile_name"] = env.get("S3_PROFILE")
-    timeout = env.seconds("S3_TIMEOUT", 15.0)
-    path_style = env.boolean("S3_PATH_STYLE", bool(endpoint))
+        session_args["profile_name"] = env.get(f"{prefix}_PROFILE")
+    timeout = env.seconds(f"{prefix}_TIMEOUT", 15.0)
+    path_style = env.boolean(f"{prefix}_PATH_STYLE", bool(endpoint))
     config = config_module.Config(
         connect_timeout=timeout, read_timeout=timeout, user_agent_extra="debox-kit",
+        signature_version="s3v4",
         retries={"max_attempts": 3, "mode": "standard"},
         s3={"addressing_style": "path" if path_style else "auto"})  # fmt: skip
-    ca = env.path("S3_CA", must_exist=True)
+    ca = env.path(f"{prefix}_CA", must_exist=True)
     session = boto3.Session(**session_args)
     return session.client("s3", endpoint_url=endpoint or None, config=config,
                           verify=str(ca) if ca else None)  # fmt: skip

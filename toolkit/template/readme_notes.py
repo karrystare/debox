@@ -877,6 +877,51 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**Exit codes:** with no cloud named, clouds without credentials are skipped and the "
         "run fails only when none answer; a named cloud's failure is the exit code.",
     ],
+    "registrycheck": [
+        "**What it checks:** the tag (or digest) exists, which platforms it is built for, the "
+        "size and build date of the chosen platform (default `linux/amd64`), and that the "
+        "first layer can really be fetched, so `docker pull` will work. `--tags` lists the "
+        "repository's tags in natural order.",
+        "**Login:** `REGISTRYCHECK_USER` and `_PASSWORD`, or the entry for that registry in "
+        "`~/.docker/config.json`. Credential helpers (`credsStore`) are not run; you get a "
+        "warning and an anonymous check. Docker Hub, GHCR, ECR, ACR, GAR, Harbor and "
+        "`registry:2` all use the same token flow.",
+        "**Plain HTTP:** only for `localhost` and `127.0.0.1`, or with "
+        "`REGISTRYCHECK_PLAIN_HTTP=1`.",
+    ],
+    "presign": [
+        "**Clouds:** `s3://` (AWS and S3-compatible storage, SigV4), `gs://` (V4 signed URL) "
+        "and `az://` or the blob URL (SAS). The settings are all `PRESIGN_...`, one block per "
+        "cloud. Upload links are made with `--put`; a download link is fetched once (the first "
+        "byte only) before it is shown, and `--no-try` skips that.",
+        "**Signing without a key:** GCS signs through the IAM API when the login has no "
+        "private key (`PRESIGN_GCS_SIGNER`, needs Service Account Token Creator). Azure uses a "
+        "user delegation key from the Entra login when no account key is set.",
+        "**The link is a credential:** anyone who has it can use it until it expires, and "
+        "seven days is the most any of the three allows. A link signed with temporary AWS "
+        "credentials carries the session token and dies with the session.",
+    ],
+    "costpeek": [
+        "**Sources:** AWS Cost Explorer (`ce:GetCostAndUsage`, USD 0.01 per request, about one "
+        "request per run), Azure Cost Management query API on `COSTPEEK_AZURE_SCOPE` (Cost "
+        "Management Reader), and the GCP billing export in BigQuery (`COSTPEEK_GCP_TABLE`; the "
+        "query is billed to `COSTPEEK_GCP_PROJECT` and scans the export).",
+        "**Numbers:** AWS unblended cost, Azure actual cost, GCP cost plus credits. Cost data "
+        "lags by up to a day, so today's figure is incomplete.",
+        "**Estimate and budget:** for this month the estimate is a straight line (spend so "
+        "far / days so far x days in the month). `--budget` judges the estimate when there is "
+        "one, otherwise the period's total.",
+    ],
+    "k8speek": [
+        "**Problems (exit 1):** pods failed, unschedulable, waiting in CrashLoopBackOff, "
+        "ImagePullBackOff and similar, OOM-killed, at or above `--restarts`, or running but "
+        "not ready; deployments with fewer ready replicas than wanted; nodes not Ready, "
+        "cordoned or under memory, disk or PID pressure.",
+        "**Warning events** of the last `--since` are listed but do not fail the run.",
+        "**Access:** the kubeconfig's current context (or `--context`), or the pod's service "
+        "account inside a cluster. Listing every namespace needs cluster-wide `list` on pods, "
+        "deployments and events; nodes are skipped with a warning when they cannot be listed.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

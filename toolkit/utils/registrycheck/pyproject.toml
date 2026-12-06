@@ -1,0 +1,17 @@
+[project]
+name = "kit-registrycheck"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Registry check"
+summary = "An image's digest, platforms, size and tags in a container registry (Docker Hub, GHCR, ECR, ACR, Harbor ...), and whether you can pull it. Read-only."
+engine = "registry"
+script = "registrycheck.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "cloud", "containers"]

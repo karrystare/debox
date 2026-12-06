@@ -1,0 +1,17 @@
+[project]
+name = "kit-presign"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["boto3>=1.35,<2", "google-cloud-storage>=2.14,<4", "azure-storage-blob>=12.19,<13", "azure-identity>=1.17,<2"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Presigned links"
+summary = "Makes a time-limited download or upload link for one object in S3, Google Cloud Storage or Azure Blob, and tries the download link before it hands it over."
+engine = "cloud"
+script = "presign.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "cloud", "storage", "s3", "gcs", "azure"]

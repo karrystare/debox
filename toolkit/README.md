@@ -302,6 +302,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `certgen` | Make a key plus a self-signed certificate, a CSR, a local CA or a certificate signed by it. | oneshot |
 | `charsetcheck` | Database and client character sets, and a Vietnamese text round trip to catch mojibake. | check |
 | `convert` | Convert between CSV, Parquet, JSON, JSONL, Excel and Arrow, with the format taken from the file names. | oneshot |
+| `costpeek` | Cloud spend for a period from AWS Cost Explorer, Azure Cost Management or the GCP billing export, split by service, account, region or tag, with a month-end estimate and a budget check. Read-only. | oneshot |
 | `cronexplain` | A cron string in words and its next run times in your time zone, with daylight-saving gaps named. | oneshot |
 | `csvdoctor` | Detect a CSV's encoding, BOM, delimiter and quoting, list broken rows, and write a repaired UTF-8 copy. | oneshot |
 | `dataprofile` | Per-column statistics for CSV, Parquet, JSON or Excel: nulls, distinct counts, min/max, top values and pattern shapes like 999-AAA. | oneshot |
@@ -322,6 +323,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `invalidobjects` | Oracle invalid objects with their compile errors, and a recompile script. | check |
 | `jsonflatten` | Flatten nested JSON or JSON Lines into a CSV table, with arrays exploded into rows. | oneshot |
 | `jwtdecode` | Decode a JWT: header, claims, expiry in local time, and the signature when a key is given. | oneshot |
+| `k8speek` | Pods that are not ready, crash-looping or restarting, deployments short of replicas, unhealthy nodes and recent warning events, in one namespace or all. Read-only. | check |
 | `kafkalag` | Consumer group lag per partition, who owns each partition, and a threshold to fail on. Read-only. | check |
 | `kafkaproduce` | Send test messages from a file or the command line, with keys, headers and partition, confirmed by the brokers. | check |
 | `kafkatail` | Print messages from a Kafka topic from an offset, a time or the last N, filtered, with JSON and Schema Registry Avro decoded. Read-only. | check |
@@ -339,8 +341,10 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `peek` | Show the schema, row count, empty values and first rows of a CSV, Parquet, JSON or Excel file. | oneshot |
 | `piiscan` | Flag columns that look like e-mails, Vietnamese phone, CCCD/CMND or tax numbers, or payment cards, with masked examples. | oneshot |
 | `portscan` | Check many host:port pairs in parallel and say which are open, refused or filtered. | check |
+| `presign` | Makes a time-limited download or upload link for one object in S3, Google Cloud Storage or Azure Blob, and tries the download link before it hands it over. | oneshot |
 | `proxycheck` | Show which proxy a URL takes (HTTP_PROXY, NO_PROXY), try it direct and through the proxy, and print the egress IP of each path. | check |
 | `queuedepth` | Messages waiting, in flight and consumers per queue on RabbitMQ, ActiveMQ Classic, Artemis or Amazon SQS, with thresholds to fail on. Read-only. | check |
+| `registrycheck` | An image's digest, platforms, size and tags in a container registry (Docker Hub, GHCR, ECR, ACR, Harbor ...), and whether you can pull it. Read-only. | check |
 | `rowcountcompare` | Row counts per table between a source and a target database, with the difference. | check |
 | `s3du` | Size and object count per bucket and folder, with old versions and storage classes. Works with AWS and S3-compatible storage. Read-only. | check |
 | `s3synccheck` | Compares a local folder with a bucket prefix by size and MD5 (multipart ETags too): missing, extra and different files. Read-only. | check |

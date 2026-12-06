@@ -672,6 +672,36 @@ jobs:
         run: |
           bash "$RUNNER_TEMP/live.sh" azureblob 0 --all
           AZBLOB_CONTAINER=missing bash "$RUNNER_TEMP/live.sh" azureblob 2
+      - name: presign (SeaweedFS and Azurite)
+        env:
+          PRESIGN_S3_ENDPOINT: http://127.0.0.1:8333
+          PRESIGN_S3_REGION: us-east-1
+          PRESIGN_S3_ACCESS_KEY_ID: kitadmin
+          PRESIGN_S3_SECRET_ACCESS_KEY: "kitS3 pw1"
+          # Azurite's published, well-known development account key.
+          PRESIGN_AZURE_ACCOUNT_URL: http://127.0.0.1:10000/devstoreaccount1
+          PRESIGN_AZURE_KEY: "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw=="
+        run: |
+          live="$RUNNER_TEMP/live.sh"
+          (cd "$RUNNER_TEMP" && uv run -q --with azure-storage-blob python -) <<'EOF'
+          import os
+          from azure.storage.blob import BlobServiceClient
+          service = BlobServiceClient(os.environ["PRESIGN_AZURE_ACCOUNT_URL"], credential={
+              "account_name": "devstoreaccount1", "account_key": os.environ["PRESIGN_AZURE_KEY"]})
+          service.create_container("kitlinks").upload_blob("report.csv", b"a,b\n1,2\n")
+          EOF
+          bash "$live" presign 0 s3://kitdu/sync/2026/a.csv --expires 10m
+          bash "$live" presign 2 s3://kitdu/missing.csv
+          PRESIGN_S3_SECRET_ACCESS_KEY=wrong bash "$live" presign 3 s3://kitdu/sync/2026/a.csv
+          bash "$live" presign 0 az://kitlinks/report.csv
+          bash "$live" presign 2 az://kitlinks/missing.csv
+          # An upload link works with plain curl.
+          dir="$RUNNER_TEMP/presign" && mkdir -p "$dir" && cp -r toolkit/utils/presign/. "$dir"
+          url=$(cd "$dir" && uv run -q presign.py s3://kitdu/up/new.txt --put --json \
+            | python3 -c "import json, sys; print(json.load(sys.stdin)['result']['url'])")
+          printf 'uploaded' > "$RUNNER_TEMP/new.txt"
+          curl -sf -X PUT -T "$RUNNER_TEMP/new.txt" "$url"
+          bash "$live" presign 0 s3://kitdu/up/new.txt
       - name: GCS (fake-gcs-server)
         env:
           GCS_ENDPOINT: http://127.0.0.1:4443
@@ -852,6 +882,27 @@ jobs:
           bash "$RUNNER_TEMP/live.sh" airflowstatus 2 no_such_dag
           AIRFLOW_PASSWORD=wrong bash "$RUNNER_TEMP/live.sh" airflowstatus 3
           docker rm -f airflow > /dev/null
+      - name: registrycheck (registry:2 with a login)
+        run: |
+          live="$RUNNER_TEMP/live.sh"
+          mkdir -p "$RUNNER_TEMP/auth"
+          docker run --rm --entrypoint htpasswd httpd:2 -Bbn kit "kitReg-pw1" \
+            > "$RUNNER_TEMP/auth/htpasswd"
+          docker run -d -p 5000:5000 -v "$RUNNER_TEMP/auth:/auth" \
+            -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=kit \
+            -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:2
+          sleep 3
+          echo "kitReg-pw1" | docker login localhost:5000 -u kit --password-stdin
+          docker pull -q busybox:1.37
+          docker tag busybox:1.37 localhost:5000/kit/busybox:1.37
+          docker push -q localhost:5000/kit/busybox:1.37
+          docker logout localhost:5000
+          export REGISTRYCHECK_USER=kit REGISTRYCHECK_PASSWORD="kitReg-pw1"
+          bash "$live" registrycheck 0 localhost:5000/kit/busybox:1.37 --tags
+          bash "$live" registrycheck 2 localhost:5000/kit/busybox:9.9
+          REGISTRYCHECK_PASSWORD=wrong bash "$live" registrycheck 3 localhost:5000/kit/busybox:1.37
+          REGISTRYCHECK_USER= REGISTRYCHECK_PASSWORD= bash "$live" registrycheck 0 alpine:3.20 \
+            --platform linux/arm64
   messaging:
     name: Toolkit live checks (messaging and caches)
     needs: changes
@@ -1281,3 +1332,24 @@ jobs:
           FLINK_SQL_GATEWAY_URL=http://127.0.0.1:8083 FLINK_SQL_TEST=1 \
             bash "$RUNNER_TEMP/live.sh" flink 0 --all
           FLINK_URL=http://127.0.0.1:8083 bash "$RUNNER_TEMP/live.sh" flink 2
+      - name: k8speek (kind)
+        run: |
+          live="$RUNNER_TEMP/live.sh"
+          if ! command -v kind > /dev/null; then
+            curl -sfLo "$RUNNER_TEMP/kind" https://kind.sigs.k8s.io/dl/v0.29.0/kind-linux-amd64
+            chmod +x "$RUNNER_TEMP/kind" && sudo mv "$RUNNER_TEMP/kind" /usr/local/bin/kind
+          fi
+          kind create cluster --name kit --wait 180s
+          kubectl -n kube-system wait --for=condition=Ready pods --all --timeout=180s
+          bash "$live" k8speek 0 -n kube-system
+          kubectl create namespace broken
+          kubectl -n broken create deployment nope --image=127.0.0.1:1/none:0
+          for i in $(seq 1 30); do
+            kubectl -n broken get pods -o jsonpath='{..waiting.reason}' | grep -q Err && break
+            sleep 4
+          done
+          bash "$live" k8speek 1 -n broken
+          bash "$live" k8speek 2 -n kube-system --context nope
+          kubectl config set-credentials bad --token=wrong-token
+          kubectl config set-context bad --cluster=kind-kit --user=bad
+          bash "$live" k8speek 3 -n kube-system --context bad

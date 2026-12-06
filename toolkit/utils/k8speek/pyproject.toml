@@ -1,0 +1,17 @@
+[project]
+name = "kit-k8speek"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["kubernetes>=31,<38"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Kubernetes peek"
+summary = "Pods that are not ready, crash-looping or restarting, deployments short of replicas, unhealthy nodes and recent warning events, in one namespace or all. Read-only."
+engine = "kubernetes"
+script = "k8speek.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "kubernetes", "containers", "monitoring"]
