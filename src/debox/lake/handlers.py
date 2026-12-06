@@ -328,11 +328,11 @@ class DropHandler(LakeHandler):
         return Outcome(report={"table": ref.name, "trash_id": trash_id})
 
 
-class CheckHandler(LakeHandler):
-    """Read-only health check: what in a lake is not a readable, well-named Delta table, and
+class DoctorHandler(LakeHandler):
+    """Read-only health report: what in a lake is not a readable, well-named Delta table, and
     whether ``lake.toml`` still matches the scope record."""
 
-    name = "lake.check"
+    name = "lake.doctor"
     accepts = frozenset({"lake"})
 
     def run(self, params):
@@ -347,7 +347,7 @@ class CheckHandler(LakeHandler):
             tables = 0
             for entry in sorted(scope.root.iterdir()):
                 where = f"{scope.name}/{entry.name}"
-                if entry.name == LAKE_TOML or entry.name in OS_LITTER:
+                if entry.name in (LAKE_TOML, core.TABLES_TOML) or entry.name in OS_LITTER:
                     continue
                 if not (entry / core.DELTA_LOG).is_dir():
                     found.append(Issue("STRAY_ENTRY", f"{where} is not a Delta table."))
@@ -395,7 +395,7 @@ HANDLERS = (
     SqlHandler,
     RefreshHandler,
     DropHandler,
-    CheckHandler,
+    DoctorHandler,
 )
 
 

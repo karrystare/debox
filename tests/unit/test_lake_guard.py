@@ -1,5 +1,5 @@
 """Lakes change only through Datasets: every storage write path into a lake is refused,
-lake.drop removes a table (restorable), and lake.check reports what isn't a table."""
+lake.drop removes a table (restorable), and lake.doctor reports what isn't a table."""
 
 from __future__ import annotations
 
@@ -93,14 +93,14 @@ def test_drop_seen_by_the_session(home, run):
             ds.sql("SELECT * FROM sales.orders")
 
 
-def test_check_reports_what_is_not_a_table(run, home):
+def test_doctor_reports_what_is_not_a_table(run, home):
     lake = home / "files" / "work" / "sales"
     (lake / "notes.txt").write_text("x", encoding="utf-8")
     (lake / "empty").mkdir()
     (lake / "broken" / "_delta_log").mkdir(parents=True)
     (lake / "Bad Name" / "_delta_log").mkdir(parents=True)
     (lake / "lake.toml").write_text('alias = "other"\n', encoding="utf-8")
-    out = ok(run("lake.check"))
+    out = ok(run("lake.doctor"))
     codes = sorted(w.code for w in out.result.warnings)
     assert codes == ["BAD_TABLE", "BAD_TABLE_NAME", "LAKE_TOML_DRIFT", "STRAY_ENTRY", "STRAY_ENTRY"]
     assert out.report["lakes"] == [
@@ -108,16 +108,16 @@ def test_check_reports_what_is_not_a_table(run, home):
     ]
 
 
-def test_check_clean_lake(run):
-    out = ok(run("lake.check", lake="sales"))
+def test_doctor_clean_lake(run):
+    out = ok(run("lake.doctor", lake="sales"))
     assert out.result.warnings == () and out.report["lakes"][0]["issues"] == 0
 
 
-def test_cli_drop_and_check(run, home, monkeypatch, capsys):
+def test_cli_drop_and_doctor(run, home, monkeypatch, capsys):
     from debox.cli import main
 
     monkeypatch.setenv("DEBOX_HOME", str(home))
-    assert main(["lake", "check"]) == 0
+    assert main(["lake", "doctor"]) == 0
     assert main(["lake", "drop", "sales.orders"]) == 0
     assert "trash" in capsys.readouterr().out
 
@@ -139,7 +139,12 @@ def test_restore_never_puts_a_scope_inside_a_lake(run, home):
     assert not (home / "files" / "a" / "b").exists()
 
 
-def test_check_ignores_os_litter_and_refuses_unknown_lake(run, home):
+def test_doctor_ignores_os_litter_and_refuses_unknown_lake(run, home):
     (home / "files" / "work" / "sales" / ".DS_Store").write_bytes(b"x")
-    assert ok(run("lake.check")).result.warnings == ()
-    assert code(run("lake.check", lake="nope")) == "LAKE_NOT_FOUND"
+    assert ok(run("lake.doctor")).result.warnings == ()
+    assert code(run("lake.doctor", lake="nope")) == "LAKE_NOT_FOUND"
+
+
+def test_doctor_accepts_tables_toml(run, home):
+    (home / "files" / "work" / "sales" / "tables.toml").write_text("", encoding="utf-8")
+    assert ok(run("lake.doctor")).result.warnings == ()

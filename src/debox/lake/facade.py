@@ -71,9 +71,9 @@ class Datasets:
         """Move a table to the storage trash; ``storage restore TRASH_ID`` brings it back."""
         return Item({"kind": "table", "name": table, **self._call("lake.drop", table=table).report})
 
-    def check(self, *, lake: str | None = None) -> Rows:
+    def doctor(self, *, lake: str | None = None) -> Rows:
         """Problems found in the lakes, one row each (empty: every lake is healthy)."""
-        out = self._call("lake.check", lake=lake)
+        out = self._call("lake.doctor", lake=lake)
         return Rows({"code": w.code, "message": w.message} for w in out.result.warnings)
 
     def refresh(self) -> list[str]:

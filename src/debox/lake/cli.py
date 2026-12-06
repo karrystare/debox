@@ -60,9 +60,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     drop.add_argument("table", help="LAKE.TABLE")
     drop.set_defaults(build=lambda a: ("lake.drop", {"table": a.table}))
 
-    check = _command(commands, "check", "report what in a lake is not a healthy Delta table")
-    check.add_argument("--lake", help="only this lake (its alias)")
-    check.set_defaults(build=lambda a: ("lake.check", _drop_none(lake=a.lake)))
+    doctor = _command(commands, "doctor", "report what in a lake is not a healthy Delta table")
+    doctor.add_argument("--lake", help="only this lake (its alias)")
+    doctor.set_defaults(build=lambda a: ("lake.doctor", _drop_none(lake=a.lake)))
 
 
 def register_notebook(subparsers: argparse._SubParsersAction) -> None:

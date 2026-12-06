@@ -20,6 +20,7 @@ CLASSIFICATION_KEY = b"debox.classification"
 RUN_ID_KEY = "debox.run_id"
 LEVELS = ("public", "internal", "confidential", "restricted")
 DELTA_LOG = "_delta_log"
+TABLES_TOML = "tables.toml"  # contracts file, owned by the user
 
 
 @dataclass(frozen=True)

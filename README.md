@@ -104,7 +104,7 @@ changes only through Datasets (`ds.write`, `ds.drop`): storage commands that wou
 one (`mkdir`, `move` in or out, deleting or restoring a path, fetch/api/load outputs,
 `file.unpack`, a SQLite `scope:` path) fail with `LAKE_READ_ONLY`. Deleting or renaming the
 whole lake still works. `debox lake drop sales.orders` moves a table to the storage trash
-(`storage restore TRASH_ID` brings it back, while its lake still exists), and `debox lake check [--lake ALIAS]` reports
+(`storage restore TRASH_ID` brings it back, while its lake still exists), and `debox lake doctor [--lake ALIAS]` reports
 anything that isn't a healthy table: stray files or folders (`STRAY_ENTRY`), unreadable tables
 (`BAD_TABLE`), bad names (`BAD_TABLE_NAME`) and a `lake.toml` out of step (`LAKE_TOML_DRIFT`). Each lake has an alias,
 its schema name in DuckDB, which defaults to the last segment of the scope name (`work/2026.q3`
