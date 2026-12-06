@@ -12,58 +12,12 @@ from collections.abc import Mapping
 from typing import Any
 
 from debox.datasets.quality import connect
+from debox.lake.rules import compatible, family
 
 from . import dsl
 from .store import MappingStore
 
 SAMPLE = 20
-# source family -> target families it converts to without an explicit cast
-WIDENS = {
-    "integer": {"decimal", "float"},
-    "decimal": {"float"},
-    "date": {"timestamp"},
-}
-
-
-def family(type_name: Any) -> str:
-    t = str(type_name or "").lower()
-    for prefix, fam in (
-        ("bool", "boolean"),
-        ("int", "integer"),
-        ("uint", "integer"),
-        ("bigint", "integer"),
-        ("smallint", "integer"),
-        ("tinyint", "integer"),
-        ("decimal", "decimal"),
-        ("numeric", "decimal"),
-        ("number", "decimal"),
-        ("float", "float"),
-        ("double", "float"),
-        ("real", "float"),
-        ("halffloat", "float"),
-        ("string", "string"),
-        ("large_string", "string"),
-        ("utf8", "string"),
-        ("varchar", "string"),
-        ("char", "string"),
-        ("text", "string"),
-        ("date", "date"),
-        ("timestamp", "timestamp"),
-        ("binary", "binary"),
-        ("large_binary", "binary"),
-        ("bytea", "binary"),
-    ):
-        if t.startswith(prefix):
-            return fam
-    return "other"
-
-
-def compatible(source: str, target: str) -> bool:
-    if "other" in (source, target) or source == target:
-        return True
-    if target == "string":
-        return source != "binary"
-    return target in WIDENS.get(source, set())
 
 
 def validate(store: MappingStore, revision: Mapping[str, Any], *, strict: bool) -> list[dict]:

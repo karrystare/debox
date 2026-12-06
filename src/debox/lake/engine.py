@@ -8,6 +8,8 @@ built-in ``duckdb`` scope is attached only when a ``scratch`` query asks for it.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +77,17 @@ class LakeEngine:
     def refresh_table(self, ref: core.TableRef) -> None:
         if self._con is not None and self.home is not None:
             self._view(ref)
+
+    @contextmanager
+    def temp_view(self, name: str, delta: Any) -> Iterator[None]:
+        """One Delta table version as a view called ``name`` on the session connection, for
+        the length of the block (``lake.profile`` and ``lake.check`` read versions this way)."""
+        con = self._con
+        con.register(name, delta.to_pyarrow_dataset())
+        try:
+            yield
+        finally:
+            con.unregister(name)
 
     def attach_scratch(self, *, write: bool) -> bool:
         """Attach the scratch file, read-write for ``scratch`` queries (held for the session)

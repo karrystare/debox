@@ -677,7 +677,7 @@ def send_smtp(ctx: Ctx, mail: Mail, message: EmailMessage, timeout: float) -> di
         raise UtilError(
             "TLS_FAILED",
             EXIT_FAILED,
-            f"TLS failed at {stage} ({getattr(exc, "reason", None) or type(exc).__name__}).",
+            f"TLS failed at {stage} ({getattr(exc, 'reason', None) or type(exc).__name__}).",
             "Check MAILSEND_TLS, the port and MAILSEND_CA.",
         ) from None
     except smtplib.SMTPNotSupportedError:

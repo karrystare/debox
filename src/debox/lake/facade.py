@@ -71,10 +71,28 @@ class Datasets:
         """Move a table to the storage trash; ``storage restore TRASH_ID`` brings it back."""
         return Item({"kind": "table", "name": table, **self._call("lake.drop", table=table).report})
 
-    def check(self, *, lake: str | None = None) -> Rows:
+    def doctor(self, *, lake: str | None = None) -> Rows:
         """Problems found in the lakes, one row each (empty: every lake is healthy)."""
-        out = self._call("lake.check", lake=lake)
+        out = self._call("lake.doctor", lake=lake)
         return Rows({"code": w.code, "message": w.message} for w in out.result.warnings)
+
+    def profile(self, table: str, *, version: int | None = None) -> Rows:
+        """One row per column (DuckDB SUMMARIZE), of the table at ``version`` (default latest)."""
+        return Rows(self._call("lake.profile", table=table, version=version).report["columns"])
+
+    def check(self, table: str, rules: Any, *, version: int | None = None) -> Rows:
+        """One row per rule verdict; failing error-level rules are in the rows, not raised."""
+        out = self._dispatcher.dispatch(
+            "lake.check",
+            {"table": table, "rules": rules, "version": version}
+            if version is not None
+            else {"table": table, "rules": rules},
+        )
+        if out.report is None or "rules" not in out.report:
+            from debox.workbench.facade import OperationError
+
+            raise OperationError(out.result)
+        return Rows(out.report["rules"])
 
     def refresh(self) -> list[str]:
         return list(self._call("lake.refresh").report["tables"])

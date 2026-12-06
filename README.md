@@ -104,7 +104,7 @@ changes only through Datasets (`ds.write`, `ds.drop`): storage commands that wou
 one (`mkdir`, `move` in or out, deleting or restoring a path, fetch/api/load outputs,
 `file.unpack`, a SQLite `scope:` path) fail with `LAKE_READ_ONLY`. Deleting or renaming the
 whole lake still works. `debox lake drop sales.orders` moves a table to the storage trash
-(`storage restore TRASH_ID` brings it back, while its lake still exists), and `debox lake check [--lake ALIAS]` reports
+(`storage restore TRASH_ID` brings it back, while its lake still exists), and `debox lake doctor [--lake ALIAS]` reports
 anything that isn't a healthy table: stray files or folders (`STRAY_ENTRY`), unreadable tables
 (`BAD_TABLE`), bad names (`BAD_TABLE_NAME`) and a `lake.toml` out of step (`LAKE_TOML_DRIFT`). Each lake has an alias,
 its schema name in DuckDB, which defaults to the last segment of the scope name (`work/2026.q3`
@@ -146,6 +146,15 @@ appending data with other columns is refused (`SCHEMA_MISMATCH`; `mode="overwrit
 the table, columns included, and older versions stay readable), and data read from a
 stricter lake can't be written into a less strict one without `allow_classification`.
 Arrow data stays in the process: run history records names, versions and counts only.
+
+`debox lake profile sales.orders [--version N]` summarizes every column (DuckDB `SUMMARIZE`);
+`debox lake check sales.orders --rules '[{"type": "unique", "columns": ["id"]}]'` (or
+`--rules-file rules.toml`, `[[rules]]` tables) runs the same rules as `dataset check`
+(plus `row_count`, `columns`, `expect`) over the table at `--version`, exits 5 when an
+error-level rule fails and warns (`RULE_WARNING`) for failed `level = "warn"` rules; a
+`relationship` rule's `to` is another lake table (`crm.customer`). From Python,
+`ds.profile("sales.orders")` and `ds.check("sales.orders", rules)` return one row per column or rule
+(failed rules are rows, not exceptions).
 
 `debox lake sql "SELECT * FROM sales.orders o JOIN crm.customer c USING (id)"` queries every
 lake table at once: each lake is a DuckDB schema named by its alias. One DuckDB connection
