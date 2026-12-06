@@ -31,28 +31,17 @@ Any failed rule makes the result ``failed`` with category ``quality`` (exit code
 from __future__ import annotations
 
 import os
-import tomllib
-from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from debox.contracts import ErrorCategory, Issue, Status
+from debox.lake.rules import RULES, evaluate, load_rules, violations  # noqa: F401
 from debox.runtime import HandlerError, Outcome
-from debox.storage.scope import parse_age
 
 from .registry import DatasetIndex
 
 SAMPLE_ROWS = 20
-RULES = {
-    "not_null": ({"column"}, set()),
-    "unique": ({"columns"}, set()),
-    "accepted_values": ({"column", "values"}, set()),
-    "range": ({"column"}, {"min", "max"}),
-    "relationship": ({"column", "to", "to_column"}, set()),
-    "freshness": ({"column", "max_age"}, set()),
-    "sql": ({"sql"}, set()),
-}
 
 
 def connect(directories: list[Path]):
@@ -111,79 +100,6 @@ def profile(index: DatasetIndex, ref: str) -> Outcome:
     )
 
 
-def load_rules(params: Mapping[str, Any]) -> list[dict[str, Any]]:
-    if ("rules" in params) == ("rules_file" in params):
-        raise _invalid("MISSING_PARAMS", "Give exactly one of rules or rules_file.")
-    if "rules_file" in params:
-        path = Path(str(params["rules_file"])).expanduser()
-        try:
-            rules = tomllib.loads(path.read_text(encoding="utf-8")).get("rules", [])
-        except (OSError, tomllib.TOMLDecodeError) as exc:
-            raise _invalid("RULES_UNREADABLE", f"{path.name}: {type(exc).__name__}") from exc
-    else:
-        rules = params["rules"]
-    if not isinstance(rules, list) or not rules or not all(isinstance(r, Mapping) for r in rules):
-        raise _invalid("INVALID_RULES", "rules must be a non-empty list of tables")
-    for n, rule in enumerate(rules, 1):
-        kind = rule.get("type")
-        if kind not in RULES:
-            raise _invalid("INVALID_RULES", f"rule {n}: type must be one of {', '.join(RULES)}")
-        required, optional = RULES[kind]
-        fields = set(rule) - {"type", "name"}
-        if required - fields or fields - required - optional:
-            raise _invalid(
-                "INVALID_RULES",
-                f"rule {n} ({kind}) takes {', '.join(sorted(required | optional))}",
-            )
-        if kind == "range" and not ({"min", "max"} & fields):
-            raise _invalid("INVALID_RULES", f"rule {n} (range) needs min or max")
-    return [dict(r) for r in rules]
-
-
-def violations(rule: Mapping[str, Any], now: datetime) -> tuple[str, list[Any]]:
-    """The query selecting violating rows from view ``data``, and its parameters."""
-    kind = rule["type"]
-    if kind == "not_null":
-        return f"SELECT * FROM data WHERE {_ident(rule['column'])} IS NULL", []
-    if kind == "unique":
-        keys = ", ".join(_ident(c) for c in rule["columns"])
-        return (
-            f"SELECT {keys}, count(*) AS duplicates FROM data "
-            f"WHERE ({' AND '.join(f'{_ident(c)} IS NOT NULL' for c in rule['columns'])}) "
-            f"GROUP BY {keys} HAVING count(*) > 1",
-            [],
-        )
-    if kind == "accepted_values":
-        marks = ", ".join("?" for _ in rule["values"])
-        column = _ident(rule["column"])
-        return f"SELECT * FROM data WHERE {column} NOT IN ({marks})", list(rule["values"])
-    if kind == "range":
-        column, tests, args = _ident(rule["column"]), [], []
-        if "min" in rule:
-            tests.append(f"{column} < ?")
-            args.append(rule["min"])
-        if "max" in rule:
-            tests.append(f"{column} > ?")
-            args.append(rule["max"])
-        return f"SELECT * FROM data WHERE {' OR '.join(tests)}", args
-    if kind == "relationship":
-        column, other = _ident(rule["column"]), _ident(rule["to_column"])
-        return (
-            f"SELECT * FROM data WHERE {column} IS NOT NULL AND {column} NOT IN "
-            f"(SELECT {other} FROM ref WHERE {other} IS NOT NULL)",
-            [],
-        )
-    if kind == "freshness":
-        cutoff = now - timedelta(seconds=parse_age(rule["max_age"]))
-        return (
-            f"SELECT max({_ident(rule['column'])}) AS newest FROM data "
-            f"HAVING max({_ident(rule['column'])}) IS NULL "
-            f"OR max({_ident(rule['column'])})::TIMESTAMPTZ < ?::TIMESTAMPTZ",
-            [cutoff.isoformat()],
-        )
-    return rule["sql"], []
-
-
 def check(index: DatasetIndex, ref: str, rules: list[dict[str, Any]]) -> Outcome:
     version = index.resolve(ref, include_expired=True)
     refs = {
@@ -192,40 +108,33 @@ def check(index: DatasetIndex, ref: str, rules: list[dict[str, Any]]) -> Outcome
         if r["type"] == "relationship"
     }
     con = connect([index.home / version["path"], *(index.home / v["path"] for v in refs.values())])
-    import duckdb
-
-    results, errors = [], []
-    now = datetime.now(UTC)
+    errors = []
     try:
         attach(con, index, ref, "data")
-        for n, rule in enumerate(rules, 1):
-            label = rule.get("name") or f"{n}:{rule['type']}"
-            con.execute("DROP VIEW IF EXISTS ref")
-            if rule["type"] == "relationship":
-                attach(con, index, rule["to"], "ref")
-            sql, args = violations(rule, now)
-            try:
-                count = con.execute(f"SELECT count(*) FROM ({sql})", args).fetchall()[0][0]
-                cursor = con.execute(f"SELECT * FROM ({sql}) LIMIT {SAMPLE_ROWS}", args)
-                names = [d[0] for d in cursor.description]
-                sample = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
-            except duckdb.Error as exc:
-                raise _invalid(
-                    "INVALID_RULES", f"{label}: {str(exc).splitlines()[0][:300]}"
-                ) from exc
-            status = "passed" if count == 0 else "failed"
+        views = {}
+        for to in refs:
+            views[to] = f"ref{len(views)}"
+            attach(con, index, to, views[to])
+        verdicts = evaluate(con, "data", rules, datetime.now(UTC), sample=SAMPLE_ROWS, views=views)
+        results = []
+        for v in verdicts:
+            failed = not v["passed"] and v["level"] == "error"
             results.append(
                 {
-                    "rule": label,
-                    "type": rule["type"],
-                    "status": status,
-                    "violations": count,
-                    "sample": sample,
+                    "rule": v["rule"],
+                    "type": v["type"],
+                    "status": "failed" if failed else "passed",
+                    "violations": v["violations"],
+                    "sample": v["sample"],
                 }
             )
-            if count:
+            if failed:
                 errors.append(
-                    Issue("RULE_FAILED", f"{label}: {count} violating rows", ErrorCategory.QUALITY)
+                    Issue(
+                        "RULE_FAILED",
+                        f"{v['rule']}: {v['violations']} violating rows",
+                        ErrorCategory.QUALITY,
+                    )
                 )
     finally:
         con.close()
