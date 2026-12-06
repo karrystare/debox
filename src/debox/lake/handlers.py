@@ -410,6 +410,7 @@ class ProfileHandler(LakeHandler):
             report={
                 "table": ref.name,
                 "version": delta.version(),
+                "classification": ref.scope.classification(),
                 "rows": count,
                 "columns": columns,
             },
@@ -438,6 +439,11 @@ class CheckHandler(LakeHandler):
             for to, target in targets.items():
                 stack.enter_context(self.engine.temp_view(views[to], _delta(target)))
             verdicts = rules.evaluate(con, VIEW, loaded, datetime.now(UTC), views=views)
+        level = ref.scope.classification()
+        for target in targets.values():
+            level = core.stricter(level, target.scope.classification())
+        if any(r["type"] == "sql" for r in loaded):  # user SQL can read any lake view
+            level = core.stricter(level, self.engine.classification())
         errors, warnings = [], []
         for v in verdicts:
             if not v["passed"]:
@@ -451,7 +457,12 @@ class CheckHandler(LakeHandler):
             metrics={"rules": len(verdicts), "failed": len(errors)},
             errors=tuple(errors),
             warnings=tuple(warnings),
-            report={"table": ref.name, "version": delta.version(), "rules": verdicts},
+            report={
+                "table": ref.name,
+                "version": delta.version(),
+                "classification": level,
+                "rules": verdicts,
+            },
         )
 
 

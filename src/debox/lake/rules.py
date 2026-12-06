@@ -108,6 +108,10 @@ def load_rules(params: Mapping[str, Any]) -> list[dict[str, Any]]:
             )
         if kind in ("range", "row_count") and not ({"min", "max"} & fields):
             raise _invalid("INVALID_RULES", f"rule {n} ({kind}) needs min or max")
+        if kind == "relationship" and not isinstance(rule["to"], str):
+            raise _invalid("INVALID_RULES", f"rule {n} (relationship) to must be LAKE.TABLE text")
+        if kind == "sql" and not isinstance(rule["sql"], str):
+            raise _invalid("INVALID_RULES", f"rule {n} (sql) sql must be text")
         if kind == "columns":
             _check_expect(n, rule["expect"])
         if rule.get("level", "error") not in ("error", "warn"):
@@ -223,6 +227,8 @@ def evaluate(
                 if kind == "expect":
                     sql, args = _expect(rule["expr"], v, columns), []
                 else:
+                    if kind == "sql":
+                        _single_select(con, rule["sql"])
                     if kind == "sql" and view != "data":  # user SQL reads view "data"
                         con.execute(f"CREATE OR REPLACE TEMP VIEW data AS SELECT * FROM {v}")
                     sql, args = violations(rule, now, views, view)
@@ -232,7 +238,10 @@ def evaluate(
                 rows = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
                 failed = count > 0
         except (duckdb.Error, dsl.ExpressionError) as exc:
-            raise _invalid("INVALID_RULES", f"{label}: {str(exc).splitlines()[0][:300]}") from exc
+            # row values can appear in other DuckDB errors: keep the text of SQL/schema errors only
+            kept = isinstance(exc, dsl.ExpressionError) or type(exc).__name__ in SQL_TEXT_ERRORS
+            text = (str(exc).splitlines() or [""])[0][:300] if kept else type(exc).__name__
+            raise _invalid("INVALID_RULES", f"{label}: {text}") from exc
         verdicts.append(
             {
                 "rule": label,
@@ -245,6 +254,21 @@ def evaluate(
             }
         )
     return verdicts
+
+
+SQL_TEXT_ERRORS = ("ParserException", "BinderException", "CatalogException")
+
+
+def _single_select(con, sql: Any) -> None:
+    """A ``sql`` rule runs on the shared session connection: one SELECT, nothing else."""
+    import duckdb
+
+    try:
+        statements = con.extract_statements(sql)
+    except duckdb.Error as exc:
+        raise _invalid("INVALID_RULES", f"sql rule: {type(exc).__name__}") from exc
+    if len(statements) != 1 or statements[0].type.name != "SELECT":
+        raise _invalid("INVALID_RULES", "a sql rule must be exactly one SELECT statement")
 
 
 def _column_problems(expect: Any, columns: Mapping[str, str]) -> list[dict[str, Any]]:

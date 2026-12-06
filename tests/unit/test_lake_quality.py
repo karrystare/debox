@@ -113,3 +113,39 @@ def test_check_cli(lake, home, capsys, monkeypatch):
     assert "RULE_FAILED" in captured.err and "duplicates" in captured.out
     assert main(["lake", "profile", "sales.orders"]) == 0
     assert "null_percentage" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM data WHERE false); CREATE OR REPLACE VIEW sales.orders AS "
+        "SELECT 666 AS id; SELECT * FROM (SELECT 1 WHERE false",
+        "CREATE TABLE x AS SELECT 1",
+    ],
+)
+def test_sql_rule_refuses_non_select(lake, sql):
+    out = lake("lake.check", table="sales.orders", rules=[{"type": "sql", "sql": sql}])
+    assert out.result.errors[0].code == "INVALID_RULES"
+    q = lake("lake.sql", sql="SELECT max(id) AS m FROM sales.orders")
+    assert q.value.to_pylist() == [{"m": 2}]
+
+
+def test_reports_carry_classification(lake, run):
+    run("storage.create", scope="work/hr", kind="lake", classification="restricted")
+    run("lake.write", pa.table({"id": [1]}), table="hr.staff", allow_classification=True)
+    assert lake("lake.profile", table="sales.orders").report["classification"] in (None, "internal")
+    rel = {"type": "relationship", "column": "id", "to": "hr.staff", "to_column": "id"}
+    out = lake("lake.check", table="sales.orders", rules=[rel])
+    assert out.report["classification"] == "restricted"
+    sql = {"type": "sql", "sql": "SELECT * FROM data WHERE false"}
+    out = lake("lake.check", table="sales.orders", rules=[sql])
+    assert out.report["classification"] == "restricted"  # sql can read any lake view
+
+
+def test_bad_rule_shapes_are_typed_errors(lake):
+    rel = {"type": "relationship", "column": "id", "to": ["x"], "to_column": "id"}
+    out = lake("lake.check", table="sales.orders", rules=[rel])
+    assert out.result.errors[0].code == "INVALID_RULES"
+    bad = {"type": "expect", "expr": "nope > 1"}
+    out = lake("lake.check", table="sales.orders", rules=[bad])
+    assert out.result.errors[0].code == "INVALID_RULES"
