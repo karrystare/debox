@@ -9,9 +9,10 @@ package = false
 
 [tool.kit]
 title = "PII scan"
-summary = "Flag columns that look like e-mails, Vietnamese phone, CCCD/CMND or tax numbers, or payment cards, with masked examples."
+summary = "Flag columns that hold personal data (IDs, phones, e-mails, names, addresses, accounts, sensitive data), using the rules in piiscan.toml, with masked examples."
 engine = "files"
 script = "piiscan.py"
+data = ["piiscan.toml"]
 kind = "utility"
 shape = "oneshot"
 tags = ["utility", "data", "duckdb", "pii", "privacy"]

@@ -1,0 +1,295 @@
+# PII scan dictionary: every rule piiscan uses, one table per key.
+#
+# Pick keys with `--dict VN` or PIISCAN_DICT=VN (the default). `--dict VN,ACME` uses both,
+# so your own key can hold only the rules you add. Copy the [ACME] example at the end.
+#
+# A value rule ([[KEY.values]]) says what a cell looks like:
+#   kind        the name in the report; several rules may share one kind
+#   pattern     a Python regex
+#   strip       a regex removed from the value before matching (spaces, dots, dashes...)
+#   check       a check run after the regex: "mst" (tax code digit) or "luhn" (cards)
+#   fold        true: match a copy without diacritics (Đặng -> Dang); case is kept
+#   search      true: the pattern may match anywhere; false: it must match the whole value
+#   needs_name  true: counts only when a column rule below gives the column this kind,
+#               for shapes too common to trust alone (10 digits, a date)
+#   weaker_than dropped from a column when one of these kinds is found there too
+#
+# A column rule ([[KEY.columns]]) says what a column name looks like. Names are folded first:
+# lower case, no diacritics, đ -> d, camelCase split, everything else -> "_".
+# So "Họ và tên", "HO_TEN", "HoTen" and "ho ten" all become ho_va_ten / ho_ten.
+#   kind     the name in the report
+#   names    folded words; "ho_ten" matches the whole words ho, ten in a row, anywhere in
+#            the name (kh_ho_ten matches, hoten does not: list it too)
+#   pattern  a regex over the folded name, for anything names cannot say
+#
+# Single-quoted strings are taken as written, so a regex needs no doubled backslashes.
+# The first column rule that matches is the one shown in the report; order them so.
+
+schema_version = 1
+
+[VN]
+description = "Vietnam: IDs, contacts, names, addresses and sensitive data"
+
+# --- values ---------------------------------------------------------------------------
+
+[[VN.values]]
+kind = "email"
+pattern = '''^[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'''
+
+# Mobile: prefixes in use since the 2018 renumbering (Viettel 03x 086 096-098, VinaPhone
+# 081-085 088 091 094, MobiFone 07x 089 090 093, Vietnamobile 052 056 058 092, Gmobile
+# 059 099, Itel 087, Wintel 055). With 0, 84 or +84 in front.
+[[VN.values]]
+kind = "phone"
+pattern = '^(?:\+?84|0)(?:3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])\d{7}$'
+strip = '[\s.\-()]'
+
+# Landline: 02 + area code, 11 digits in all since 2017 (024 3xxx xxxx, 0236 3xxx xxx).
+[[VN.values]]
+kind = "phone"
+pattern = '^(?:\+?84|0)2\d{9}$'
+strip = '[\s.\-()]'
+
+# CCCD / personal ID (12 digits): province code of registration, then century and sex
+# (0-3 for people born 1900-2099), birth year, serial. Since 1 July 2025 it is also the
+# personal tax code.
+[[VN.values]]
+kind = "cccd"
+pattern = '''^(?:001|002|004|006|008|010|011|012|014|015|017|019|020|022|024|025|026|027|030|031|033|034|035|036|037|038|040|042|044|045|046|048|049|051|052|054|056|058|060|062|064|066|067|068|070|072|074|075|077|079|080|082|083|084|086|087|089|091|092|093|094|095|096)[0-3]\d{8}$'''
+strip = '[\s.\-]'
+
+# Old CMND, 9 digits. Weak on its own: dropped when the column also has CCCD or phones.
+[[VN.values]]
+kind = "cmnd"
+pattern = '^\d{9}$'
+weaker_than = ["cccd", "phone"]
+
+# Tax code (MST): 10 digits, or 10-3 for a branch, with a mod-11 check digit.
+[[VN.values]]
+kind = "tax code"
+pattern = '^\d{10}(?:-\d{3})?$'
+check = "mst"
+
+# Payment card: 13 to 19 digits that pass the Luhn check.
+[[VN.values]]
+kind = "card"
+pattern = '^\d{13,19}$'
+strip = '[\s\-]'
+check = "luhn"
+
+# Passport: one letter and 7 digits (B1234567, C1234567, N1234567, P1234567).
+[[VN.values]]
+kind = "passport"
+pattern = '^[A-Z]\d{7}$'
+needs_name = true
+
+# BHXH social insurance number: 10 digits. BHYT health card: 2 letters, 1 digit, 2 digits
+# (province), then the 10-digit BHXH number (DN4797915123456).
+[[VN.values]]
+kind = "social insurance"
+pattern = '^\d{10}$'
+needs_name = true
+
+[[VN.values]]
+kind = "social insurance"
+pattern = '^[A-Z]{2}\d{3}\d{10}$'
+strip = '[\s\-]'
+
+# Bank account: 6 to 19 digits. Too common a shape to trust without the column name.
+[[VN.values]]
+kind = "bank account"
+pattern = '^\d{6,19}$'
+strip = '[\s.\-]'
+needs_name = true
+weaker_than = ["card"]
+
+# Driving licence (GPLX): 12 digits since 2013.
+[[VN.values]]
+kind = "driving licence"
+pattern = '^\d{12}$'
+needs_name = true
+
+# License plate: 30A-123.45, 29H1-123.45, 51F-1234, 59X1 12345, 30LD-123.45.
+[[VN.values]]
+kind = "license plate"
+pattern = '^\d{2}\s?-?\s?[A-Z]{1,2}\d?\s?[-.]?\s?(?:\d{4}|\d{3}\.?\d{2})$'
+
+# Dates only mean a birth date when the column says so.
+[[VN.values]]
+kind = "date of birth"
+pattern = '^(?:0?[1-9]|[12]\d|3[01])[/.\-](?:0?[1-9]|1[0-2])[/.\-](?:19|20)\d{2}$'
+needs_name = true
+
+[[VN.values]]
+kind = "date of birth"
+pattern = '^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:[ T]00:00:00)?$'
+needs_name = true
+
+# Full name: 2 to 5 words in Title Case or UPPER CASE, starting with a common surname.
+# Place names that start like a surname (Hà Nội, Lâm Đồng...) are left out.
+[[VN.values]]
+kind = "person name"
+fold = true
+pattern = '''^(?=[A-Z][a-z]*(?: [A-Z][a-z]*){1,4}$|[A-Z]+(?: [A-Z]+){1,4}$)(?!(?i:(?:tp )?ho chi minh|ha noi|ha nam|ha tinh|ha giang|ha long|ha tien|ha dong|lam dong|cao bang|cao lanh|ninh binh|ninh thuan|thai binh|thai nguyen|hoa binh|lai chau|tu son|vi thanh|chau doc|tan an)$)(?i:nguyen|tran|le|pham|hoang|huynh|phan|vu|vo|dang|bui|do|ho|ngo|duong|ly|dinh|dao|truong|lam|mai|trinh|doan|luong|cao|ta|ha|to|chau|quach|luu|thai|kieu|tu|chu|la|nghiem|tang|trieu|hua|mac|phung|lai|kim|khuc|vuong|ton|than|luc|giang|au|diep|ong|vi|bach|thach|quan|hau|trang|ma|lo|tong|khong|nong|ninh|hoa|lieu|che|ung) .+'''
+
+# Address: a comma and an administrative or street word (phường, xã, quận, huyện, tỉnh,
+# thành phố, thị xã, thị trấn, đường, phố, thôn, ấp, xóm, ngõ, ngách, hẻm, kiệt, số nhà,
+# khu phố, tổ dân phố) or an abbreviation (P.1, Q.3, TP.HCM, TX., TT.).
+[[VN.values]]
+kind = "address"
+fold = true
+search = true
+pattern = '''(?i)^(?=.*,)(?=.*(?:\b(?:phuong|xa|quan|huyen|tinh|thanh pho|thi xa|thi tran|duong|pho|thon|ap|xom|ngo|ngach|hem|kiet|so nha|khu pho|to dan pho|street|district|ward|province|city)\b|\b(?:p|q|tp|tx|tt)\.\s*\w))'''
+
+# --- column names -----------------------------------------------------------------------
+
+[[VN.columns]]
+kind = "person name"
+names = [
+  "ho_ten", "ho_va_ten", "hoten", "hovaten", "ten_kh", "tenkh", "ten_khach_hang",
+  "ten_khach", "ten_nguoi", "ten_nguoi_nhan", "ten_nguoi_thu_huong", "ten_chu_tk",
+  "ten_chu_tai_khoan", "ten_chu_the", "ten_nv", "ten_nhan_vien", "nguoi_lien_he", "ho_dem",
+  "ten_dem", "ho_ten_cha", "ho_ten_me", "full_name", "fullname", "customer_name",
+  "cust_name", "custname", "client_name", "first_name", "firstname", "last_name", "lastname",
+  "middle_name", "given_name", "surname", "family_name", "account_name", "acct_name",
+  "holder_name", "card_holder", "cardholder", "contact_name", "beneficiary_name",
+  "employee_name", "person_name",
+]
+
+[[VN.columns]]
+kind = "phone"
+names = [
+  "sdt", "so_dien_thoai", "sodienthoai", "dien_thoai", "dienthoai", "di_dong", "didong",
+  "dtdd", "dt_di_dong", "so_dt", "so_di_dong", "sdt_lh", "phone", "phone_no", "phone_number",
+  "phonenumber", "mobile", "mobile_no", "mobile_phone", "tel", "telephone", "cell",
+  "cellphone", "msisdn",
+]
+
+[[VN.columns]]
+kind = "email"
+names = ["email", "e_mail", "mail", "thu_dien_tu", "hop_thu"]
+
+[[VN.columns]]
+kind = "national id"
+names = [
+  "cccd", "cmnd", "cmt", "can_cuoc", "cancuoc", "so_cccd", "so_cmnd", "so_dinh_danh",
+  "ma_dinh_danh", "dinh_danh_ca_nhan", "giay_to", "so_giay_to", "giay_to_tuy_than", "id_no",
+  "idno", "id_number", "id_card", "national_id", "citizen_id", "personal_id", "identity_no",
+  "ssn",
+]
+
+[[VN.columns]]
+kind = "passport"
+names = ["ho_chieu", "so_ho_chieu", "hochieu", "passport", "passport_no"]
+
+[[VN.columns]]
+kind = "tax code"
+names = [
+  "mst", "ma_so_thue", "masothue", "ma_thue", "mst_ca_nhan", "tax_code", "tax_id", "tax_no",
+  "tax_number", "taxcode",
+]
+
+[[VN.columns]]
+kind = "social insurance"
+names = [
+  "bhxh", "so_bhxh", "ma_bhxh", "so_so_bhxh", "bhyt", "so_the_bhyt", "ma_the_bhyt",
+  "social_insurance", "health_insurance",
+]
+
+[[VN.columns]]
+kind = "bank account"
+names = [
+  "stk", "so_tai_khoan", "sotaikhoan", "so_tk", "tai_khoan_nh", "tk_ngan_hang",
+  "tai_khoan_ngan_hang", "tk_thu_huong", "account_no", "account_number", "acct_no",
+  "acc_no", "bank_account", "iban", "beneficiary_account",
+]
+
+[[VN.columns]]
+kind = "card"
+names = [
+  "card", "so_the", "card_no", "card_number", "pan", "masked_pan", "the_tin_dung",
+  "the_ghi_no", "the_atm", "credit_card", "debit_card",
+]
+
+[[VN.columns]]
+kind = "address"
+names = [
+  "dia_chi", "diachi", "thuong_tru", "tam_tru", "ho_khau", "noi_o", "cho_o",
+  "noi_cu_tru", "so_nha", "address", "addr", "street", "home_address", "residence",
+]
+
+[[VN.columns]]
+kind = "place of birth"
+names = ["noi_sinh", "que_quan", "nguyen_quan", "birth_place", "place_of_birth", "hometown"]
+
+[[VN.columns]]
+kind = "date of birth"
+names = [
+  "ngay_sinh", "ngaysinh", "nam_sinh", "ns", "sinh_nhat", "dob", "birth_date", "birthdate",
+  "date_of_birth", "birthday", "birth_year",
+]
+
+[[VN.columns]]
+kind = "license plate"
+names = ["bien_so", "bien_so_xe", "bks", "bsx", "plate", "plate_no", "license_plate"]
+
+[[VN.columns]]
+kind = "driving licence"
+names = [
+  "gplx", "bang_lai", "bang_lai_xe", "giay_phep_lai_xe", "driving_license",
+  "driving_licence", "driver_license",
+]
+
+# Sensitive personal data under the 2025 Personal Data Protection Law.
+[[VN.columns]]
+kind = "gender"
+names = ["gioi_tinh", "gioitinh", "gender", "sex"]
+
+[[VN.columns]]
+kind = "ethnicity"
+names = ["dan_toc", "ethnicity", "ethnic", "race"]
+
+[[VN.columns]]
+kind = "religion"
+names = ["ton_giao", "religion"]
+
+[[VN.columns]]
+kind = "nationality"
+names = ["quoc_tich", "nationality", "citizenship"]
+
+[[VN.columns]]
+kind = "health"
+names = [
+  "suc_khoe", "benh", "benh_an", "tien_su_benh", "chan_doan", "tinh_trang_suc_khoe",
+  "health", "medical", "diagnosis", "disease",
+]
+
+[[VN.columns]]
+kind = "biometric"
+names = ["van_tay", "khuon_mat", "sinh_trac", "sinh_trac_hoc", "fingerprint", "face_id", "biometric"]
+
+[[VN.columns]]
+kind = "income"
+names = [
+  "thu_nhap", "tien_luong", "muc_luong", "luong_co_ban", "luong_thang", "salary", "income",
+  "wage",
+]
+
+[[VN.columns]]
+kind = "criminal record"
+names = ["tien_an", "an_tich", "ly_lich_tu_phap", "criminal_record"]
+
+# --- your own key -------------------------------------------------------------------------
+# Uncomment and rename. Run with `--dict VN,ACME` to add these to the VN rules, or
+# `--dict ACME` to use them alone.
+#
+# [ACME]
+# description = "ACME core banking extracts"
+#
+# [[ACME.columns]]
+# kind = "national id"
+# names = ["kh_idno", "cif_idno"]
+#
+# [[ACME.values]]
+# kind = "customer number"
+# pattern = '^CIF\d{8}$'

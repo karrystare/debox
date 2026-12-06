@@ -1,6 +1,6 @@
 # PII scan dictionary Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Move every piiscan rule into `piiscan.toml`, keyed by locale (`VN` first), picked with `--dict`.
 
@@ -37,12 +37,12 @@ Test `toolkit/tests/test_catalog.py`, `toolkit/tests/test_bundle_slim.py`.
 
 **Produces:** `Tool.extras` includes the declared data files, in declared order, after `README.md`.
 
-- [ ] Tests: declared file accepted and in `extras`; declared but missing → `BAD_TOOL`;
+- [x] Tests: declared file accepted and in `extras`; declared but missing → `BAD_TOOL`;
   a name with `/`, `..` or one of the three core files → `BAD_TOOL`; undeclared file still
   refused; slim bundle contains the data file.
-- [ ] Implement `_data_files(path, kit, script) -> tuple[str, ...]` in `catalog.py`.
-- [ ] `gen_readmes.py` names the data files in the folder sentence.
-- [ ] Run `uv run pytest tests/test_catalog.py tests/test_bundle_slim.py tests/test_readmes.py`.
+- [x] Implement `_data_files(path, kit, script) -> tuple[str, ...]` in `catalog.py`.
+- [x] `gen_readmes.py` names the data files in the folder sentence.
+- [x] Run `uv run pytest tests/test_catalog.py tests/test_bundle_slim.py tests/test_readmes.py`.
 
 ### Task 2: Dictionary loader and matcher in piiscan
 
@@ -52,14 +52,14 @@ Test `toolkit/tests/test_catalog.py`, `toolkit/tests/test_bundle_slim.py`.
 **Produces:** `fold(text: str) -> str`, `load_dictionary(path: Path, keys: list[str]) -> Rules`,
 `kinds(value: str, rules: Rules) -> list[str]`, `hints(name: str, rules: Rules) -> list[str]`.
 
-- [ ] Existing tests keep passing with the `VN` rules (they call `kinds(value)` with the
+- [x] Existing tests keep passing with the `VN` rules (they call `kinds(value)` with the
   default rules).
-- [ ] Tests: each VN value kind; `needs_name` only counts with a matching hint; `weaker_than`;
+- [x] Tests: each VN value kind; `needs_name` only counts with a matching hint; `weaker_than`;
   folded names; custom key in a temp TOML; `VN,ACME` combined; every error code.
-- [ ] Implement; regenerate the README; update the notes block.
+- [x] Implement; regenerate the README; update the notes block.
 
 ### Task 3: Verify and ship
 
-- [ ] `uv run ruff check . && uv run ruff format --check .`, toolkit tests for the kit and
+- [x] `uv run ruff check . && uv run ruff format --check .`, toolkit tests for the kit and
   piiscan, `sync_common.py --check`, `gen_readmes.py --check`.
 - [ ] PR, CI green, merge.

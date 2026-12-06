@@ -1,16 +1,20 @@
 """PII scan.
 
 Looks at every column of a CSV, Parquet, JSON or Excel file and says which ones hold personal
-data: e-mail addresses, Vietnamese mobile numbers, CCCD (12-digit citizen ID) and CMND (9-digit
-old ID) numbers, tax codes (MST, with their check digit), and payment card numbers (with the
-Luhn check), plus columns whose names say so (ho_ten, dia_chi, ngay_sinh...). Examples are
-masked, so the report can go to a ticket. Use it before sharing an extract or loading it into a
-less protected environment.
+data. Every rule lives in piiscan.toml next to the script, one key per locale: the VN key
+knows e-mails, Vietnamese mobile and landline numbers, CCCD and CMND, tax codes (MST, check
+digit tested), cards (Luhn tested), passports, BHXH and BHYT numbers, bank accounts, driving
+licences, license plates, birth dates, full names and addresses, plus column names in
+Vietnamese (with or without diacritics) and English, including sensitive data such as
+religion, health or income. Add your own key to the file and pick it with --dict. Examples are
+masked, so the report can go to a ticket. Use it before sharing an extract or loading it into
+a less protected environment.
 
 Run it with::
 
     uv run piiscan.py customers.csv
     uv run piiscan.py 'extract/*.parquet' --sample 5000 --json
+    uv run piiscan.py customers.csv --dict VN,ACME
 """
 
 from __future__ import annotations
@@ -524,6 +528,7 @@ import gzip  # noqa: E402
 import shutil  # noqa: E402
 import tempfile  # noqa: E402
 import unicodedata  # noqa: E402
+from collections.abc import Set  # noqa: E402
 
 # --- data reader: CSV, Parquet, JSON and Excel into DuckDB (same shape in every data utility) ---
 CSV_SUFFIXES = (".csv", ".tsv", ".txt", ".psv", ".dat")
@@ -670,26 +675,19 @@ def source_from_args(ctx: Ctx, con: Any, target: str) -> Any:
 # --- data reader: end ---
 
 
-EMAIL = re.compile(r"^[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
-PHONE = re.compile(r"^(?:\+?84|0)(?:3|5|7|8|9)\d{8}$")
+DICT_FILE = SCRIPT_DIR / "piiscan.toml"
+DICT_SCHEMA_VERSION = 1
+DEFAULT_DICT = "VN"
 MST_WEIGHTS = (31, 29, 23, 19, 17, 13, 7, 5, 3)
-NAME_HINTS = (
-    (r"e?mail", "email"),
-    (r"phone|mobile|sdt|so_?dien_?thoai|dien_?thoai|tel\b", "phone"),
-    (r"cccd|cmnd|cmt|id_?card|national_?id|passport|ho_?chieu", "national id"),
-    (r"ho_?ten|full_?name|ten_?khach|customer_?name", "person name"),
-    (r"dia_?chi|address|addr\b", "address"),
-    (r"ngay_?sinh|dob|birth", "date of birth"),
-    (r"\bmst\b|ma_?so_?thue|tax", "tax code"),
-    (r"card|the_?tin_?dung|pan\b", "card"),
-    (r"stk|so_?tai_?khoan|account_?n(o|um)|iban", "bank account"),
-)
+VALUE_FIELDS = {"kind", "pattern", "strip", "check", "fold", "search", "needs_name", "weaker_than"}
+COLUMN_FIELDS = {"kind", "names", "pattern"}
 
 EXAMPLES = (
     ("uv run piiscan.py customers.csv", "every column"),
     ("uv run piiscan.py extract.parquet --sample 5000", "look at 5,000 rows"),
     ("uv run piiscan.py book.xlsx --sheet KH --threshold 0.3", "flag at 30% matches"),
     ("uv run piiscan.py data.csv --json > pii.json", "as JSON for a ticket"),
+    ("uv run piiscan.py data.csv --dict VN,ACME", "VN rules plus your own ACME key"),
 )
 
 ERRORS = (
@@ -699,12 +697,11 @@ ERRORS = (
     ("UNSUPPORTED_FORMAT", 2, "Avro, ORC and .xls are not read.", "Convert the file first."),
     ("NO_SHEET", 2, "No sheet with that name.", "The message lists the sheets."),
     ("BAD_SETTING", 2, "A setting cannot be used.", "Check --sample and --threshold."),
+    ("DICT_NOT_FOUND", 2, "piiscan.toml is missing.", "Put it back next to the script."),
+    ("UNKNOWN_DICT", 2, "No such key in piiscan.toml.", "The message lists the keys."),
+    ("BAD_DICTIONARY", 2, "A rule in piiscan.toml is wrong.", "The message names the rule."),
     ("FOUND", 1, "Columns with personal data were found.", "Mask or drop them before sharing."),
 )
-
-
-def digits(value: str) -> str:
-    return re.sub(r"[\s.\-()]", "", value)
 
 
 def luhn(number: str) -> bool:
@@ -727,29 +724,202 @@ def mst_ok(value: str) -> bool:
     return check < 10 and check == int(body[9])
 
 
-def cccd_ok(value: str) -> bool:
-    """12 digits: province (001-096), century and sex (0-9), year, then a serial."""
-    return len(value) == 12 and value.isdigit() and 1 <= int(value[:3]) <= 96
+# Checksums a regex cannot express; a dictionary rule names one with `check = "..."`.
+CHECKS: dict[str, Callable[[str], bool]] = {"mst": mst_ok, "luhn": luhn}
 
 
-def kinds(value: str) -> list[str]:
+def fold(text: str) -> str:
+    """Drop diacritics (Đặng -> Dang) and squeeze spaces; case is kept."""
+    text = text.replace("đ", "d").replace("Đ", "D")
+    plain = "".join(
+        ch for ch in unicodedata.normalize("NFD", text) if unicodedata.category(ch) != "Mn"
+    )
+    return " ".join(plain.split())
+
+
+def fold_name(name: str) -> str:
+    """A column name as dictionary words: "Họ và Tên KH" -> ho_va_ten_kh, SoDT2 -> so_dt_2."""
+    text = fold(name)
+    text = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "_", text)
+    text = re.sub(r"(?<=[A-Za-z])(?=\d)|(?<=\d)(?=[A-Za-z])", "_", text)
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+
+
+@dataclass(frozen=True)
+class ValueRule:
+    kind: str
+    pattern: re.Pattern[str]
+    strip: re.Pattern[str] | None = None
+    check: Callable[[str], bool] | None = None
+    fold: bool = False
+    search: bool = False
+    needs_name: bool = False
+    weaker_than: tuple[str, ...] = ()
+
+    def matches(self, value: str) -> bool:
+        text = fold(value) if self.fold else value
+        if self.strip is not None:
+            text = self.strip.sub("", text)
+        found = self.pattern.search(text) if self.search else self.pattern.fullmatch(text)
+        return bool(found) and (self.check is None or self.check(text))
+
+
+@dataclass(frozen=True)
+class ColumnRule:
+    kind: str
+    names: tuple[tuple[str, ...], ...] = ()
+    pattern: re.Pattern[str] | None = None
+
+    def matches(self, folded: str) -> bool:
+        words = folded.split("_")
+        for name in self.names:
+            size = len(name)
+            if any(tuple(words[i : i + size]) == name for i in range(len(words) - size + 1)):
+                return True
+        return self.pattern is not None and bool(self.pattern.search(folded))
+
+
+@dataclass(frozen=True)
+class Rules:
+    keys: tuple[str, ...]
+    values: tuple[ValueRule, ...]
+    columns: tuple[ColumnRule, ...]
+
+
+def bad_dictionary(message: str) -> UtilError:
+    return bad_input("BAD_DICTIONARY", message, f"Fix {DICT_FILE.name}.")
+
+
+def _regex(raw: object, where: str, field_name: str) -> re.Pattern[str] | None:
+    if raw in (None, ""):
+        return None
+    if not isinstance(raw, str):
+        raise bad_dictionary(f"{where}: {field_name} must be a string.")
+    try:
+        return re.compile(raw)
+    except re.error as exc:
+        raise bad_dictionary(f"{where}: {field_name} is not a valid regex ({exc}).") from None
+
+
+def _words(raw: object, where: str, field_name: str) -> tuple[str, ...]:
+    if not isinstance(raw, list) or not all(isinstance(w, str) and w for w in raw):
+        raise bad_dictionary(f"{where}: {field_name} must be a list of strings.")
+    return tuple(raw)
+
+
+def _rule_fields(raw: object, allowed: set[str], where: str) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise bad_dictionary(f"{where}: must be a table.")
+    unknown = sorted(set(raw) - allowed)
+    if unknown:
+        raise bad_dictionary(f"{where}: unknown field {', '.join(unknown)}.")
+    if not isinstance(raw.get("kind"), str) or not raw["kind"].strip():
+        raise bad_dictionary(f"{where}: kind is missing.")
+    for flag in ("fold", "search", "needs_name"):
+        if not isinstance(raw.get(flag, False), bool):
+            raise bad_dictionary(f"{where}: {flag} must be true or false.")
+    return raw
+
+
+def value_rule(raw: object, where: str) -> ValueRule:
+    fields = _rule_fields(raw, VALUE_FIELDS, where)
+    where = f"{where} ({fields['kind']})"
+    pattern = _regex(fields.get("pattern"), where, "pattern")
+    if pattern is None:
+        raise bad_dictionary(f"{where}: pattern is missing.")
+    check_name = fields.get("check") or ""
+    if check_name and check_name not in CHECKS:
+        raise bad_dictionary(f"{where}: check must be one of {', '.join(CHECKS)}.")
+    return ValueRule(
+        kind=fields["kind"],
+        pattern=pattern,
+        strip=_regex(fields.get("strip"), where, "strip"),
+        check=CHECKS[check_name] if check_name else None,
+        fold=fields.get("fold", False),
+        search=fields.get("search", False),
+        needs_name=fields.get("needs_name", False),
+        weaker_than=_words(fields.get("weaker_than", []), where, "weaker_than"),
+    )
+
+
+def column_rule(raw: object, where: str) -> ColumnRule:
+    fields = _rule_fields(raw, COLUMN_FIELDS, where)
+    where = f"{where} ({fields['kind']})"
+    names = _words(fields.get("names", []), where, "names")
+    pattern = _regex(fields.get("pattern"), where, "pattern")
+    if not names and pattern is None:
+        raise bad_dictionary(f"{where}: give names or a pattern.")
+    return ColumnRule(
+        kind=fields["kind"],
+        names=tuple(tuple(fold_name(n).split("_")) for n in names),
+        pattern=pattern,
+    )
+
+
+def _rule_list(table: dict[str, Any], key: str, part: str) -> list[Any]:
+    raw = table.get(part, [])
+    if not isinstance(raw, list):
+        raise bad_dictionary(f"{key}: {part} must be a list of [[{key}.{part}]] tables.")
+    return raw
+
+
+def load_dictionary(path: Path, keys: Sequence[str]) -> Rules:
+    """The rules of ``keys`` (case-insensitive) from the TOML dictionary, compiled."""
+    if not path.is_file():
+        raise bad_input(
+            "DICT_NOT_FOUND",
+            f"The dictionary {path.name} is missing.",
+            f"Put {path.name} back next to {SCRIPT_NAME}.py.",
+        )
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8-sig"))
+    except tomllib.TOMLDecodeError as exc:
+        raise bad_dictionary(f"{path.name} is not valid TOML ({exc}).") from None
+    if data.get("schema_version") != DICT_SCHEMA_VERSION:
+        raise bad_dictionary(f"{path.name} must have schema_version = {DICT_SCHEMA_VERSION}.")
+    tables = {k: v for k, v in data.items() if isinstance(v, dict)}
+    by_upper = {k.upper(): k for k in tables}
+    chosen: list[str] = []
+    for wanted in keys:
+        key = by_upper.get(wanted.strip().upper())
+        if key is None:
+            raise bad_input(
+                "UNKNOWN_DICT",
+                f"No key {wanted.strip()!r} in {path.name}; it has {', '.join(tables) or 'none'}.",
+                "Pick one with --dict or PIISCAN_DICT, or add the key to the file.",
+            )
+        if key not in chosen:
+            chosen.append(key)
+    values: list[ValueRule] = []
+    columns: list[ColumnRule] = []
+    for key in chosen:
+        table = tables[key]
+        for i, raw in enumerate(_rule_list(table, key, "values"), 1):
+            values.append(value_rule(raw, f"{key} values rule {i}"))
+        for i, raw in enumerate(_rule_list(table, key, "columns"), 1):
+            columns.append(column_rule(raw, f"{key} columns rule {i}"))
+    return Rules(keys=tuple(chosen), values=tuple(values), columns=tuple(columns))
+
+
+_DEFAULT_RULES: list[Rules] = []
+
+
+def default_rules() -> Rules:
+    if not _DEFAULT_RULES:
+        _DEFAULT_RULES.append(load_dictionary(DICT_FILE, [DEFAULT_DICT]))
+    return _DEFAULT_RULES[0]
+
+
+def kinds(value: str, rules: Rules | None = None, named: Set[str] = frozenset()) -> list[str]:
+    """The kinds a value looks like. ``named``: the kinds the column's name gives it, which
+    unlock the rules marked needs_name."""
     text = value.strip()
-    found = []
-    if EMAIL.match(text):
-        found.append("email")
-    plain = digits(text)
-    if not plain.lstrip("+").isdigit():
-        return found
-    if PHONE.match(plain):
-        found.append("phone")
-    if cccd_ok(plain):
-        found.append("cccd")
-    if len(plain) == 9 and text.isdigit():
-        found.append("cmnd")
-    if mst_ok(text):
-        found.append("tax code")
-    if 13 <= len(plain) <= 19 and luhn(plain):
-        found.append("card")
+    found: list[str] = []
+    for rule in (rules or default_rules()).values:
+        if rule.kind in found or (rule.needs_name and rule.kind not in named):
+            continue
+        if rule.matches(text):
+            found.append(rule.kind)
     return found
 
 
@@ -761,16 +931,23 @@ def mask(value: str) -> str:
     return text[:2] + "*" * max(len(text) - 4, 1) + text[-2:] if len(text) > 4 else "****"
 
 
-def hint(name: str) -> str | None:
-    lowered = name.lower()
-    return next((label for pattern, label in NAME_HINTS if re.search(pattern, lowered)), None)
+def hints(name: str, rules: Rules | None = None) -> list[str]:
+    """The kinds a column name suggests, in dictionary order."""
+    folded = fold_name(name)
+    found: list[str] = []
+    for rule in (rules or default_rules()).columns:
+        if rule.kind not in found and rule.matches(folded):
+            found.append(rule.kind)
+    return found
 
 
-def scan_column(values: list[str], threshold: float) -> dict[str, Any]:
+def scan_column(
+    values: list[str], threshold: float, rules: Rules, named: Set[str] = frozenset()
+) -> dict[str, Any]:
     counts: dict[str, int] = {}
     examples: dict[str, str] = {}
     for value in values:
-        for kind in kinds(value):
+        for kind in kinds(value, rules, named):
             counts[kind] = counts.get(kind, 0) + 1
             examples.setdefault(kind, mask(value))
     total = len(values)
@@ -779,8 +956,13 @@ def scan_column(values: list[str], threshold: float) -> dict[str, Any]:
         for k, n in sorted(counts.items(), key=lambda kv: -kv[1])
         if total and n / total >= threshold
     }
-    if "cccd" in found or "phone" in found:
-        found.pop("cmnd", None)  # 9-digit IDs are weaker evidence than the rest
+    for rule in rules.values:  # a weak shape gives way to a stronger kind, unless named
+        if (
+            rule.kind in found
+            and rule.kind not in named
+            and any(k in found for k in rule.weaker_than)
+        ):
+            found.pop(rule.kind)
     return found
 
 
@@ -798,6 +980,8 @@ def work(ctx: Ctx) -> None:
             raise bad_input("BAD_SETTING", "PIISCAN_THRESHOLD must be a number.") from None
     if not 0 < threshold <= 1:
         raise bad_input("BAD_SETTING", "--threshold must be above 0 and at most 1.")
+    keys = args.dict_keys.split(",") if args.dict_keys else env.items("PIISCAN_DICT")
+    rules = load_dictionary(DICT_FILE, [k for k in keys if k.strip()] or [DEFAULT_DICT])
     duckdb = need("duckdb")
     con = duckdb.connect()
     ctx.stack.callback(con.close)
@@ -806,14 +990,16 @@ def work(ctx: Ctx) -> None:
     rows = query(con, "SELECT count(*) FROM src")[0][0]
     shown = min(sample, rows)
     report.say(f"{target}: {rows:,} rows, {len(rel.columns)} columns, sampling {shown:,}")
+    report.say(f"dictionary: {', '.join(rules.keys)}")
     report.say("")
     columns = []
     for name in rel.columns:
         c = quote_name(name)
         sql = f"SELECT CAST({c} AS VARCHAR) FROM src WHERE {c} IS NOT NULL LIMIT {int(sample)}"
         values = [v for (v,) in query(con, sql) if v and v.strip()]
-        found = scan_column(values, threshold)
-        by_name = hint(name)
+        named = hints(name, rules)
+        found = scan_column(values, threshold, rules, set(named))
+        by_name = named[0] if named else None
         if not found and not by_name:
             continue
         columns.append({"column": name, "kinds": found, "name_hint": by_name})
@@ -823,7 +1009,8 @@ def work(ctx: Ctx) -> None:
         why = detail or f"name suggests {by_name}"
         report.say(f"[pii] {name}: {why}")
     report.result.update({"file": target, "rows": rows, "sampled": min(sample, rows),
-                          "threshold": threshold, "columns": columns})  # fmt: skip
+                          "threshold": threshold, "dictionary": list(rules.keys),
+                          "columns": columns})  # fmt: skip
     if not columns:
         report.say("no column looks like personal data")
         return
@@ -839,13 +1026,22 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("file", nargs="?", help="the file or a quoted glob (PIISCAN_FILE)")
     parser.add_argument("--sample", type=int, help="rows to look at per column (default 2000)")
     parser.add_argument("--threshold", type=float, help="share of values that must match (0.5)")
+    parser.add_argument(
+        "--dict",
+        dest="dict_keys",
+        metavar="KEYS",
+        help="dictionary keys in piiscan.toml, comma-separated (PIISCAN_DICT, default VN)",
+    )
     add_reader_arguments(parser)
 
 
 def check_offline(report: Report) -> None:
     duckdb = need("duckdb")
     need("openpyxl")
-    assert kinds("an@corp.vn") == ["email"] and luhn("4111111111111111")
+    rules = load_dictionary(DICT_FILE, [DEFAULT_DICT])
+    assert kinds("an@corp.vn", rules) == ["email"] and luhn("4111111111111111")
+    report.say(f"dictionary {DICT_FILE.name}: {len(rules.values)} value and "
+               f"{len(rules.columns)} column rules for {DEFAULT_DICT}")  # fmt: skip
     assert query(duckdb.connect(), "SELECT 42") == [(42,)]
     report.say(f"duckdb {duckdb.__version__}: ok")
 

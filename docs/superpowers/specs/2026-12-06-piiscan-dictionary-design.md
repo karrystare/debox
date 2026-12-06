@@ -73,7 +73,7 @@ description = "Vietnam: identifiers, contacts, names, addresses, sensitive data"
 kind = "phone"                 # the name in the report; same kind from many rules adds up
 pattern = '^(?:\+?84|0)(?:3[2-9]|5[25689]|7[06-9]|8[1-9]|9\d)\d{7}$'
 strip = '[\s.\-()]'            # removed before matching (optional)
-check = ""                     # a built-in check: cccd, mst, luhn (optional)
+check = ""                     # a built-in check: mst or luhn (optional)
 fold = false                   # match the folded value (lowercase, no diacritics)
 search = false                 # true: pattern may match anywhere; false: whole value
 needs_name = false             # true: only counts when a column hint gives the same kind
@@ -101,7 +101,7 @@ Values:
 | email | usual address shape | |
 | phone | mobile, current prefixes 03x, 05x, 07x, 08x, 09x, `+84` or `84` or `0` | |
 | phone | landline, `02` + area code, 11 digits | |
-| cccd | 12 digits, valid province code and century digit (`check = "cccd"`) | |
+| cccd | 12 digits, valid province code and century digit 0-3 (written in the regex) | |
 | cmnd | 9 digits | weaker than cccd, phone |
 | tax code | 10 digits or 10-3, mod-11 check digit (`check = "mst"`) | |
 | card | 13 to 19 digits, Luhn | |
