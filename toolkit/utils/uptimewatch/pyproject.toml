@@ -1,0 +1,17 @@
+[project]
+name = "kit-uptimewatch"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Uptime watch"
+summary = "Checks URLs and TCP ports on an interval and sends Slack, Teams, Telegram, email or webhook a message when one goes down, and again when it is back."
+engine = "network"
+script = "uptimewatch.py"
+kind = "utility"
+shape = "server"
+tags = ["utility", "monitoring", "alerts", "http", "network"]

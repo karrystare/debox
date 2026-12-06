@@ -314,13 +314,16 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `explain` | Execution plan of a query from any supported database in one readable form, with full scans flagged. | check |
 | `filecrypt` | Encrypt or decrypt a file with a passphrase (AES-256-GCM, scrypt) to send it over chat or email. | oneshot |
 | `fileql` | Run a SQL query over the CSV, Parquet, JSON and Excel files in a folder (each file is a view) and print or save the result. | oneshot |
+| `filewatch` | Alerts on Slack, Teams, Telegram, email or a webhook when an expected file has not landed by a deadline, or when a folder stops changing, and again when it recovers. | server |
 | `firewallmatrix` | Test every host and port row of a firewall request CSV from this machine and write a pass/fail CSV for the network team. | check |
 | `fixedwidth` | Turn a fixed-width mainframe or core-banking extract into CSV or Parquet from a layout file, with a rejects file. | oneshot |
 | `grantdiff` | Compare the grants of two users or roles, on one database or two. | check |
 | `hashverify` | Write a SHA-256 (or MD5, SHA-1, SHA-512) manifest for a folder, check files against one, or hash a single file. | oneshot |
+| `heartbeat` | Proves a host or job is alive: on an interval it rewrites a heartbeat file, pings a URL (healthchecks.io, Uptime Kuma push, any webhook) or updates a SQLite row. | server |
 | `httptrace` | Make one HTTP(S) request and time each step (DNS, connect, proxy, TLS, first byte, download), following redirects, with headers shown and proxies honoured. | check |
 | `iamwhoami` | Who your credentials are on AWS, Azure and GCP (account, role, tenant, project) and a few read-only permission probes. | check |
 | `invalidobjects` | Oracle invalid objects with their compile errors, and a recompile script. | check |
+| `jobnotify` | Wraps any command and sends Slack, Teams, Telegram, email or webhook a message when it fails (or always), with its exit code, run time and the tail of its output. | oneshot |
 | `jsonflatten` | Flatten nested JSON or JSON Lines into a CSV table, with arrays exploded into rows. | oneshot |
 | `jwtdecode` | Decode a JWT: header, claims, expiry in local time, and the signature when a key is given. | oneshot |
 | `k8speek` | Pods that are not ready, crash-looping or restarting, deployments short of replicas, unhealthy nodes and recent warning events, in one namespace or all. Read-only. | check |
@@ -332,6 +335,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `keystore` | Inspect and convert PEM, DER, PFX/P12 and Java JKS keystores: list aliases and expiry, convert between formats, and build a truststore from a chain. | oneshot |
 | `listener` | Answer telnet, nc, UDP and HTTP calls on chosen ports and log who connected. | server |
 | `netpath` | Ping, traceroute, path MTU, jitter and TCP connect times between this box and a target. | check |
+| `notify` | Sends one message to Slack, Teams, Telegram, email or a webhook from a shell script or a scheduler; one failing channel does not stop the others. | oneshot |
 | `ntpcheck` | Clock skew of this box against NTP servers; warns before Kerberos and TLS start failing. | check |
 | `oauthtoken` | Get a token by client credentials, password or device flow and show its claims and expiry (never the token unless asked). | check |
 | `objectfind` | Finds objects under a bucket prefix by name pattern, date range, size and storage class. Read-only. | check |
@@ -345,6 +349,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `proxycheck` | Show which proxy a URL takes (HTTP_PROXY, NO_PROXY), try it direct and through the proxy, and print the egress IP of each path. | check |
 | `queuedepth` | Messages waiting, in flight and consumers per queue on RabbitMQ, ActiveMQ Classic, Artemis or Amazon SQS, with thresholds to fail on. Read-only. | check |
 | `registrycheck` | An image's digest, platforms, size and tags in a container registry (Docker Hub, GHCR, ECR, ACR, Harbor ...), and whether you can pull it. Read-only. | check |
+| `retry` | Reruns a command with exponential backoff and jitter until it succeeds, a limit of attempts or time is hit, or it fails in a way you said not to retry. | oneshot |
 | `rowcountcompare` | Row counts per table between a source and a target database, with the difference. | check |
 | `s3du` | Size and object count per bucket and folder, with old versions and storage classes. Works with AWS and S3-compatible storage. Read-only. | check |
 | `s3synccheck` | Compares a local folder with a bucket prefix by size and MD5 (multipart ETags too): missing, extra and different files. Read-only. | check |
@@ -367,6 +372,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `tablechecksum` | Hash tables on a source and a target database (Oracle, PostgreSQL, MySQL, SQL Server, SQLite) to prove a migration copied every row, and name the rows that differ. | check |
 | `tcprelay` | Forward one local port to host:port and log every connection with bytes and duration, for bridging through a jump box. | server |
 | `tlsinspect` | Show protocols, cipher, certificate chain, trust, name match and expiry of TLS endpoints. | check |
+| `uptimewatch` | Checks URLs and TCP ports on an interval and sends Slack, Teams, Telegram, email or webhook a message when one goes down, and again when it is back. | server |
 | `uuidulid` | Generate UUIDs of every version (1-8, nil, max) and ULIDs, and decode their version and time. | oneshot |
 | `vntext` | Convert TCVN3 (ABC) and VNI legacy Vietnamese text to Unicode, normalise to NFC or NFD, and strip diacritics for search keys. | oneshot |
 | `wsprobe` | Connect to a WebSocket URL (ws:// or wss://, through the proxy), send one message and print the reply with timings. | check |

@@ -903,6 +903,41 @@ jobs:
           REGISTRYCHECK_PASSWORD=wrong bash "$live" registrycheck 3 localhost:5000/kit/busybox:1.37
           REGISTRYCHECK_USER= REGISTRYCHECK_PASSWORD= bash "$live" registrycheck 0 alpine:3.20 \
             --platform linux/arm64
+      - name: Alerts (notify, jobnotify, retry, heartbeat, uptimewatch, filewatch)
+        env:
+          NOTIFY_SMTP_HOST: 127.0.0.1
+          NOTIFY_SMTP_PORT: "3025"
+          NOTIFY_SMTP_TLS: none
+          NOTIFY_SMTP_USER: kit@example.com
+          NOTIFY_SMTP_PASSWORD: "kitMail-pw1"
+          NOTIFY_MAIL_TO: kit@example.com
+          NOTIFY_WEBHOOK_URL: http://127.0.0.1:8081/post
+          JOBNOTIFY_WEBHOOK_URL: http://127.0.0.1:8081/post
+          UPTIMEWATCH_WEBHOOK_URL: http://127.0.0.1:8081/post
+          FILEWATCH_WEBHOOK_URL: http://127.0.0.1:8081/post
+        run: |
+          live="$RUNNER_TEMP/live.sh"
+          bash "$live" notify 0 "kit live check" --text "from CI"
+          NOTIFY_SMTP_PASSWORD=wrong bash "$live" notify 1 "kit" --to email
+          bash "$live" notify 2 "kit" --to telegram
+          bash "$live" jobnotify 0 --on always -- python3 -c "print('ok')"
+          bash "$live" jobnotify 1 -- python3 -c "import sys; sys.exit(3)"
+          bash "$live" retry 0 --attempts 3 --delay 1s -- curl -sf http://127.0.0.1:8081/status/200
+          bash "$live" retry 1 --attempts 2 --delay 1s -- curl -sf http://127.0.0.1:8081/status/503
+          hb="$RUNNER_TEMP/hb/alive.json"
+          bash "$live" heartbeat 0 --once --file "$hb" --url http://127.0.0.1:8081/get
+          bash "$live" heartbeat 0 --file "$hb" --sqlite "$RUNNER_TEMP/hb/ops.db" --every 1s --duration 3
+          python3 -c "import json, sys; assert json.load(open(sys.argv[1]))['beat'] >= 2" "$hb"
+          bash "$live" heartbeat 1 --once --url http://127.0.0.1:8081/status/500
+          bash "$live" uptimewatch 0 --once http://127.0.0.1:8081/get \
+            "http://127.0.0.1:8081/html~Moby" 127.0.0.1:3025
+          bash "$live" uptimewatch 1 --once http://127.0.0.1:8081/status/500 127.0.0.1:1
+          drop="$RUNNER_TEMP/drop" && mkdir -p "$drop"
+          bash "$live" filewatch 1 "$drop/*.csv" --by 00:00 --once
+          echo a > "$drop/today.csv" && touch -d '-1 min' "$drop/today.csv"
+          bash "$live" filewatch 0 "$drop/*.csv" --by 00:00 --once
+          bash "$live" filewatch 0 "$drop" --stale 10m --once
+          bash "$live" filewatch 1 "$drop" --stale 10s --once
   messaging:
     name: Toolkit live checks (messaging and caches)
     needs: changes

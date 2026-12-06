@@ -1,0 +1,17 @@
+[project]
+name = "kit-jobnotify"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Job notify"
+summary = "Wraps any command and sends Slack, Teams, Telegram, email or webhook a message when it fails (or always), with its exit code, run time and the tail of its output."
+engine = "notify"
+script = "jobnotify.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "monitoring", "alerts", "notify", "scheduling"]

@@ -1,0 +1,17 @@
+[project]
+name = "kit-heartbeat"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Heartbeat"
+summary = "Proves a host or job is alive: on an interval it rewrites a heartbeat file, pings a URL (healthchecks.io, Uptime Kuma push, any webhook) or updates a SQLite row."
+engine = "local"
+script = "heartbeat.py"
+kind = "utility"
+shape = "server"
+tags = ["utility", "monitoring", "alerts"]

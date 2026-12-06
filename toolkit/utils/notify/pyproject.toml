@@ -1,0 +1,17 @@
+[project]
+name = "kit-notify"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Notify"
+summary = "Sends one message to Slack, Teams, Telegram, email or a webhook from a shell script or a scheduler; one failing channel does not stop the others."
+engine = "notify"
+script = "notify.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "monitoring", "alerts", "notify"]

@@ -1,0 +1,17 @@
+[project]
+name = "kit-retry"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Retry"
+summary = "Reruns a command with exponential backoff and jitter until it succeeds, a limit of attempts or time is hit, or it fails in a way you said not to retry."
+engine = "local"
+script = "retry.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "monitoring", "scheduling"]

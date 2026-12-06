@@ -1,0 +1,17 @@
+[project]
+name = "kit-filewatch"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "File watch"
+summary = "Alerts on Slack, Teams, Telegram, email or a webhook when an expected file has not landed by a deadline, or when a folder stops changing, and again when it recovers."
+engine = "files"
+script = "filewatch.py"
+kind = "utility"
+shape = "server"
+tags = ["utility", "monitoring", "alerts", "files"]

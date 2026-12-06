@@ -922,6 +922,60 @@ UTIL_NOTES: dict[str, list[str]] = {
         "account inside a cluster. Listing every namespace needs cluster-wide `list` on pods, "
         "deployments and events; nodes are skipped with a warning when they cannot be listed.",
     ],
+    "notify": [
+        "**Channels:** Slack incoming webhook, a Teams workflow webhook (Adaptive Card), a "
+        "Telegram bot, email over SMTP (STARTTLS, SSL or plain) and any JSON webhook. Every "
+        "channel whose settings are filled in gets the message, or only those named in `--to`.",
+        "**Failures:** a channel that fails is a warning naming the HTTP status or the error, "
+        "never the URL (webhook URLs carry their token). The run fails only when no channel "
+        "took the message.",
+        "**Same block:** jobnotify, uptimewatch and filewatch send through the same code, "
+        "each with its own prefix (`JOBNOTIFY_SLACK_WEBHOOK`, ...).",
+    ],
+    "retry": [
+        "**Waits:** `--delay` doubles each time (`--backoff`) up to `--max-delay`. Full jitter "
+        "picks each wait between half and all of it, so retrying jobs spread out; "
+        "`--no-jitter` waits exactly.",
+        "**When to stop:** after `--attempts`, when the next wait would pass `--deadline`, or "
+        "at once when the exit code is not in `--retry-on`. `--timeout` kills one attempt "
+        "that hangs (it counts as exit -1).",
+        "**Output:** the command's output passes straight through; with `--json` it goes to "
+        "stderr so stdout stays one JSON report.",
+    ],
+    "jobnotify": [
+        "**What the message holds:** the job name, `failed (exit N)`, `timed out` or "
+        "`succeeded`, how long it ran, the host, the command line and the last `--tail` lines "
+        "of its output (stdout and stderr together). Settings values that are secret are "
+        "masked in the tail and in the echoed output.",
+        "**Exit code:** 1 when the command fails or times out, so the scheduler sees it; 0 "
+        "otherwise, even if no channel took the message (that is a warning).",
+    ],
+    "heartbeat": [
+        "**Targets:** a JSON file rewritten atomically (`name`, `host`, `pid`, `beat`, "
+        "`time`), a URL pinged with GET, HEAD or POST (the beat as JSON), and a SQLite row per "
+        "name that counts beats. Use any mix.",
+        "**The other end:** healthchecks.io, Uptime Kuma push monitors and Cronitor alert "
+        "when pings stop; for the file, `filewatch --stale` does the same.",
+        "**Failures** are logged per beat and the next beat is tried; the run fails only "
+        "when no beat reached any target. The ping URL is secret and never printed.",
+    ],
+    "uptimewatch": [
+        "**Targets:** `https://host/path`, with `=301` for an exact status or `~text` for a "
+        "word the page must contain, and `host:port` for a TCP connect. Plain URLs are up on "
+        "any 2xx or 3xx (redirects are followed).",
+        "**Alerts:** one message when a target has failed `--fails` checks in a row, one "
+        "when it is back (with how long it was down). Nothing in between.",
+        "**`--once`** checks once, alerts on anything down and exits 1, for cron or a scheduler.",
+    ],
+    "filewatch": [
+        "**`--by HH:MM`:** after that local time, alerts once a day when no matching file "
+        "has been modified since midnight, and again when it lands. A file modified in the "
+        "last `--settle` seconds (30) is still being written and does not count yet.",
+        "**`--stale`:** alerts when the newest matching file is older than the duration "
+        "(or there are none), and again when a new one arrives.",
+        "**Patterns:** a folder means every file in it; otherwise a glob such as "
+        "`/data/in/sales_*.csv`. `**` matches subfolders with `--recursive`.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "
