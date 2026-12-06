@@ -4,7 +4,6 @@ import csv
 import os
 import subprocess
 import sys
-import time
 
 import pytest
 
@@ -43,11 +42,25 @@ def test_samples_into_a_csv_and_appends(tmp_path, capsys):
 
 
 def test_stops_when_the_process_exits(capsys, monkeypatch):
-    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.5)"])
-    monkeypatch.setattr(pw, "stop_wait", lambda seconds: time.sleep(0.2) or False)
+    # The child lives until its stdin closes, so the first sample always sees it alive,
+    # however slowly the machine starts it; the second wait ends it.
+    process = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"],
+                               stdin=subprocess.PIPE)  # fmt: skip
+    waits = []
+
+    def fake_wait(seconds):
+        waits.append(seconds)
+        if len(waits) == 2:
+            process.stdin.close()
+            process.wait(30)
+        return False
+
+    monkeypatch.setattr(pw, "stop_wait", fake_wait)
     try:
         code, data, _ = run_util(pw, ["--pid", str(process.pid), "--samples", "100"], {}, capsys)
     finally:
+        if process.poll() is None:
+            process.kill()
         process.wait()
     assert code == 0 and data["result"]["stopped"] == "exited"
 
