@@ -1178,6 +1178,8 @@ jobs:
           submit --conf spark.eventLog.dir=file:/ev/zstd --conf spark.eventLog.compress=true \
             --conf spark.eventLog.compression.codec=zstd
           submit --conf spark.eventLog.dir=file:/ev/rolling --conf spark.eventLog.rolling.enabled=true
+          # Spark writes as its own user (uid 185) with group-only permissions.
+          sudo chmod -R a+rX "$ev"
           ls -R "$ev"
           bash "$RUNNER_TEMP/live.sh" sparklog 0 "$(ls -d "$ev"/zstd/*)"
           bash "$RUNNER_TEMP/live.sh" sparklog 0 "$(ls -d "$ev"/rolling/*)"
