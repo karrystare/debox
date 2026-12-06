@@ -431,6 +431,15 @@ def parse_command_line(parser: argparse.ArgumentParser, argv: list[str] | None) 
     return parser.parse_intermixed_args(argv)
 
 
+def utf8_streams() -> None:
+    """Redirected output on Windows uses the ANSI code page, which cannot hold Vietnamese and
+    most other text; switch stdout and stderr to UTF-8, which holds anything."""
+    for stream in (sys.stdout, sys.stderr):
+        encoding = (getattr(stream, "encoding", "") or "").lower().replace("-", "")
+        if encoding != "utf8" and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+
 def run(
     description: str,
     work: Callable[[Ctx], None],
@@ -443,6 +452,7 @@ def run(
     rules: Sequence[Rule] = (),
 ) -> int:
     """Parse flags, load .env, run ``work`` and print the report. Returns the exit code."""
+    utf8_streams()
     parser = argparse.ArgumentParser(prog=f"{SCRIPT_NAME}.py", description=description)
     parser.add_argument("--json", action="store_true", help="print JSON on stdout")
     parser.add_argument("--quiet", action="store_true", help="print only the outcome")

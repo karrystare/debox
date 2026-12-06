@@ -169,3 +169,26 @@ def test_remainder_still_parses(monkeypatch, tmp_path):
 
     assert _run(work, ["--", "echo", "-n", "x"], add_arguments=add) == 0
     assert seen["command"][-3:] == ["echo", "-n", "x"]
+
+
+def test_non_utf8_stdout_still_prints_vietnamese(monkeypatch, tmp_path):
+    """A redirected stdout on Windows is cp1252; help and output in Vietnamese must not crash."""
+    import io
+
+    monkeypatch.setattr(ku, "DEFAULT_ENV", tmp_path / "none")
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding="cp1252")
+    monkeypatch.setattr(ku.sys, "stdout", stream)
+
+    def work(ctx):
+        ctx.report.say("Một triệu đồng")
+
+    def add(parser):
+        parser.add_argument("--unit", help="đơn vị, mặc định đồng")
+
+    assert ku.run("tiền", work, argv=["--help"], environ={}, shape="oneshot",
+                  add_arguments=add) == 0  # fmt: skip
+    assert _run(work) == 0
+    ku.sys.stdout.flush()
+    text = raw.getvalue().decode("utf-8")
+    assert "mặc định đồng" in text and "Một triệu đồng" in text
