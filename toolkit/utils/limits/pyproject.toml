@@ -1,0 +1,17 @@
+[project]
+name = "kit-limits"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["psutil>=6,<8"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "System limits"
+summary = "ulimits, open files per process against their limit, and inotify, file handle and ephemeral port limits with how much is in use."
+engine = "system"
+script = "limits.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "system", "limits"]

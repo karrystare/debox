@@ -1039,6 +1039,43 @@ UTIL_NOTES: dict[str, list[str]] = {
         "input and a timeout of `WHICHALL_TIMEOUT` seconds. Use `--no-version` to run nothing.",
         "**Exit code:** 1 when any command is not on PATH at all, so scripts can test for it.",
     ],
+    "javacheck": [
+        "**Where it looks:** JAVA_HOME, the `java` on PATH (links followed to the real JDK), "
+        "`/usr/lib/jvm`, `/Library/Java/JavaVirtualMachines`, `C:\\Program Files\\Java` and "
+        "other vendor folders, SDKMAN and `~/.jdks`, plus `JAVACHECK_DIRS`.",
+        "**Truststore:** read with that JDK's own `keytool -list -rfc`, so JKS and PKCS12 both "
+        "work. The password goes to keytool through an environment variable, never the command "
+        "line; `changeit` (Java's published default) is used when `JAVACHECK_STOREPASS` is "
+        "empty.",
+        '**Corporate CA:** `--find "Corp Root"` exits 1 when no CA\'s name or alias contains '
+        "the text, so it works as a check in scripts.",
+    ],
+    "pythoncheck": [
+        "**Pythons:** every `python`, `python3` and `python3.N` on PATH (links to the same "
+        "file count once) and, on Windows, the `py` launcher's list. Each one is run once with "
+        "`-I` to read its version, OpenSSL, pip and certifi.",
+        "**Bundles:** `PIP_CERT`, `REQUESTS_CA_BUNDLE`, `SSL_CERT_FILE`, each Python's certifi "
+        "and pip's own vendored copy. `--ca` passes when every certificate in your file is in "
+        "a bundle; `--url` tries a real handshake with each (through `HTTPS_PROXY` when set).",
+        "**Fixing a missing CA:** point `PIP_CERT` and `REQUESTS_CA_BUNDLE` at a bundle that "
+        "has it, or install `truststore` so Python uses the system store.",
+    ],
+    "limits": [
+        "**Open files:** each process's count is compared with its own soft `nofile` limit "
+        "(Linux), which may differ from your shell's `ulimit -n` when a service sets its own.",
+        "**Without admin rights** other users' processes cannot be read; they are counted in "
+        "a warning. Run with `sudo` for the full list.",
+        "**Windows:** no ulimits; it lists handle counts and the dynamic port range from "
+        "`netsh`. Ephemeral ports in use count local ports in that range, not listeners.",
+    ],
+    "procwatch": [
+        "**Picking processes:** `--pid` (repeatable) watches those until they exit; `--name` "
+        "is a regex on the name or command line and also catches processes started later.",
+        "**CPU:** percent of one core over the interval, so a busy multithreaded process can "
+        "show more than 100.",
+        "**CSV:** appended with a header when the file is new, one row per process per round, "
+        "flushed each round so you can chart it while it runs. Command lines are not written.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

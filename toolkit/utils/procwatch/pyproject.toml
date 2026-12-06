@@ -1,0 +1,17 @@
+[project]
+name = "kit-procwatch"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["psutil>=6,<8"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Process watch"
+summary = "Samples CPU, memory, threads and open files of one or more processes every few seconds into a CSV, until they exit or you stop it."
+engine = "system"
+script = "procwatch.py"
+kind = "utility"
+shape = "server"
+tags = ["utility", "system", "monitoring"]

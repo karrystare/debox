@@ -1,0 +1,17 @@
+[project]
+name = "kit-pythoncheck"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Python check"
+summary = "Pythons on the machine, pip and uv index and certificate settings, and whether each Python's certifi bundle trusts your corporate CA."
+engine = "python"
+script = "pythoncheck.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "system", "python", "tls"]

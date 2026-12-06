@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import csv
+import os
+import subprocess
+import sys
+import time
+
+import pytest
+
+from tool_harness import load_util, run_util
+
+pw = load_util("procwatch")
+
+
+@pytest.fixture(autouse=True)
+def _isolated(monkeypatch, tmp_path):
+    monkeypatch.setattr(pw, "DEFAULT_ENV", tmp_path / "none")
+    monkeypatch.setattr(pw, "stop_wait", lambda seconds: False)
+
+
+@pytest.fixture
+def child():
+    marker = f"procwatch-marker-{os.getpid()}"
+    process = subprocess.Popen([sys.executable, "-c", f"import time; time.sleep(30)  # {marker}"])
+    yield process, marker
+    process.kill()
+    process.wait()
+
+
+def test_samples_into_a_csv_and_appends(tmp_path, capsys):
+    out = tmp_path / "samples.csv"
+    argv = ["--pid", str(os.getpid()), "--samples", "2", "--csv", str(out)]
+    code, data, _ = run_util(pw, argv, {}, capsys)
+    assert code == 0, data["error"]
+    assert data["result"]["rounds"] == 2 and data["result"]["stopped"] == "samples"
+    peak = data["result"]["peaks"][str(os.getpid())]
+    assert peak["samples"] == 2 and peak["rss_mb"] > 0 and peak["threads"] >= 1
+    assert run_util(pw, argv, {}, capsys)[0] == 0
+    with out.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 4 and set(rows[0]) == set(pw.COLUMNS)
+
+
+def test_stops_when_the_process_exits(capsys, monkeypatch):
+    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.5)"])
+    monkeypatch.setattr(pw, "stop_wait", lambda seconds: time.sleep(0.2) or False)
+    try:
+        code, data, _ = run_util(pw, ["--pid", str(process.pid), "--samples", "100"], {}, capsys)
+    finally:
+        process.wait()
+    assert code == 0 and data["result"]["stopped"] == "exited"
+
+
+def test_name_pattern_finds_the_child(child, capsys):
+    process, marker = child
+    code, data, _ = run_util(pw, ["--name", marker, "--samples", "1"], {}, capsys)
+    assert code == 0, data["error"]
+    assert list(data["result"]["peaks"]) == [str(process.pid)]
+
+
+def test_pattern_matching_nothing_fails(capsys):
+    code, data, _ = run_util(pw, ["--name", "no-such-process-xyz", "--samples", "1"], {}, capsys)
+    assert code == 1 and data["error"]["code"] == "NO_PROCESS"
+
+
+def test_unknown_pid_fails(capsys):
+    psutil = pw.need("psutil")
+    pid = max(psutil.pids()) + 100000
+    code, data, _ = run_util(pw, ["--pid", str(pid)], {}, capsys)
+    assert code == 1 and data["error"]["code"] == "NO_PROCESS"
+
+
+@pytest.mark.parametrize("argv", [[], ["--name", "("], ["--pid", "1", "--every", "0.01"]])
+def test_bad_input(argv, capsys):
+    code, data, _ = run_util(pw, argv, {}, capsys)
+    assert code == 2 and data["error"]["code"] == "BAD_INPUT"
+
+
+def test_duration_stops_the_loop(capsys):
+    argv = ["--pid", str(os.getpid()), "--every", "1", "--duration", "0.5"]
+    code, data, _ = run_util(pw, argv, {}, capsys)
+    assert code == 0 and data["result"]["stopped"] == "duration"

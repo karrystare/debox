@@ -1,0 +1,17 @@
+[project]
+name = "kit-javacheck"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["cryptography>=43,<52"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Java check"
+summary = "Installed JDKs and JREs, JAVA_HOME and the PATH java, and the truststore: certificate count, expired or expiring CAs, and whether your CA is in it."
+engine = "java"
+script = "javacheck.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "system", "java", "tls"]
