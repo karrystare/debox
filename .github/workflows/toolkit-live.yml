@@ -664,9 +664,11 @@ jobs:
           EOF
       - name: Start Airflow (boots while the other checks run)
         run: |
-          # A DAG file that cannot import, so airflowstatus has something to report.
+          # A DAG file that cannot import, so airflowstatus has something to report. Safe mode
+          # only parses files that mention both "airflow" and "dag".
           mkdir -p "$RUNNER_TEMP/airflow/dags" "$RUNNER_TEMP/airflow/auth"
-          echo "import not_a_module" > "$RUNNER_TEMP/airflow/dags/broken.py"
+          printf 'from airflow.sdk import dag\nimport not_a_module\n' \
+            > "$RUNNER_TEMP/airflow/dags/broken.py"
           echo '{"kit": "kitAirflow-pw1"}' > "$RUNNER_TEMP/airflow/auth/passwords.json"
           chmod -R 777 "$RUNNER_TEMP/airflow"
           docker run -d --name airflow -p 8088:8080 \
