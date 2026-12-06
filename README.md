@@ -147,6 +147,15 @@ the table, columns included, and older versions stay readable), and data read fr
 stricter lake can't be written into a less strict one without `allow_classification`.
 Arrow data stays in the process: run history records names, versions and counts only.
 
+`debox lake profile sales.orders [--version N]` summarizes every column (DuckDB `SUMMARIZE`);
+`debox lake check sales.orders --rules '[{"type": "unique", "columns": ["id"]}]'` (or
+`--rules-file rules.toml`, `[[rules]]` tables) runs the same rules as `dataset check`
+(plus `row_count`, `columns`, `expect`) over the table at `--version`, exits 5 when an
+error-level rule fails and warns (`RULE_WARNING`) for failed `level = "warn"` rules; a
+`relationship` rule's `to` is another lake table (`crm.customer`). From Python,
+`ds.profile("sales.orders")` and `ds.check("sales.orders", rules)` return one row per column or rule
+(failed rules are rows, not exceptions).
+
 `debox lake sql "SELECT * FROM sales.orders o JOIN crm.customer c USING (id)"` queries every
 lake table at once: each lake is a DuckDB schema named by its alias. One DuckDB connection
 lives for the whole session (a notebook keeps it across cells) and is opened only by the

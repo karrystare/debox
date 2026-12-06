@@ -8,21 +8,23 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from contextlib import ExitStack
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from debox.contracts import ErrorCategory, Issue
+from debox.contracts import ErrorCategory, Issue, Status
 from debox.runtime import Handler, HandlerError, Outcome, Request
 from debox.state import paths
 from debox.storage import scope as scopes
 from debox.storage.config import LAKE_TOML, OS_LITTER, read_lake_toml
 
-from . import core
+from . import core, rules
 from .engine import SCRATCH, LakeEngine
 
 if TYPE_CHECKING:
     from debox.runtime import Dispatcher
 
+VIEW = "__lake_target"
 MODES = ("append", "overwrite")
 HISTORY_LIMIT = 50
 MAX_ROWS = 1_000_000
@@ -37,6 +39,7 @@ class LakeHandler(Handler):
     accepts: ClassVar[frozenset[str]] = frozenset()
     integers: ClassVar[tuple[str, ...]] = ("version", "limit", "preview", "max_rows")
     booleans: ClassVar[tuple[str, ...]] = ("allow_classification", "scratch")
+    structured: ClassVar[tuple[str, ...]] = ("rules",)  # checked by their own loader
 
     def __init__(self, engine: LakeEngine | None = None) -> None:
         super().__init__()
@@ -63,7 +66,7 @@ class LakeHandler(Handler):
             elif key in self.booleans:
                 if not isinstance(value, bool):
                     raise _invalid("INVALID_PARAMS", f"{key} must be true or false")
-            elif not isinstance(value, str):
+            elif key not in self.structured and not isinstance(value, str):
                 raise _invalid("INVALID_PARAMS", f"{key} must be a string")
         self.home = paths.home(self.context.settings)
         self.request = request
@@ -386,6 +389,72 @@ class DoctorHandler(LakeHandler):
         )
 
 
+class ProfileHandler(LakeHandler):
+    """DuckDB ``SUMMARIZE`` of a table version: one row per column."""
+
+    name = "lake.profile"
+    requires = frozenset({"table"})
+    accepts = frozenset({"version"})
+
+    def run(self, params):
+        ref = core.resolve(self.home, params["table"])
+        delta = _delta(ref, params.get("version"))
+        con = self.engine.connection(self.home)
+        with self.engine.temp_view(VIEW, delta):
+            cursor = con.execute(f"SUMMARIZE SELECT * FROM {VIEW}")
+            names = [d[0] for d in cursor.description]
+            columns = [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+            count = con.execute(f"SELECT count(*) FROM {VIEW}").fetchall()[0][0]
+        return Outcome(
+            metrics={"rows": count, "columns": len(columns)},
+            report={
+                "table": ref.name,
+                "version": delta.version(),
+                "rows": count,
+                "columns": columns,
+            },
+        )
+
+
+class CheckHandler(LakeHandler):
+    """Quality rules over a table version; FAILED when an error-level rule fails."""
+
+    name = "lake.check"
+    accepts = frozenset({"table", "rules", "rules_file", "version"})
+    requires = frozenset({"table"})
+
+    def run(self, params):
+        ref = core.resolve(self.home, params["table"])
+        loaded = rules.load_rules(params)
+        delta = _delta(ref, params.get("version"))
+        targets = {
+            r["to"]: core.resolve(self.home, r["to"]) for r in loaded if r["type"] == "relationship"
+        }
+        con = self.engine.connection(self.home)
+        views = {to: f"__lake_check_ref{n}" for n, to in enumerate(targets)}
+        with ExitStack() as stack:
+            stack.callback(con.execute, "DROP VIEW IF EXISTS temp.main.data")
+            stack.enter_context(self.engine.temp_view(VIEW, delta))
+            for to, target in targets.items():
+                stack.enter_context(self.engine.temp_view(views[to], _delta(target)))
+            verdicts = rules.evaluate(con, VIEW, loaded, datetime.now(UTC), views=views)
+        errors, warnings = [], []
+        for v in verdicts:
+            if not v["passed"]:
+                text = f"{v['rule']}: {v['violations']} violating rows"
+                if v["level"] == "error":
+                    errors.append(Issue("RULE_FAILED", text, ErrorCategory.QUALITY))
+                else:
+                    warnings.append(Issue("RULE_WARNING", text))
+        return Outcome(
+            status=Status.FAILED if errors else Status.SUCCESS,
+            metrics={"rules": len(verdicts), "failed": len(errors)},
+            errors=tuple(errors),
+            warnings=tuple(warnings),
+            report={"table": ref.name, "version": delta.version(), "rules": verdicts},
+        )
+
+
 HANDLERS = (
     TablesHandler,
     DescribeHandler,
@@ -396,6 +465,8 @@ HANDLERS = (
     RefreshHandler,
     DropHandler,
     DoctorHandler,
+    ProfileHandler,
+    CheckHandler,
 )
 
 

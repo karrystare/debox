@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from typing import Any
 
 
@@ -63,6 +64,33 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     doctor = _command(commands, "doctor", "report what in a lake is not a healthy Delta table")
     doctor.add_argument("--lake", help="only this lake (its alias)")
     doctor.set_defaults(build=lambda a: ("lake.doctor", _drop_none(lake=a.lake)))
+
+    profile = _command(commands, "profile", "summarize every column of a table")
+    profile.add_argument("table", help="LAKE.TABLE")
+    profile.add_argument("--version", type=int)
+    profile.set_defaults(
+        build=lambda a: ("lake.profile", _drop_none(table=a.table, version=a.version))
+    )
+
+    check = _command(commands, "check", "run quality rules over a table (exit 5 on failure)")
+    check.add_argument("table", help="LAKE.TABLE")
+    check.add_argument("--version", type=int)
+    source = check.add_mutually_exclusive_group(required=True)
+    source.add_argument("--rules", type=_rules_json, help='JSON list, e.g. [{"type":"unique",...}]')
+    source.add_argument("--rules-file", help="TOML file with [[rules]] tables")
+    check.set_defaults(
+        build=lambda a: (
+            "lake.check",
+            _drop_none(table=a.table, version=a.version, rules=a.rules, rules_file=a.rules_file),
+        )
+    )
+
+
+def _rules_json(text: str) -> Any:
+    try:
+        return json.loads(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"not valid JSON: {exc}") from exc
 
 
 def register_notebook(subparsers: argparse._SubParsersAction) -> None:
