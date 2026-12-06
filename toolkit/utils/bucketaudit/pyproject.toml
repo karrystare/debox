@@ -1,0 +1,17 @@
+[project]
+name = "kit-bucketaudit"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["boto3>=1.35,<2"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Bucket audit"
+summary = "Public access, encryption, versioning, lifecycle, ownership and logging per S3 bucket, with a verdict. Read-only."
+engine = "s3"
+script = "bucketaudit.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "cloud", "storage", "s3", "security"]

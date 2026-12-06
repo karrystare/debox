@@ -441,16 +441,19 @@ source = { editable = "toolkit" }
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "moto", extras = ["iam", "s3", "sts"], specifier = ">=5,<6" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.8" },
 ]
 utils = [
+    { name = "azure-identity", specifier = ">=1.17,<2" },
     { name = "boto3", specifier = ">=1.35,<2" },
     { name = "confluent-kafka", specifier = ">=2.6,<3" },
     { name = "cryptography", specifier = ">=43,<52" },
     { name = "dnspython", specifier = ">=2.6,<3" },
     { name = "duckdb", specifier = ">=1.1,<3" },
     { name = "fastavro", specifier = ">=1.9,<2" },
+    { name = "google-auth", specifier = ">=2.30,<3" },
     { name = "openpyxl", specifier = ">=3.1,<4" },
     { name = "oracledb", specifier = ">=3.4,<27" },
     { name = "paramiko", specifier = ">=3.4,<6" },
@@ -461,6 +464,7 @@ utils = [
     { name = "pymssql", specifier = ">=2.3,<3" },
     { name = "pymysql", specifier = ">=1.1,<2" },
     { name = "pyopenssl", specifier = ">=24,<27" },
+    { name = "requests", specifier = ">=2.31,<3" },
     { name = "sqlglot", specifier = ">=30,<31" },
     { name = "tzdata", specifier = ">=2024.1,<2100" },
     { name = "websockets", specifier = ">=16,<17" },

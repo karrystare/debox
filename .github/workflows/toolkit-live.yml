@@ -588,6 +588,37 @@ jobs:
           S3_BUCKET=demo S3_WRITE_TEST=1 bash "$RUNNER_TEMP/live.sh" s3 0 --all
           S3_BUCKET=demo S3_SECRET_ACCESS_KEY=wrong bash "$RUNNER_TEMP/live.sh" s3 3
           S3_BUCKET=missing bash "$RUNNER_TEMP/live.sh" s3 2
+      - name: S3 utilities (s3du, objectfind, s3synccheck, bucketaudit on SeaweedFS)
+        env:
+          S3_ENDPOINT: http://127.0.0.1:8333
+          S3_REGION: us-east-1
+          S3_ACCESS_KEY_ID: kitadmin
+          S3_SECRET_ACCESS_KEY: "kitS3 pw1"
+        run: |
+          local="$RUNNER_TEMP/s3local"
+          mkdir -p "$local/2026" && printf 'a,b\n1,2\n' > "$local/2026/a.csv"
+          printf 'hello' > "$local/readme.txt"
+          (cd "$RUNNER_TEMP" && uv run -q --with boto3 python - "$local") <<'EOF'
+          import pathlib, sys, boto3
+          s3 = boto3.client("s3", endpoint_url="http://127.0.0.1:8333", region_name="us-east-1",
+                            aws_access_key_id="kitadmin", aws_secret_access_key="kitS3 pw1")
+          s3.create_bucket(Bucket="kitdu")
+          root = pathlib.Path(sys.argv[1])
+          for path in root.rglob("*"):
+              if path.is_file():
+                  s3.upload_file(str(path), "kitdu", "sync/" + path.relative_to(root).as_posix())
+          EOF
+          live="$RUNNER_TEMP/live.sh"
+          bash "$live" s3du 0
+          bash "$live" s3du 0 s3://kitdu --depth 2
+          bash "$live" s3du 2 s3://missing
+          S3_SECRET_ACCESS_KEY=wrong bash "$live" s3du 3 s3://kitdu
+          bash "$live" objectfind 0 s3://kitdu --name "*.csv" --since 1h
+          bash "$live" objectfind 1 s3://kitdu --name "*.parquet"
+          bash "$live" s3synccheck 0 "$local" s3://kitdu/sync
+          printf 'changed' > "$local/readme.txt"
+          bash "$live" s3synccheck 1 "$local" s3://kitdu/sync
+          bash "$live" bucketaudit 0 kitdu --all
       - name: Azure Blob (Azurite)
         env:
           # Azurite's published, well-known development account key.

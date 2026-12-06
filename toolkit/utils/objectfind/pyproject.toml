@@ -1,0 +1,17 @@
+[project]
+name = "kit-objectfind"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["boto3>=1.35,<2"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Object find"
+summary = "Finds objects under a bucket prefix by name pattern, date range, size and storage class. Read-only."
+engine = "s3"
+script = "objectfind.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "cloud", "storage", "s3"]

@@ -1,0 +1,17 @@
+[project]
+name = "kit-iamwhoami"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["boto3>=1.35,<2", "azure-identity>=1.17,<2", "google-auth>=2.30,<3", "requests>=2.31,<3"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "IAM who am I"
+summary = "Who your credentials are on AWS, Azure and GCP (account, role, tenant, project) and a few read-only permission probes."
+engine = "cloud"
+script = "iamwhoami.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "cloud", "identity", "aws", "azure", "gcp"]

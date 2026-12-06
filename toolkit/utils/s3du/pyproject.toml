@@ -1,0 +1,17 @@
+[project]
+name = "kit-s3du"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["boto3>=1.35,<2"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "S3 usage"
+summary = "Size and object count per bucket and folder, with old versions and storage classes. Works with AWS and S3-compatible storage. Read-only."
+engine = "s3"
+script = "s3du.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "cloud", "storage", "s3"]

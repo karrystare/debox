@@ -833,6 +833,50 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**Scripts:** `--as bash`, `powershell` or `cmd` writes a script that prints each "
         "step and stops at the first failing command. Nothing is run by the tool itself.",
     ],
+    "s3du": [
+        "**Settings:** the same `S3_` names as the `s3` connection check, so one `.env` serves "
+        "both; works with AWS and S3-compatible storage through `S3_ENDPOINT`.",
+        "**Why is the bucket bigger than its files?** `--versions` adds old versions and "
+        "delete markers, which a plain listing never shows. `--by-class` splits the size by "
+        "storage class.",
+        "**Big buckets:** listing reads 1000 keys per request; `--max-objects` stops early "
+        "and exits 1 so a partial total is never mistaken for the whole.",
+    ],
+    "s3synccheck": [
+        "**How content is compared:** the S3 ETag is the file's MD5, or for multipart uploads "
+        "the MD5 of the parts' MD5s with the part count. The tool recomputes it with the part "
+        "sizes common clients use (8, 16, 5, 64 MiB ...) or `--part-size`.",
+        "**Not comparable:** objects encrypted with SSE-KMS or SSE-C have ETags that are not "
+        "MD5s; same-size files of that kind are listed apart and do not fail the run.",
+        "**Exit 1** when a file is missing on either side or differs in size or content.",
+    ],
+    "objectfind": [
+        "**Filters:** `--name` matches the file name, `--key` the path below the prefix "
+        "(both shell patterns, repeatable); `--since`/`--until` take `24h`, `7d` or a date; "
+        "`--min-size`/`--max-size` take `500`, `20MB`, `1.5GB`; `--class` a storage class.",
+        "**Exit 1** when nothing matches, so `objectfind s3://in/today --name '*.csv' "
+        "--since 24h` can gate a job on a file's arrival.",
+    ],
+    "bucketaudit": [
+        "**Fails (exit 1)** when a bucket policy or ACL makes a bucket public. **Warns** when "
+        "Block Public Access is not fully on, there is no default encryption, versioning is "
+        "off, or versioning keeps old versions forever with no lifecycle rule to expire them. "
+        "`--strict` makes warnings fail too.",
+        "**Unknown** means the credentials may not read that setting (it needs "
+        "`s3:GetBucket*` read rights) or the storage does not implement it, as many "
+        "S3-compatible stores do not.",
+    ],
+    "iamwhoami": [
+        "**Credentials:** the usual chain of each cloud: AWS variables, profiles, SSO and "
+        "roles; Azure variables, managed identity or `az login`; GCP "
+        "`GOOGLE_APPLICATION_CREDENTIALS`, `gcloud auth application-default login` or the "
+        "metadata server. Tokens and keys are never printed.",
+        "**Probes:** AWS tries three read-only calls (account alias, list buckets, list "
+        "regions); Azure lists the subscriptions; GCP asks `testIamPermissions` on the project "
+        "which of six common permissions you hold.",
+        "**Exit codes:** with no cloud named, clouds without credentials are skipped and the "
+        "run fails only when none answer; a named cloud's failure is the exit code.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

@@ -1,0 +1,17 @@
+[project]
+name = "kit-s3synccheck"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["boto3>=1.35,<2"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "S3 sync check"
+summary = "Compares a local folder with a bucket prefix by size and MD5 (multipart ETags too): missing, extra and different files. Read-only."
+engine = "s3"
+script = "s3synccheck.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "cloud", "storage", "s3"]
