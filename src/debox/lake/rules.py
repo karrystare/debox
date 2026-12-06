@@ -108,9 +108,37 @@ def load_rules(params: Mapping[str, Any]) -> list[dict[str, Any]]:
             )
         if kind in ("range", "row_count") and not ({"min", "max"} & fields):
             raise _invalid("INVALID_RULES", f"rule {n} ({kind}) needs min or max")
+        if kind == "columns":
+            _check_expect(n, rule["expect"])
         if rule.get("level", "error") not in ("error", "warn"):
             raise _invalid("INVALID_RULES", f"rule {n}: level must be error or warn")
     return [dict(r) for r in rules]
+
+
+FAMILIES = {"boolean", "integer", "decimal", "float", "string", "date", "timestamp", "binary"}
+
+
+def _check_expect(n: int, expect: Any) -> None:
+    if isinstance(expect, list):
+        ok = bool(expect) and all(isinstance(x, str) for x in expect)
+    elif isinstance(expect, Mapping):
+        ok = (
+            bool(expect)
+            and all(
+                isinstance(k, str) and v in FAMILIES
+                for k, v in expect.items()
+                if isinstance(v, str)
+            )
+            and all(isinstance(v, str) for v in expect.values())
+        )
+    else:
+        ok = False
+    if not ok:
+        raise _invalid(
+            "INVALID_RULES",
+            f"rule {n} (columns): expect must be a non-empty list of names or a mapping "
+            f"of name -> one of {', '.join(sorted(FAMILIES))}",
+        )
 
 
 def violations(
@@ -234,7 +262,11 @@ def _column_problems(expect: Any, columns: Mapping[str, str]) -> list[dict[str, 
 
 def _expect(expr: str, view: str, columns: Mapping[str, str]) -> str:
     # shortcut: comparisons/and/or/not over mapping.dsl operands; Task 7 moves to pipeline.dsl
-    test = _bool(ast.parse(expr.strip(), mode="eval").body, columns)
+    try:
+        tree = ast.parse(expr.strip(), mode="eval").body
+    except (SyntaxError, AttributeError) as exc:
+        raise dsl.ExpressionError(f"not a valid expression: {exc}") from exc
+    test = _bool(tree, columns)
     return f"SELECT * FROM {view} WHERE NOT COALESCE({test}, false)"
 
 

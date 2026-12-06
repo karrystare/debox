@@ -56,3 +56,32 @@ def test_relationship_uses_views():
     rule = {"type": "relationship", "column": "k", "to": "lk.t", "to_column": "k"}
     (v,) = evaluate(con, "v", [rule], NOW, views={"lk.t": "other"})
     assert v["violations"] == 1
+
+
+def test_malformed_expression_is_invalid_rules():
+    from debox.runtime import HandlerError
+
+    with pytest.raises(HandlerError) as exc:
+        run([{"type": "expect", "expr": "amount >="}])
+    assert exc.value.code == "INVALID_RULES"
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"type": "columns", "expect": "amount"},
+        {"type": "columns", "expect": []},
+        {"type": "columns", "expect": [["a"]]},
+        {"type": "columns", "expect": {"amount": "int"}},
+        {"type": "columns", "expect": {"amount": 3}},
+        {"type": "row_count"},
+        {"type": "row_count", "min": 1, "level": "fatal"},
+        {"type": "expect"},
+    ],
+)
+def test_bad_rule_shapes_rejected(rule):
+    from debox.runtime import HandlerError
+
+    with pytest.raises(HandlerError) as exc:
+        load_rules({"rules": [rule]})
+    assert exc.value.code == "INVALID_RULES"
