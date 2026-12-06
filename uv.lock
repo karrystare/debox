@@ -467,6 +467,7 @@ utils = [
     { name = "pymssql", specifier = ">=2.3,<3" },
     { name = "pymysql", specifier = ">=1.1,<2" },
     { name = "pyopenssl", specifier = ">=24,<27" },
+    { name = "pyyaml", specifier = ">=6,<7" },
     { name = "requests", specifier = ">=2.31,<3" },
     { name = "sqlglot", specifier = ">=30,<31" },
     { name = "tzdata", specifier = ">=2024.1,<2100" },

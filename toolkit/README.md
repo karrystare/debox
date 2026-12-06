@@ -321,6 +321,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `firewallmatrix` | Test every host and port row of a firewall request CSV from this machine and write a pass/fail CSV for the network team. | check |
 | `fixedwidth` | Turn a fixed-width mainframe or core-banking extract into CSV or Parquet from a layout file, with a rejects file. | oneshot |
 | `grantdiff` | Compare the grants of two users or roles, on one database or two. | check |
+| `graphqltry` | Introspects a GraphQL endpoint to list its queries, mutations and their arguments, and runs a query with variables and your token. | check |
 | `harreplay` | Replays a request saved from the browser's network tab (a HAR file), optionally against another host, and compares the status and size with the recording. | check |
 | `hashverify` | Write a SHA-256 (or MD5, SHA-1, SHA-512) manifest for a folder, check files against one, or hash a single file. | oneshot |
 | `heartbeat` | Proves a host or job is alive: on an interval it rewrites a heartbeat file, pings a URL (healthchecks.io, Uptime Kuma push, any webhook) or updates a SQLite row. | server |
@@ -348,6 +349,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `ntpcheck` | Clock skew of this box against NTP servers; warns before Kerberos and TLS start failing. | check |
 | `oauthtoken` | Get a token by client credentials, password or device flow and show its claims and expiry (never the token unless asked). | check |
 | `objectfind` | Finds objects under a bucket prefix by name pattern, date range, size and storage class. Read-only. | check |
+| `openapitry` | Lists the endpoints in an OpenAPI or Swagger spec (file or URL, JSON or YAML) and calls one with your token, path and query values and a body. | check |
 | `oracleunwrap` | Turn wrapped PL/SQL (10g and later) back into source, from files or ALL_SOURCE. | oneshot |
 | `parquetmeta` | Row groups, column stats, codecs and encodings of Parquet files; flags tiny files, skew and missing stats. | oneshot |
 | `passgen` | Passwords, passphrases, API keys or hex secrets with chosen rules, from the system's secure random source. | oneshot |
@@ -374,6 +376,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `seqcheck` | Sequences, identity and auto-increment columns close to their maximum value. | check |
 | `sessiontop` | Active sessions, blockers and waiters, and the longest-running queries of a database. | check |
 | `snapshot` | Collect host facts, network checks, environment variables (secrets hidden) and log tails into one scrubbed zip to attach to a ticket. | oneshot |
+| `soapcall` | Lists the operations in a WSDL (services, endpoints, SOAP actions and inputs) and calls one with a generated or hand-written body, showing faults clearly. | check |
 | `sparklog` | Summarises a Spark event log: slowest stages, skewed tasks, spill, shuffle sizes and failures. | oneshot |
 | `splitfile` | Split a big CSV by rows, size or a column value, with the header in every part. | oneshot |
 | `sqlformat` | Format and lint SQL files for any dialect: SELECT *, UPDATE or DELETE without WHERE, comma joins. | oneshot |

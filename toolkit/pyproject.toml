@@ -46,6 +46,7 @@ utils = [
     "google-cloud-storage>=2.14,<4",
     "azure-storage-blob>=12.19,<13",
     "kubernetes>=31,<38",
+    "pyyaml>=6,<7",
 ]
 
 [build-system]

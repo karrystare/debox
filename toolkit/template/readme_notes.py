@@ -1113,6 +1113,32 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**Secrets:** HAR files hold live cookies and tokens. They are hidden in the output, "
         "but treat the file itself like a password and delete it when done.",
     ],
+    "openapitry": [
+        "**Specs:** OpenAPI 3 and Swagger 2, JSON or YAML, from a file or an address. Local "
+        "`$ref`s to shared parameters are followed; the base address comes from the first "
+        "`servers` entry (or `host` and `basePath`), or `--base`.",
+        "**Parameters:** `-p name=value` goes into the path, a header or the query, as the "
+        "spec says; names the spec does not know go into the query. Path parameters are "
+        "always required.",
+        "**Token:** `OPENAPITRY_TOKEN` is sent as a Bearer header, or as-is in "
+        "`OPENAPITRY_AUTH_HEADER` (for example `X-API-Key`). It never appears in the output.",
+    ],
+    "graphqltry": [
+        "**Introspection** is often turned off in production. Then ask the team for the "
+        "schema file (SDL) or try a test server; queries still work without it.",
+        "**Variables:** `--var id=42` is sent as the number 42 and `--var flag=true` as a "
+        "boolean; quote JSON for strings that look like numbers, or use `--vars`.",
+        "**Exit code:** 1 when the answer has `errors`, even with partial data, so scripts notice.",
+    ],
+    "soapcall": [
+        "**WSDL 1.1** with SOAP 1.1 or 1.2 bindings, document or RPC style. The input's "
+        "fields come from the schema in the WSDL's `types` (one level); imported XSD files "
+        "are not followed, so use `--body` for deep or imported structures.",
+        "**Skeleton:** `--skeleton` prints the envelope it would send, so you can copy it into "
+        "a file, fill the nested parts and send it with `--body @file.xml`.",
+        "**Faults:** a SOAP fault exits 1 and shows its code and text, whatever the HTTP "
+        "status. `SOAPCALL_PASSWORD` is sent with HTTP Basic and never printed.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

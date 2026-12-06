@@ -1,0 +1,17 @@
+[project]
+name = "kit-graphqltry"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "GraphQL try"
+summary = "Introspects a GraphQL endpoint to list its queries, mutations and their arguments, and runs a query with variables and your token."
+engine = "http"
+script = "graphqltry.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "http", "api", "graphql"]

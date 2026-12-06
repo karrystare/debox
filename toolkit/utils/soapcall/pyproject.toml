@@ -1,0 +1,17 @@
+[project]
+name = "kit-soapcall"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "SOAP call"
+summary = "Lists the operations in a WSDL (services, endpoints, SOAP actions and inputs) and calls one with a generated or hand-written body, showing faults clearly."
+engine = "http"
+script = "soapcall.py"
+kind = "utility"
+shape = "check"
+tags = ["utility", "http", "api", "soap"]
