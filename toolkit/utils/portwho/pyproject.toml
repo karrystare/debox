@@ -1,0 +1,17 @@
+[project]
+name = "kit-portwho"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["psutil>=6,<8"]
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Port owner"
+summary = "Shows which process holds a TCP or UDP port (or every listening port): PID, name, user, start time and command line, with secrets in the command line hidden."
+engine = "system"
+script = "portwho.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "system", "network"]

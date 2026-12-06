@@ -310,7 +310,9 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `ddldump` | Export the DDL of tables, views, routines, triggers, sequences and grants of a schema to files. | check |
 | `dedupe` | Find duplicate rows by key or fuzzy match and write keep and drop lists. | oneshot |
 | `diffdata` | Compare two CSV, Parquet or JSON files by key: added, removed and changed rows, with the changed columns named. | oneshot |
+| `diskhog` | Largest folders and files under a path, with growth since a saved snapshot when run twice. | oneshot |
 | `dnscheck` | Look up A, AAAA, CNAME, MX, TXT, SRV and PTR records and compare this machine's resolver with named DNS servers to spot split-horizon DNS. | check |
+| `envaudit` | Environment variables with secrets hidden, plus PATH problems: missing folders, duplicates and commands shadowed by an earlier folder. | oneshot |
 | `errorgroup` | Groups similar error lines into patterns, with counts, first and last seen and one full example each, so a thousand stack traces become a short list. | oneshot |
 | `explain` | Execution plan of a query from any supported database in one readable form, with full scans flagged. | check |
 | `filecrypt` | Encrypt or decrypt a file with a passphrase (AES-256-GCM, scrypt) to send it over chat or email. | oneshot |
@@ -347,6 +349,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `peek` | Show the schema, row count, empty values and first rows of a CSV, Parquet, JSON or Excel file. | oneshot |
 | `piiscan` | Flag columns that look like e-mails, Vietnamese phone, CCCD/CMND or tax numbers, or payment cards, with masked examples. | oneshot |
 | `portscan` | Check many host:port pairs in parallel and say which are open, refused or filtered. | check |
+| `portwho` | Shows which process holds a TCP or UDP port (or every listening port): PID, name, user, start time and command line, with secrets in the command line hidden. | oneshot |
 | `presign` | Makes a time-limited download or upload link for one object in S3, Google Cloud Storage or Azure Blob, and tries the download link before it hands it over. | oneshot |
 | `proxycheck` | Show which proxy a URL takes (HTTP_PROXY, NO_PROXY), try it direct and through the proxy, and print the egress IP of each path. | check |
 | `queuedepth` | Messages waiting, in flight and consumers per queue on RabbitMQ, ActiveMQ Classic, Artemis or Amazon SQS, with thresholds to fail on. Read-only. | check |
@@ -378,6 +381,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `uptimewatch` | Checks URLs and TCP ports on an interval and sends Slack, Teams, Telegram, email or webhook a message when one goes down, and again when it is back. | server |
 | `uuidulid` | Generate UUIDs of every version (1-8, nil, max) and ULIDs, and decode their version and time. | oneshot |
 | `vntext` | Convert TCVN3 (ABC) and VNI legacy Vietnamese text to Unicode, normalise to NFC or NFD, and strip diacritics for search keys. | oneshot |
+| `whichall` | Every copy of a command on PATH with its version and real location, marking the one that runs. | oneshot |
 | `wsprobe` | Connect to a WebSocket URL (ws:// or wss://, through the proxy), send one message and print the reply with timings. | check |
 | `xmltable` | Turn repeating XML elements into CSV rows with simple path rules, streaming so large files fit. | oneshot |
 

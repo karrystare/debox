@@ -1005,6 +1005,40 @@ UTIL_NOTES: dict[str, list[str]] = {
         "**Levels:** errors and worse by default, `--level warn` adds warnings, `--all` takes "
         "every record (use `-e` to pick).",
     ],
+    "portwho": [
+        "**Admin rights:** without them, Linux and Windows still list every socket but hide the "
+        "process of other users' sockets (shown as `pid hidden`); macOS refuses the list "
+        "entirely. Run it with `sudo` or as administrator to see everything.",
+        "**Secrets:** values after `--password`, `--token`, `-p` and passwords inside URLs on "
+        "a command line are replaced with `***` in all output.",
+        "**Free ports:** a port nobody holds is listed under `free`, so the same command answers "
+        "'is 8080 free?'.",
+    ],
+    "diskhog": [
+        "**Sizes include sub-folders:** a folder's size is everything below it, so the top of "
+        "the list is often the root itself; read down the list to find where the space goes.",
+        "**Safe walk:** it never follows symbolic links or junctions and stays on the file "
+        "system it started on, so mounted shares are not counted.",
+        "**Growth:** `--save` writes folder sizes to a small JSON file (written atomically); "
+        "`--compare` with that file on a later run lists what grew most. Save and compare in "
+        "one run to keep a rolling snapshot.",
+    ],
+    "envaudit": [
+        "**What is hidden:** values of names containing password, secret, token, key, auth, "
+        "credential, cookie, session, private or sig, names matching `ENVAUDIT_HIDE`, and "
+        "passwords inside URLs and connection strings. Hidden values show their length only.",
+        "**Shadowed commands:** a command found in two PATH folders runs from the first one; "
+        "use `whichall` to see each copy's version.",
+        "**Windows:** PATH folders compare case-insensitively and commands are found by "
+        "`PATHEXT` (`.exe`, `.cmd` and so on).",
+    ],
+    "whichall": [
+        "**Order:** copies are listed in PATH order and the `*` marks the one that runs; the "
+        "real location follows symbolic links (for example `/usr/bin/java` to the JDK).",
+        "**Versions:** each copy is run once with `--version` (or `--version-flag`), with no "
+        "input and a timeout of `WHICHALL_TIMEOUT` seconds. Use `--no-version` to run nothing.",
+        "**Exit code:** 1 when any command is not on PATH at all, so scripts can test for it.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

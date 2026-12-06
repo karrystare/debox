@@ -1,0 +1,17 @@
+[project]
+name = "kit-envaudit"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Environment audit"
+summary = "Environment variables with secrets hidden, plus PATH problems: missing folders, duplicates and commands shadowed by an earlier folder."
+engine = "system"
+script = "envaudit.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "system", "environment"]
