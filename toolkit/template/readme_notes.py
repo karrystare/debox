@@ -1266,6 +1266,42 @@ UTIL_NOTES: dict[str, list[str]] = {
         "The target's tables must already exist. Rows go in parent-first order in one"
         " transaction; a foreign key cycle needs the target to defer its checks.",
     ],
+    "numwords": [
+        "Writes amounts the way Vietnamese invoices and cheques do: `1.250.000` becomes"
+        ' "Một triệu hai trăm năm mươi nghìn đồng". Dots, commas and spaces in the number are'
+        " ignored.",
+        "Regional words are switches: `--zero-tens linh` instead of `lẻ`, `--thousand ngàn`"
+        ' instead of `nghìn`, and `--even` adds "chẵn" to round amounts.',
+    ],
+    "vnlunar": [
+        "Uses Hồ Ngọc Đức's astronomical algorithm for UTC+7, so leap months and Tết match the"
+        " Vietnamese calendar, which differs from the Chinese one in some years (Tết 1985).",
+        "`--lunar 15/8/2026` converts back to a solar date; add `--leap` for a leap month. A"
+        " lunar date that does not exist is refused, not guessed.",
+    ],
+    "workdays": [
+        "Public holidays follow the Labour Code: New Year, Tết (eve plus four days), Giỗ Tổ,"
+        " 30/4, 1/5, 2 September plus the day next to it, and 24/11 from 2026. A holiday on a"
+        " weekend gives a compensatory day off.",
+        "The government moves days each year (bridge days and make-up Saturdays). Put them in"
+        " `WORKDAYS_EXTRA_OFF` and `WORKDAYS_EXTRA_WORK`; it warns while both are empty.",
+    ],
+    "vnid": [
+        "Checks shape and the parts that can be checked offline: CCCD province, gender and"
+        " century digit; the MST check digit; mobile prefixes and carriers; Luhn for cards. A"
+        " valid number may still not be issued to anyone.",
+        "With `--file` it adds `vnid_valid`, `vnid_kind` and `vnid_detail` columns and exits 1"
+        " when any value is invalid, so it can gate an import.",
+    ],
+    "vietqr": [
+        "The payload follows the NAPAS VietQR (EMVCo) format with a CRC16 checksum; any"
+        " Vietnamese banking app scans it. With `--amount` the code is dynamic and the payer"
+        " cannot change the amount.",
+        'Messages lose their accents ("Hóa đơn" becomes "Hoa don"), because bank apps show'
+        " only plain characters reliably. Images need `segno`, which `uv run` installs.",
+        "`--decode` checks the checksum before it shows anything, so a changed or cut payload"
+        " is refused.",
+    ],
     "portscan": [
         "**Open, refused, filtered:** open means something accepted the connection; refused "
         "means the host answered but nothing listens on that port (the firewall is fine); "

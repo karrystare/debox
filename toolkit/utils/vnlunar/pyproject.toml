@@ -1,0 +1,17 @@
+[project]
+name = "kit-vnlunar"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Vietnamese lunar calendar"
+summary = "Converts between solar and Vietnamese lunar dates (leap months included), with can chi names, and lists a year's Tết, festivals and public holidays."
+engine = "text"
+script = "vnlunar.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "vietnam", "calendar", "time"]

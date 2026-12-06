@@ -1,0 +1,17 @@
+[project]
+name = "kit-numwords"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Number words"
+summary = "Reads numbers out in Vietnamese words for invoices and contracts (một triệu hai trăm nghìn đồng), with lẻ or linh, nghìn or ngàn, decimals and negative numbers."
+engine = "text"
+script = "numwords.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "text", "vietnam", "finance"]

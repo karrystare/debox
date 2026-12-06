@@ -1,0 +1,17 @@
+[project]
+name = "kit-vnid"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Vietnamese IDs"
+summary = "Validates and decodes Vietnamese identifiers in values or a CSV column: CCCD (province, gender, birth year), old CMND, tax codes (MST check digit), phone numbers (carrier), and bank account or card numbers."
+engine = "text"
+script = "vnid.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "vietnam", "data", "validation"]

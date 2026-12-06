@@ -361,6 +361,7 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `netpath` | Ping, traceroute, path MTU, jitter and TCP connect times between this box and a target. | check |
 | `notify` | Sends one message to Slack, Teams, Telegram, email or a webhook from a shell script or a scheduler; one failing channel does not stop the others. | oneshot |
 | `ntpcheck` | Clock skew of this box against NTP servers; warns before Kerberos and TLS start failing. | check |
+| `numwords` | Reads numbers out in Vietnamese words for invoices and contracts (một triệu hai trăm nghìn đồng), with lẻ or linh, nghìn or ngàn, decimals and negative numbers. | oneshot |
 | `oauthtoken` | Get a token by client credentials, password or device flow and show its claims and expiry (never the token unless asked). | check |
 | `objectfind` | Finds objects under a bucket prefix by name pattern, date range, size and storage class. Read-only. | check |
 | `openapitry` | Lists the endpoints in an OpenAPI or Swagger spec (file or URL, JSON or YAML) and calls one with your token, path and query values and a body. | check |
@@ -408,9 +409,13 @@ or **server** (runs until Ctrl-C or `--duration S`). They share `--json`, `--qui
 | `tlsinspect` | Show protocols, cipher, certificate chain, trust, name match and expiry of TLS endpoints. | check |
 | `uptimewatch` | Checks URLs and TCP ports on an interval and sends Slack, Teams, Telegram, email or webhook a message when one goes down, and again when it is back. | server |
 | `uuidulid` | Generate UUIDs of every version (1-8, nil, max) and ULIDs, and decode their version and time. | oneshot |
+| `vietqr` | Makes a VietQR (NAPAS 247) payment code for a bank account, amount and message, as the payload text, a PNG or an SVG, and decodes and checks an existing VietQR payload. | oneshot |
+| `vnid` | Validates and decodes Vietnamese identifiers in values or a CSV column: CCCD (province, gender, birth year), old CMND, tax codes (MST check digit), phone numbers (carrier), and bank account or card numbers. | oneshot |
+| `vnlunar` | Converts between solar and Vietnamese lunar dates (leap months included), with can chi names, and lists a year's Tết, festivals and public holidays. | oneshot |
 | `vntext` | Convert TCVN3 (ABC) and VNI legacy Vietnamese text to Unicode, normalise to NFC or NFD, and strip diacritics for search keys. | oneshot |
 | `webhookcatch` | A local receiver that prints every request it gets (method, path, headers with secrets hidden, body) and can save each one as a JSON file. | server |
 | `whichall` | Every copy of a command on PATH with its version and real location, marking the one that runs. | oneshot |
+| `workdays` | Counts working days between dates, adds N working days to a date, or checks one day, using Vietnam's public holidays (Tết and Giỗ Tổ from the lunar calendar, compensatory days) plus your own days off and make-up days. | oneshot |
 | `wsprobe` | Connect to a WebSocket URL (ws:// or wss://, through the proxy), send one message and print the reply with timings. | check |
 | `xmltable` | Turn repeating XML elements into CSV rows with simple path rules, streaming so large files fit. | oneshot |
 

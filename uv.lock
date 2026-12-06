@@ -470,6 +470,7 @@ utils = [
     { name = "pyopenssl", specifier = ">=24,<27" },
     { name = "pyyaml", specifier = ">=6,<7" },
     { name = "requests", specifier = ">=2.31,<3" },
+    { name = "segno", specifier = ">=1.6,<2" },
     { name = "sqlglot", specifier = ">=30,<31" },
     { name = "tomli-w", specifier = ">=1,<2" },
     { name = "tzdata", specifier = ">=2024.1,<2100" },

@@ -1,0 +1,17 @@
+[project]
+name = "kit-workdays"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.kit]
+title = "Working days"
+summary = "Counts working days between dates, adds N working days to a date, or checks one day, using Vietnam's public holidays (Tết and Giỗ Tổ from the lunar calendar, compensatory days) plus your own days off and make-up days."
+engine = "text"
+script = "workdays.py"
+kind = "utility"
+shape = "oneshot"
+tags = ["utility", "vietnam", "calendar", "time"]
