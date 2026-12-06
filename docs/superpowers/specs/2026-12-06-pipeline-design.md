@@ -89,7 +89,7 @@ CLI equivalents:
   - **hashing:** md5, sha256;
   - **JSON:** `json_get`, `to_json`, `parse_json`;
   - **lists:** contains, length, distinct, slice.
-- **Variables** (constants or one-column slices, scalars or lists) are referenced as `:name` and always bound as DuckDB parameters, never pasted into SQL. DuckDB binds lists natively (checked: `list_contains($ids, id)`). The dry run shows each variable's value, with lists truncated to 20 items and a count.
+- **Variables** are referenced as `:name`. Scalars are bound as DuckDB parameters. Lists and slice tables are Parquet files used as subqueries (see Execution). Values are never pasted into SQL. The dry run shows each variable's value, with lists truncated to 20 items and a count.
 
 ### Step catalogue
 Every step is also a direct function.
@@ -107,12 +107,19 @@ Every step is also a direct function.
 | XML | `xml_get(col, path)`, `xml_explode(col, path, fields)`: parsed in Python with `defusedxml`; paths are an XPath subset (element steps, `//`, `@attr`, `text()`) |
 | Escape hatch | `sql("select ... from input")`; inputs are visible as views by step id; only one `SELECT` statement is allowed, using today's statement-type check |
 | Checks | the ten rules, each `level="error"\|"warn"` (an error stops the run) |
-| Slices and variables | `slice(name, from_=step or table, where=expr, columns=[...], offset=, length=, distinct=True)`: an operation that cuts rows and columns out of its input and **stores the result under `name`, not in the step chain**. One column gives a variable: a distinct list (the usual case, for example the customer ids touched today) or a scalar. Later steps bind it as a DuckDB parameter: `filter("list_contains(:ids, id)")`, or `:ids` in a `sql` step. Several columns give a temporary table, visible by `name` to later `sql`, `join` and `lookup` steps for the rest of the run. `var(name, value)` sets a constant. Any variable can be overridden with `p.run(name=value)` |
+| Slices and variables | `slice(name, from_=step or table, where=expr, columns=[...], offset=, length=, distinct=True)`: an operation that cuts rows and columns out of its input and **stores the result under `name`, not in the step chain**. One column gives a variable: a distinct list (the usual case, for example the customer ids touched today) or a scalar. Later steps use it as `filter("id IN :ids")`, or `:ids` in a `sql` step. A list compiles to a subquery over its Parquet file, and a scalar to a bound parameter. Several columns give a temporary table, visible by `name` to later `sql`, `join` and `lookup` steps for the rest of the run. `var(name, value)` sets a constant. Any variable can be overridden with `p.run(name=value)` |
 | Writes | `write(table, mode=append\|overwrite\|merge, keys=...)` through `lake.write`; `merge` is a Delta upsert by keys |
 
 ### Execution
 - A run plans the steps in topological order. DuckDB-only stretches are compiled into SQL over views of their inputs and run in one sandboxed in-memory DuckDB per run. Sources, XML steps and writes run as their own operations through the Dispatcher.
-- Intermediate results stay as Arrow in memory. *Shortcut: inputs larger than memory are not supported; upgrade with spill-to-scratch when a real job needs it.*
+- **Nothing is held in memory between steps (decided by the owner).** Every step's output (tables, slices, list variables) is written to a Parquet file in the run's folder, `<duckdb scope>/runs/<run-id>/<step-id>.parquet`. Memory holds only references: path, schema, row count and classification.
+  - **DuckDB steps** read their inputs with `read_parquet` and write with `COPY ... TO`, so DuckDB streams and spills to its `temp_directory` instead of loading everything. The run folder is added to the sandbox's allowed directories.
+  - **Python steps** (XML) read and write in record batches, through a pyarrow dataset scanner and a Parquet writer, never a whole table.
+  - **Sources** write their Parquet as they stream.
+  - **Writes** read the step's Parquet into `lake.write`, as a dataset or stream rather than one Arrow table.
+  - **List variables are Parquet files too.** They are used as a subquery, not a bound parameter: `customer_id IN :ids` compiles to `IN (SELECT v FROM read_parquet(<file>))`. Only scalars (constants, `p.run` overrides, one-value slices) are bound as parameters.
+  - **The run folder** is deleted after a successful run. After a failure it is kept for inspection, and the report names the run id. Folders older than 7 days are pruned when the next run starts *(call)*. A dry run uses its own run folder, deleted when it ends.
+  - **Direct functions** (`pipeline.trim(table)`) still take and return Arrow tables, because the caller passed one in.
 - A run report lists each step's row count, timing and findings, plus each write's table and new Delta version. It is recorded in run history like any operation. Dry runs are labelled `dry_run` and never counted as real runs.
 - **Writes in a run are not atomic across tables.** A failure stops later steps, and the report says which writes committed. *Call: Delta has no multi-table transaction; the report is honest instead.*
 
